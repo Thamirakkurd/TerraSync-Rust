@@ -567,11 +567,11 @@ class MapLayerRenderer(
                     Expression.interpolate(
                         Expression.linear(),
                         Expression.zoom(),
-                        Expression.stop(7, 0.48f),
-                        Expression.stop(10, 0.58f),
-                        Expression.stop(13, 0.72f),
-                        Expression.stop(15.5, 0.90f),
-                        Expression.stop(17.5, 1.00f)
+                        Expression.stop(6, 0.42f),
+                        Expression.stop(10, 0.52f),
+                        Expression.stop(13, 0.66f),
+                        Expression.stop(16, 0.82f),
+                        Expression.stop(18, 0.92f)
                     )
                 ),
                 PropertyFactory.iconAllowOverlap(true),

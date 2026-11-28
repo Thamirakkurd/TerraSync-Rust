@@ -437,29 +437,29 @@ fn render_pins_layer_only(z: i32, x: i32, y: i32, flt: &ActiveMvtFilter) -> Vec<
         return builder.finish_tile("pins");
     }
 
-    let selected_hits: Vec<(usize, i32, i32)> = if z < 15 && hits.len() > 1500 {
-        let cell_units = if z >= 13 { 24_i32 } else if z >= 10 { 32_i32 } else { 40_i32 };
-        let half = cell_units / 2;
-        let mut cells: HashMap<(i32, i32), (usize, i32, i32, i32)> = HashMap::with_capacity(1500);
+    let mut selected_hits: Vec<(usize, i32, i32)> = if z < 15 && hits.len() > 1500 {
+        // Power-of-2 cell sizes + deterministic lowest-idx winner:
+        // guarantees every pin visible at zoom z stays anchored at z+1 (zero flicker/swapping)
+        let cell_shift = if z >= 10 { 5 } else { 6 }; // 32 or 64 MVT units
+        let mut cells: HashMap<(i32, i32), (usize, i32, i32)> = HashMap::with_capacity(1500);
         for &(idx, tx, ty) in &hits {
-            let gx = tx.div_euclid(cell_units);
-            let gy = ty.div_euclid(cell_units);
-            let dx = tx - (gx * cell_units + half);
-            let dy = ty - (gy * cell_units + half);
-            let d2 = dx * dx + dy * dy;
+            let gx = tx >> cell_shift;
+            let gy = ty >> cell_shift;
             cells
                 .entry((gx, gy))
                 .and_modify(|e| {
-                    if d2 < e.3 {
-                        *e = (idx, tx, ty, d2);
+                    if idx < e.0 {
+                        *e = (idx, tx, ty);
                     }
                 })
-                .or_insert((idx, tx, ty, d2));
+                .or_insert((idx, tx, ty));
         }
-        cells.into_values().map(|(i, tx, ty, _)| (i, tx, ty)).collect()
+        cells.into_values().collect()
     } else {
         hits
     };
+    // Deterministic draw order so overlapping pins never flip Z-order across tile redraws
+    selected_hits.sort_unstable_by_key(|&(idx, _, _)| idx);
 
     let mut done = Vec::with_capacity(selected_hits.len() / 2);
     let mut issue = Vec::with_capacity(selected_hits.len() / 4);
