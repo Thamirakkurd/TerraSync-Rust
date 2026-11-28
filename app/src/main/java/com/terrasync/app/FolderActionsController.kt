@@ -413,8 +413,8 @@ class FolderActionsController(
             currentPalette = currentPalette,
             themedDialogBuilder = themedDialogBuilder,
             showThemedDialog = showThemedDialog,
-            onImportParsedKml = { parsed, preferredName ->
-                saveImportedParsedKml(parsed, preferredName)
+            onImportParsedKml = { batches ->
+                saveImportedParsedKmlBatches(batches)
             },
             safeStartActivity = { intent, msg ->
                 runCatching { activity.startActivity(intent) }
@@ -423,34 +423,51 @@ class FolderActionsController(
         )
     }
 
-    private fun saveImportedParsedKml(parsed: ParsedKml, preferredBase: String) {
-        val localId = parsed.pins.firstOrNull()?.layerId?.takeIf { LocalFolderStore.isLocalLayerId(it) }
-            ?: LocalFolderStore.newLocalLayerId()
+    private fun saveImportedParsedKmlBatches(batches: List<Pair<ParsedKml, String>>) {
         val stamp = DevicePrefs.getDeviceStamp(activity)
         val devId = DevicePrefs.getDeviceId(activity)
-        val existingNameKeys = buildSet {
+        val usedKeys = HashSet<String>().apply {
             viewModel.folderSnapshot.layers.forEach { add(repository.normalizeLayerNameKey(it.name)) }
             DevicePrefs.getCachedLayerNames(activity).forEach { add(repository.normalizeLayerNameKey(it)) }
         }
         val appCtx = activity.applicationContext
-        val chosenName = if (repository.normalizeLayerNameKey(preferredBase) !in existingNameKeys) {
-            preferredBase
-        } else {
-            val stem = preferredBase.replace(Regex("\\s*\\(\\d+\\)$"), "").trim().ifBlank { preferredBase }
-            var n = 2
-            while (repository.normalizeLayerNameKey("$stem ($n)") in existingNameKeys) n++
-            "$stem ($n)"
+        val resolved = ArrayList<Triple<String, String, ParsedKml>>(batches.size)
+        for ((parsed, preferredBase) in batches) {
+            val localId = parsed.pins.firstOrNull()?.layerId?.takeIf { LocalFolderStore.isLocalLayerId(it) }
+                ?: LocalFolderStore.newLocalLayerId()
+            val chosenName = if (repository.normalizeLayerNameKey(preferredBase) !in usedKeys) {
+                preferredBase
+            } else {
+                val stem = preferredBase.replace(Regex("\\s*\\(\\d+\\)$"), "").trim().ifBlank { preferredBase }
+                var n = 2
+                while (repository.normalizeLayerNameKey("$stem ($n)") in usedKeys) n++
+                "$stem ($n)"
+            }
+            usedKeys.add(repository.normalizeLayerNameKey(chosenName))
+            resolved.add(Triple(localId, chosenName, parsed))
         }
+
         AppExecutors.batchIoExecutor.execute {
-            LocalFolderStore.saveNewLayer(appCtx, localId, chosenName, stamp, devId, parsed)
+            for ((localId, chosenName, parsed) in resolved) {
+                LocalFolderStore.saveNewLayer(appCtx, localId, chosenName, stamp, devId, parsed)
+            }
             AppExecutors.postMain {
                 if (!isActivityAlive()) return@postMain
-                DevicePrefs.addCachedLayerName(activity, chosenName)
-                DevicePrefs.setLayerVisible(activity, localId, true)
+                var totalPins = 0
+                for ((localId, chosenName, parsed) in resolved) {
+                    DevicePrefs.addCachedLayerName(activity, chosenName)
+                    DevicePrefs.setLayerVisible(activity, localId, true)
+                    totalPins += parsed.pins.size
+                }
                 repository.applyMergedFolders()
-                val allCoords = collectLayerLatLngs(parsed.pins, parsed.tracks)
-                if (allCoords.isNotEmpty()) zoomToKmlBounds(allCoords, localId)
-                Toast.makeText(activity, "Imported ${parsed.pins.size} pins into \"$chosenName\"", Toast.LENGTH_LONG).show()
+                val allCoords = resolved.flatMap { (_, _, parsed) -> collectLayerLatLngs(parsed.pins, parsed.tracks) }
+                if (allCoords.isNotEmpty()) zoomToKmlBounds(allCoords, resolved.first().first)
+                val msg = if (resolved.size == 1) {
+                    "Imported $totalPins pins into \"${resolved.first().second}\""
+                } else {
+                    "Imported $totalPins pins across ${resolved.size} folders"
+                }
+                Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
             }
         }
     }

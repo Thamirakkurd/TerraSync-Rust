@@ -56,7 +56,7 @@ class SheetImportController(
     private val currentPalette: () -> ThemePalette,
     private val themedDialogBuilder: (String) -> AlertDialog.Builder,
     private val showThemedDialog: (AlertDialog, Boolean) -> AlertDialog,
-    private val onImportParsedKml: (ParsedKml, String) -> Unit,
+    private val onImportParsedKml: (List<Pair<ParsedKml, String>>) -> Unit,
     private val safeStartActivity: (Intent, String) -> Unit
 ) {
     private data class SheetTable(
@@ -497,16 +497,8 @@ class SheetImportController(
                         val checked = BooleanArray(sortedVals.size) { i ->
                             col == filterCol && sortedVals[i] in filterSelectedValues
                         }
-                        val etKw = EditText(activity).apply {
-                            hint = "Or keyword contains (optional)"
-                            setText(if (col == filterCol) filterKeyword else "")
-                            setTextColor(p.textPrimary)
-                            setHintTextColor(p.textSecondary)
-                            setPadding(dp(16), dp(10), dp(16), dp(10))
-                        }
                         showThemedDialog(
                             themedDialogBuilder("Filter: ${headers[col]}")
-                                .setView(etKw)
                                 .setMultiChoiceItems(displayVals, checked) { _, idx, isChecked ->
                                     checked[idx] = isChecked
                                 }
@@ -516,10 +508,38 @@ class SheetImportController(
                                     for (i in sortedVals.indices) {
                                         if (checked[i]) filterSelectedValues.add(sortedVals[i])
                                     }
-                                    filterKeyword = etKw.text.toString().trim()
+                                    filterKeyword = ""
                                     refreshUi()
                                 }
-                                .setNeutralButton("Clear") { _, _ ->
+                                .setNeutralButton("Keyword") { _, _ ->
+                                    val etKw = EditText(activity).apply {
+                                        hint = "Type text to match (e.g. AKRE)"
+                                        setText(if (col == filterCol) filterKeyword else "")
+                                        setTextColor(p.textPrimary)
+                                        setHintTextColor(p.textSecondary)
+                                        setPadding(dp(18), dp(14), dp(18), dp(14))
+                                    }
+                                    showThemedDialog(
+                                        themedDialogBuilder("Keyword Filter • ${headers[col]}")
+                                            .setView(etKw)
+                                            .setPositiveButton("Apply") { _, _ ->
+                                                filterCol = col
+                                                filterSelectedValues.clear()
+                                                filterKeyword = etKw.text.toString().trim()
+                                                refreshUi()
+                                            }
+                                            .setNeutralButton("Clear") { _, _ ->
+                                                filterCol = -1
+                                                filterSelectedValues.clear()
+                                                filterKeyword = ""
+                                                refreshUi()
+                                            }
+                                            .setNegativeButton("Cancel", null)
+                                            .create(),
+                                        false
+                                    )
+                                }
+                                .setNegativeButton("Clear") { _, _ ->
                                     filterCol = -1
                                     filterSelectedValues.clear()
                                     filterKeyword = ""
@@ -573,7 +593,7 @@ class SheetImportController(
         // 5. Group By / Team / Status
         addMappingRow("extra", "Optional: Subfolder Group, Team & Status") {
             val opts = arrayOf(
-                "Group Into Subfolders (${colLabel(groupByCol)})",
+                "Split Into Separate Folders (${colLabel(groupByCol)})",
                 "Assigned Team Column (${colLabel(teamCol)})",
                 "Status Column (${colLabel(statusCol)})"
             )
@@ -583,7 +603,7 @@ class SheetImportController(
                         val labels = (listOf("None") + headers).toTypedArray()
                         when (which) {
                             0 -> showThemedDialog(
-                                themedDialogBuilder("Group By Subfolder Column")
+                                themedDialogBuilder("Split Into Separate Folders By")
                                     .setItems(labels) { _, w -> groupByCol = w - 1; refreshUi() }.create(),
                                 false
                             )
@@ -614,9 +634,9 @@ class SheetImportController(
         }
         box.addView(cbDedup)
 
-        fun buildFinalPins(layerId: String): List<PinItem> {
+        fun buildGroupedPinSets(baseTitle: String): List<Pair<String, List<PinItem>>> {
             val now = System.currentTimeMillis()
-            val out = ArrayList<PinItem>(table.rows.size)
+            val buckets = LinkedHashMap<String, ArrayList<PinItem>>()
             val seenNames = HashSet<String>()
             val seenCoordKeys = HashSet<Long>()
             for (i in table.rows.indices) {
@@ -632,25 +652,32 @@ class SheetImportController(
                     seenCoordKeys.add(coordKey)
                 }
                 val desc = buildPinDesc(r)
-                val folderPath = if (groupByCol >= 0) r.getOrElse(groupByCol) { "" }.trim() else ""
+                val grpVal = if (groupByCol >= 0) r.getOrElse(groupByCol) { "" }.trim() else ""
                 val team = if (teamCol >= 0) r.getOrElse(teamCol) { "" }.trim() else ""
                 val status = if (statusCol >= 0) parseStatusCell(r.getOrElse(statusCol) { "" }) else PinStatus.PENDING.key
-                out.add(
+                val bucketTitle = when {
+                    groupByCol < 0 -> baseTitle
+                    grpVal.isNotEmpty() -> grpVal
+                    else -> "$baseTitle (Other)"
+                }
+                buckets.getOrPut(bucketTitle) { ArrayList() }.add(
                     PinItem(
                         id = UUID.randomUUID().toString(),
-                        layerId = layerId,
+                        layerId = "",
                         name = name,
                         description = desc,
                         lat = ll.first,
                         lng = ll.second,
                         status = status,
                         updatedAt = now,
-                        folderPath = folderPath,
+                        folderPath = grpVal,
                         assignedTeam = team
                     )
                 )
             }
-            return out
+            return buckets.entries
+                .map { it.key to it.value }
+                .sortedWith(compareBy(NATURAL_TEAM_COMPARATOR) { it.first })
         }
 
         refreshUi()
@@ -660,26 +687,33 @@ class SheetImportController(
             themedDialogBuilder("Import Sheet • ${table.sheetName}")
                 .setView(scroll)
                 .setPositiveButton("Import to App") { _, _ ->
-                    val localId = LocalFolderStore.newLocalLayerId()
-                    val pins = buildFinalPins(localId)
-                    if (pins.isEmpty()) {
+                    val title = if (filterCol >= 0 && filterSelectedValues.size == 1) {
+                        filterSelectedValues.first()
+                    } else baseName
+                    val groups = buildGroupedPinSets(title)
+                    if (groups.isEmpty()) {
                         Toast.makeText(activity, "No valid pins to import", Toast.LENGTH_SHORT).show()
                         return@setPositiveButton
                     }
+                    val batches = groups.map { (gTitle, gPins) ->
+                        val localId = LocalFolderStore.newLocalLayerId()
+                        ParsedKml(
+                            pins = gPins.map { it.copy(layerId = localId) },
+                            tracks = emptyList(),
+                            documentName = gTitle
+                        ) to gTitle
+                    }
+                    onImportParsedKml(batches)
+                }
+                .setNeutralButton("Export .KML") { _, _ ->
                     val title = if (filterCol >= 0 && filterSelectedValues.size == 1) {
                         "$baseName - ${filterSelectedValues.first()}"
                     } else baseName
-                    onImportParsedKml(ParsedKml(pins = pins, tracks = emptyList(), documentName = title), title)
-                }
-                .setNeutralButton("Export .KML") { _, _ ->
-                    val pins = buildFinalPins("export")
+                    val pins = buildGroupedPinSets(title).flatMap { it.second }
                     if (pins.isEmpty()) {
                         Toast.makeText(activity, "No valid pins to export", Toast.LENGTH_SHORT).show()
                         return@setNeutralButton
                     }
-                    val title = if (filterCol >= 0 && filterSelectedValues.size == 1) {
-                        "$baseName - ${filterSelectedValues.first()}"
-                    } else baseName
                     exportPinsAsKml(title, pins)
                 }
                 .setNegativeButton("Cancel", null)
