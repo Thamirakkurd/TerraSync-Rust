@@ -158,7 +158,9 @@ class MapLayerRenderer(
     private var cameraIdleMap: MapLibreMap? = null
     private val mvtTileScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val requestedMvtTiles = ConcurrentHashMap.newKeySet<Long>()
+    private val mvtFilterGen = java.util.concurrent.atomic.AtomicLong(0L)
     private var lastMvtFilterSignature: String? = null
+    @Volatile private var mvtFullInvalidationPending: Boolean = false
 
     private fun ensureMvtPinsSource(style: Style): Boolean {
         if (!RustCoreBridge.isAvailable()) return false
@@ -166,26 +168,20 @@ class MapLayerRenderer(
         requestedMvtTiles.clear()
         val provider = object : CustomVectorTileProvider {
             override suspend fun fetchTile(z: Int, x: Int, y: Int): TileData {
-                requestedMvtTiles.add(packTileKey(z, x, y))
-                if (requestedMvtTiles.size > 384) {
-                    val it = requestedMvtTiles.iterator()
-                    while (it.hasNext()) {
-                        val key = it.next()
-                        if (((key ushr 48) and 0x3FL).toInt() != z) {
-                            it.remove()
-                        }
-                    }
-                    if (requestedMvtTiles.size > 512) {
-                        val trimIt = requestedMvtTiles.iterator()
-                        var excess = requestedMvtTiles.size - 384
-                        while (excess > 0 && trimIt.hasNext()) {
-                            trimIt.next()
-                            trimIt.remove()
-                            excess--
-                        }
-                    }
+                val key = packTileKey(z, x, y)
+                if (requestedMvtTiles.size < 16384) {
+                    requestedMvtTiles.add(key)
                 }
-                return TileData.Mvt(RustCoreBridge.renderPinsMvtTile(z, x, y))
+                val genBefore = mvtFilterGen.get()
+                var bytes = RustCoreBridge.renderPinsMvtTile(z, x, y)
+                // If visibility/filter changed mid-render, re-render once so MapLibre never caches a stale tile
+                if (mvtFilterGen.get() != genBefore) {
+                    bytes = RustCoreBridge.renderPinsMvtTile(z, x, y)
+                }
+                if (requestedMvtTiles.size < 16384) {
+                    requestedMvtTiles.add(key)
+                }
+                return TileData.Mvt(bytes)
             }
         }
         style.addSource(
@@ -205,19 +201,22 @@ class MapLayerRenderer(
 
     private fun invalidateTrackedMvtTiles(style: Style, dataVersion: Long, allowDelta: Boolean) {
         val mvtSrc = style.getSourceAs<CustomVectorSource>(PINS_MVT_SOURCE) ?: return
+        val effectiveAllowDelta = allowDelta && !mvtFullInvalidationPending
         val allTracked = requestedMvtTiles.toLongArray()
-        if (allTracked.isEmpty()) return
-        val toInvalidate = if (allowDelta) {
+        if (allTracked.isEmpty()) {
+            if (!effectiveAllowDelta) mvtFullInvalidationPending = false
+            return
+        }
+        val toInvalidate = if (effectiveAllowDelta) {
             RustCoreBridge.filterDirtyMvtTiles(dataVersion, allTracked) ?: allTracked
         } else {
             allTracked
         }
         if (toInvalidate === allTracked) {
-            requestedMvtTiles.clear()
-        } else {
-            for (k in toInvalidate) requestedMvtTiles.remove(k)
+            mvtFullInvalidationPending = false
         }
         for (k in toInvalidate) {
+            requestedMvtTiles.remove(k)
             val z = ((k ushr 48) and 0x3FL).toInt()
             val x = ((k ushr 24) and 0xFFFFFFL).toInt()
             val y = (k and 0xFFFFFFL).toInt()
@@ -878,17 +877,19 @@ class MapLayerRenderer(
 
         val useMvtPins = RustCoreBridge.isAvailable() && style.getSource(PINS_MVT_SOURCE) != null
         val teamFilter = viewModel.selectedTeamFilter
-        val pinsKey = "${snap.dataVersion}|$clustered|$showTitles|${statusesSnap.hashCode()}|${statusesSnap.size}|${hiddenLayerIds.hashCode()}|${hiddenLayerIds.size}|${viewModel.hideSentPins}|${sentIds.hashCode()}|${sentIds.size}|$teamFilter"
+        val hiddenKey = if (hiddenLayerIds.isEmpty()) "" else hiddenLayerIds.sorted().joinToString(",")
+        val pinsKey = "${snap.dataVersion}|$clustered|$showTitles|${statusesSnap.hashCode()}|${statusesSnap.size}|$hiddenKey|${viewModel.hideSentPins}|${sentIds.hashCode()}|${sentIds.size}|$teamFilter"
         if (pinsKey != lastPinsRenderKey) {
             lastPinsRenderKey = pinsKey
             val seq = ++pinRenderSeq
             val pinsSnap = snap.pins
             if (useMvtPins) {
                 val tracksSnap = snap.tracks
-                val filterSig = "$clustered|$showTitles|${statusesSnap.hashCode()}|${statusesSnap.size}|${hiddenLayerIds.hashCode()}|${hiddenLayerIds.size}|${viewModel.hideSentPins}|${sentIds.hashCode()}|${sentIds.size}|${tracksSnap.size}|$teamFilter"
-                val allowDelta = (lastMvtFilterSignature == filterSig)
+                val filterSig = "$clustered|$showTitles|${statusesSnap.hashCode()}|${statusesSnap.size}|$hiddenKey|${viewModel.hideSentPins}|${sentIds.hashCode()}|${sentIds.size}|${tracksSnap.size}|$teamFilter"
+                val allowDelta = (lastMvtFilterSignature == filterSig) && !mvtFullInvalidationPending
+                if (!allowDelta) mvtFullInvalidationPending = true
                 lastMvtFilterSignature = filterSig
-                lastTracksRenderKey = "${snap.dataVersion}|${hiddenLayerIds.hashCode()}|${hiddenLayerIds.size}"
+                lastTracksRenderKey = "${snap.dataVersion}|$hiddenKey"
                 AppExecutors.batchIoExecutor.execute {
                     val folderNamesSnap = snap.layers.associate { it.id to it.name }
                     val excludedIds = if (teamFilter.isBlank()) {
@@ -904,6 +905,7 @@ class MapLayerRenderer(
                     RustCoreBridge.ensureGeoPinsSynced(snap.dataVersion, pinsSnap, folderNamesSnap)
                     RustCoreBridge.ensureGeoTracksSynced(snap.dataVersion, tracksSnap)
                     RustCoreBridge.setMvtPinsFilter(statusesSnap, clustered, showTitles, hiddenLayerIds, excludedIds)
+                    mvtFilterGen.incrementAndGet()
                     AppExecutors.postMain {
                         if (isActivityAlive() && seq == pinRenderSeq && map?.style === style && style.isFullyLoaded) {
                             applyPinClusterModeVisibility(style, clustered, showTitles)
