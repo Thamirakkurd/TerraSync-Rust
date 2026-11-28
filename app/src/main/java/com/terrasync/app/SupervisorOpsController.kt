@@ -461,9 +461,7 @@ class SupervisorOpsController(
                         putExtra(Intent.EXTRA_STREAM, uri)
                         putExtra(
                             Intent.EXTRA_TEXT,
-                            "$scopeTitle dispatch (${pins.size} pins):
-${summaryLines.joinToString("
-")}"
+                            "$scopeTitle dispatch (${pins.size} pins):\n${summaryLines.joinToString("\n")}"
                         )
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
