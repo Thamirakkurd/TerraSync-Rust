@@ -563,18 +563,9 @@ class MapLayerRenderer(
                 PropertyFactory.iconImage(Expression.get("icon")),
                 PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
                 PropertyFactory.iconOffset(arrayOf(0f, MapBitmaps.BOOKMARK_PIN_TIP_BOTTOM_PAD_DP)),
-                PropertyFactory.iconSize(
-                    Expression.interpolate(
-                        Expression.linear(),
-                        Expression.zoom(),
-                        Expression.stop(6, 0.42f),
-                        Expression.stop(10, 0.52f),
-                        Expression.stop(13, 0.66f),
-                        Expression.stop(16, 0.82f),
-                        Expression.stop(18, 0.92f)
-                    )
-                ),
+                PropertyFactory.iconSize(0.78f),
                 PropertyFactory.iconAllowOverlap(true),
+                PropertyFactory.iconIgnorePlacement(true),
                 PropertyFactory.iconIgnorePlacement(true)
             )
             when {
@@ -660,7 +651,7 @@ class MapLayerRenderer(
     }
 
     private fun attachPinsSourceAndLayers(style: Style) {
-        val useRustMvt = RustCoreBridge.isAvailable()
+        val useRustMvt = false // Organic Maps mode: continuous in-memory GeoJsonSource (zero tile-reload flicker)
         if (style.getLayer(PINS_LAYER) != null) return
         val darkLabels = isDarkMapUi() || viewModel.mapStyleMode == MapStyleMode.SATELLITE
         val labelColor = if (darkLabels) "#F8FAFC" else "#0F172A"
