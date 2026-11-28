@@ -325,7 +325,7 @@ class MapToolsController(
             UiAnimations.applyRoundedRipple(activity, btnLassoModeToggle, p.accentSoft, 10f, p.isDark)
             if (sel > 0) {
                 tvLassoTitle.text = "$sel pin${if (sel == 1) "" else "s"} selected"
-                tvLassoSubtitle.text = "Tap Mark Sent (local only • $totalSent sent total)"
+                tvLassoSubtitle.text = "Tap Mark Sent • Hold for Smart Route ($totalSent sent)"
                 btnLassoMarkSent.text = "Mark Sent ($sel)"
                 btnLassoMarkSent.alpha = 1f
                 btnLassoRedraw.alpha = 1f
@@ -920,6 +920,20 @@ class MapToolsController(
                 curMap.animateCamera(CameraUpdateFactory.newLatLngZoom(center, 15.5), 550)
             }
         }
+    }
+
+    var onOptimizeLassoRoute: ((List<PinItem>) -> Unit)? = null
+
+    fun optimizeSelectedLassoRoute() {
+        val ids = viewModel.lassoPendingPinIds
+        if (ids.isEmpty()) {
+            Toast.makeText(activity, "Draw a lasso around pins first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val byId = viewModel.folderSnapshot.pinById
+        val selected = ids.mapNotNull { byId[it] }
+        toggleLassoMode(false)
+        onOptimizeLassoRoute?.invoke(selected)
     }
 
     fun destroy() {

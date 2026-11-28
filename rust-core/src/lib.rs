@@ -18,4 +18,5 @@ pub mod mvt_pins;
 pub mod mvt_tracks;
 pub mod tsr_compiler;
 pub mod memory;
+pub mod ops;
 pub mod jni_bridge;

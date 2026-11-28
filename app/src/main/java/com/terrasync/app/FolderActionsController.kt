@@ -43,6 +43,8 @@ class FolderActionsController(
 
     private val uploadingLayerIds = mutableSetOf<String>()
 
+    var onSplitIntoTeams: ((LayerItem, List<PinItem>) -> Unit)? = null
+
     fun showExportKmlDialog(layer: LayerItem, layerPins: List<PinItem>, layerTracks: List<TrackItem>) {
         val sentIds = DevicePrefs.getLocalSentPinIds(activity)
         var sentInLayer = 0
@@ -76,24 +78,36 @@ class FolderActionsController(
         }
 
         val p = currentPalette()
+        val sheetActions = entries.map { (label, subset, suffix) ->
+            SheetActionItem(
+                title = label,
+                iconRes = R.drawable.ic_download
+            ) {
+                val tracksToExport = if (suffix.isEmpty()) layerTracks else emptyList()
+                if (subset.isEmpty() && tracksToExport.isEmpty()) {
+                    Toast.makeText(activity, "No matching pins to export", Toast.LENGTH_SHORT).show()
+                } else {
+                    KmlCsvExporter.exportAndShareKml(activity, layer, subset, tracksToExport, suffix)
+                }
+            }
+        }.toMutableList()
+        val splitCb = onSplitIntoTeams
+        if (splitCb != null && layerPins.size >= 2) {
+            sheetActions.add(
+                SheetActionItem(
+                    title = "Split Into N Teams (${layerPins.size} pins)",
+                    iconRes = R.drawable.ic_download
+                ) {
+                    splitCb.invoke(layer, layerPins)
+                }
+            )
+        }
         DesignSystem.showActionBottomSheet(
             ctx = activity,
             palette = p,
             title = "Export KML",
             subtitle = layer.name,
-            actions = entries.map { (label, subset, suffix) ->
-                SheetActionItem(
-                    title = label,
-                    iconRes = R.drawable.ic_download
-                ) {
-                    val tracksToExport = if (suffix.isEmpty()) layerTracks else emptyList()
-                    if (subset.isEmpty() && tracksToExport.isEmpty()) {
-                        Toast.makeText(activity, "No matching pins to export", Toast.LENGTH_SHORT).show()
-                    } else {
-                        KmlCsvExporter.exportAndShareKml(activity, layer, subset, tracksToExport, suffix)
-                    }
-                }
-            }
+            actions = sheetActions
         )
     }
 

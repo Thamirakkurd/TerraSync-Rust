@@ -1037,4 +1037,184 @@ object RustCoreBridge {
     fun trimNativeMemory(aggressive: Boolean = false): Int = runCatching {
         nativeTrimNativeMemory(aggressive)
     }.getOrDefault(0)
+
+    private external fun nativeOptimizeRouteOrder(payload: ByteArray): ByteArray?
+    private external fun nativeSplitPinsIntoTeams(payload: ByteArray): ByteArray?
+    private external fun nativeDetectBulkTapAnomalies(payload: ByteArray): ByteArray?
+    private external fun nativeComputeShiftPace(payload: ByteArray): ByteArray?
+
+    data class BulkTapAnomaly(
+        val kind: Int, // 1=bulk_tap, 2=speed
+        val operator: String,
+        val pinCount: Int,
+        val distanceMeters: Double,
+        val durationSeconds: Int,
+        val samplePinIndex: Int
+    )
+
+    data class TeamPaceRow(
+        val operator: String,
+        val doneCount: Int,
+        val issueCount: Int,
+        val pinsPerHour: Double,
+        val idleMinutes: Int,
+        val isStalled: Boolean,
+        val isHighIssue: Boolean
+    )
+
+    data class ShiftPaceSummary(
+        val folderPinsPerHour: Double,
+        val estRemainingMinutes: Int,
+        val teams: List<TeamPaceRow>
+    )
+
+    fun optimizeRouteOrder(
+        startLat: Double,
+        startLng: Double,
+        pins: List<PinItem>
+    ): Pair<List<PinItem>, Double>? {
+        if (!isAvailable() || pins.isEmpty()) return null
+        return runCatching {
+            val bb = ByteBuffer.allocate(20 + pins.size * 16).order(ByteOrder.LITTLE_ENDIAN)
+            bb.putDouble(startLat)
+            bb.putDouble(startLng)
+            bb.putInt(pins.size)
+            for (p in pins) {
+                bb.putDouble(p.lat)
+                bb.putDouble(p.lng)
+            }
+            val raw = nativeOptimizeRouteOrder(bb.array()) ?: return@runCatching null
+            val out = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
+            val totalMeters = out.double
+            val count = out.int
+            val ordered = ArrayList<PinItem>(count)
+            for (i in 0 until count) {
+                val idx = out.int
+                if (idx in pins.indices) ordered.add(pins[idx])
+            }
+            ordered to totalMeters
+        }.getOrNull()
+    }
+
+    fun splitPinsIntoTeams(pins: List<PinItem>, teamCount: Int): IntArray? {
+        if (!isAvailable() || pins.isEmpty() || teamCount < 1) return null
+        return runCatching {
+            val bb = ByteBuffer.allocate(8 + pins.size * 16).order(ByteOrder.LITTLE_ENDIAN)
+            bb.putInt(teamCount)
+            bb.putInt(pins.size)
+            for (p in pins) {
+                bb.putDouble(p.lat)
+                bb.putDouble(p.lng)
+            }
+            val raw = nativeSplitPinsIntoTeams(bb.array()) ?: return@runCatching null
+            val out = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
+            val count = out.int
+            val res = IntArray(count)
+            for (i in 0 until count) res[i] = out.int
+            res
+        }.getOrNull()
+    }
+
+    fun detectBulkTapAnomalies(events: List<Triple<Int, PinItem, Long>>): List<BulkTapAnomaly>? {
+        if (!isAvailable()) return null
+        return runCatching {
+            val baos = java.io.ByteArrayOutputStream(4 + events.size * 48)
+            fun putI32(v: Int) {
+                baos.write(v and 0xFF); baos.write((v ushr 8) and 0xFF)
+                baos.write((v ushr 16) and 0xFF); baos.write((v ushr 24) and 0xFF)
+            }
+            fun putI64(v: Long) {
+                for (s in 0 until 8) baos.write(((v ushr (s * 8)) and 0xFFL).toInt())
+            }
+            fun putF64(v: Double) = putI64(java.lang.Double.doubleToRawLongBits(v))
+            fun putStr(s: String) {
+                val b = s.toByteArray(Charsets.UTF_8)
+                putI32(b.size); baos.write(b)
+            }
+            putI32(events.size)
+            for ((idx, pin, ts) in events) {
+                putI32(idx)
+                putF64(pin.lat)
+                putF64(pin.lng)
+                putStr(pin.editedBy.ifBlank { "Unknown" })
+                putI64(ts)
+            }
+            val raw = nativeDetectBulkTapAnomalies(baos.toByteArray()) ?: return@runCatching null
+            val out = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
+            val cnt = out.int
+            val list = ArrayList<BulkTapAnomaly>(cnt)
+            for (i in 0 until cnt) {
+                val kind = out.get().toInt() and 0xFF
+                val slen = out.int
+                val sbytes = ByteArray(slen)
+                out.get(sbytes)
+                val op = String(sbytes, Charsets.UTF_8)
+                val pcnt = out.int
+                val dist = out.double
+                val dur = out.int
+                val sampleIdx = out.int
+                list.add(BulkTapAnomaly(kind, op, pcnt, dist, dur, sampleIdx))
+            }
+            list
+        }.getOrNull()
+    }
+
+    fun computeShiftPace(
+        nowMs: Long,
+        totalPending: Int,
+        events: List<Triple<Int, String, Long>>
+    ): ShiftPaceSummary? {
+        if (!isAvailable()) return null
+        return runCatching {
+            val baos = java.io.ByteArrayOutputStream(16 + events.size * 32)
+            fun putI32(v: Int) {
+                baos.write(v and 0xFF); baos.write((v ushr 8) and 0xFF)
+                baos.write((v ushr 16) and 0xFF); baos.write((v ushr 24) and 0xFF)
+            }
+            fun putI64(v: Long) {
+                for (s in 0 until 8) baos.write(((v ushr (s * 8)) and 0xFFL).toInt())
+            }
+            fun putStr(s: String) {
+                val b = s.toByteArray(Charsets.UTF_8)
+                putI32(b.size); baos.write(b)
+            }
+            putI64(nowMs)
+            putI32(totalPending)
+            putI32(events.size)
+            for ((st, op, ts) in events) {
+                baos.write(st and 0xFF)
+                putStr(op)
+                putI64(ts)
+            }
+            val raw = nativeComputeShiftPace(baos.toByteArray()) ?: return@runCatching null
+            val out = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
+            val folderPph = out.double
+            val estRem = out.int
+            val cnt = out.int
+            val rows = ArrayList<TeamPaceRow>(cnt)
+            for (i in 0 until cnt) {
+                val slen = out.int
+                val sbytes = ByteArray(slen)
+                out.get(sbytes)
+                val op = String(sbytes, Charsets.UTF_8)
+                val done = out.int
+                val issue = out.int
+                val pph = out.double
+                val idle = out.int
+                val flags = out.get().toInt() and 0xFF
+                rows.add(
+                    TeamPaceRow(
+                        operator = op,
+                        doneCount = done,
+                        issueCount = issue,
+                        pinsPerHour = pph,
+                        idleMinutes = idle,
+                        isStalled = (flags and 1) != 0,
+                        isHighIssue = (flags and 2) != 0
+                    )
+                )
+            }
+            ShiftPaceSummary(folderPph, estRem, rows)
+        }.getOrNull()
+    }
 }

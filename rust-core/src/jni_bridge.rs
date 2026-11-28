@@ -800,3 +800,59 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeTrimNativeMem
     }));
     result.unwrap_or(0)
 }
+
+#[no_mangle]
+pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeOptimizeRouteOrder<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    payload: jni::objects::JByteArray<'local>,
+) -> jbyteArray {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        let raw = env.convert_byte_array(&payload).ok()?;
+        let out = crate::ops::optimize_route_order(&raw)?;
+        env.byte_array_from_slice(&out).ok().map(|a| a.into_raw())
+    }));
+    match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeSplitPinsIntoTeams<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    payload: jni::objects::JByteArray<'local>,
+) -> jbyteArray {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        let raw = env.convert_byte_array(&payload).ok()?;
+        let out = crate::ops::split_pins_into_teams(&raw)?;
+        env.byte_array_from_slice(&out).ok().map(|a| a.into_raw())
+    }));
+    match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeDetectBulkTapAnomalies<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    payload: jni::objects::JByteArray<'local>,
+) -> jbyteArray {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        let raw = env.convert_byte_array(&payload).ok()?;
+        let out = crate::ops::detect_bulk_tap_anomalies(&raw)?;
+        env.byte_array_from_slice(&out).ok().map(|a| a.into_raw())
+    }));
+    match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeComputeShiftPace<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    payload: jni::objects::JByteArray<'local>,
+) -> jbyteArray {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        let raw = env.convert_byte_array(&payload).ok()?;
+        let out = crate::ops::compute_shift_pace(&raw)?;
+        env.byte_array_from_slice(&out).ok().map(|a| a.into_raw())
+    }));
+    match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
+}

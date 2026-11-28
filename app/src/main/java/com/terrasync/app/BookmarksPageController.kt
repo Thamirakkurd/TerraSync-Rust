@@ -900,6 +900,51 @@ class BookmarksPageController(
                                 })
                                 listCol.addView(row2)
 
+                                val row3 = LinearLayout(activity).apply {
+                                    orientation = LinearLayout.HORIZONTAL
+                                    layoutParams = LinearLayout.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                        ViewGroup.LayoutParams.WRAP_CONTENT
+                                    ).apply { topMargin = dp(6) }
+                                }
+                                row3.addView(buildGridTile("Shift Pace", R.drawable.ic_report) {
+                                    val freshPins = viewModel.folderSnapshot.pinsByLayerId[layer.id].orEmpty()
+                                    val pendingCnt = freshPins.count { PinStatus.fromRaw(it.status) == PinStatus.PENDING }
+                                    val builder = onOpenShiftDashboard ?: return@buildGridTile
+                                    pushSubPage({ popSubPage(::buildBookmarksAndTracksPage) }) {
+                                        builder(layer.name, freshPins, pendingCnt) {
+                                            popSubPage(::buildBookmarksAndTracksPage)
+                                        }
+                                    }
+                                })
+                                row3.addView(buildGridTile("Audit", R.drawable.ic_history, addEndGap = false) {
+                                    val freshPins = viewModel.folderSnapshot.pinsByLayerId[layer.id].orEmpty()
+                                    val builder = onOpenAuditAnomalies ?: return@buildGridTile
+                                    pushSubPage({ popSubPage(::buildBookmarksAndTracksPage) }) {
+                                        builder(layer.name, freshPins) {
+                                            popSubPage(::buildBookmarksAndTracksPage)
+                                        }
+                                    }
+                                })
+                                listCol.addView(row3)
+
+                                val row4 = LinearLayout(activity).apply {
+                                    orientation = LinearLayout.HORIZONTAL
+                                    layoutParams = LinearLayout.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                        ViewGroup.LayoutParams.WRAP_CONTENT
+                                    ).apply { topMargin = dp(6) }
+                                }
+                                row4.addView(buildGridTile("Smart Route", R.drawable.ic_my_location) {
+                                    val freshPins = viewModel.folderSnapshot.pinsByLayerId[layer.id].orEmpty()
+                                    onOptimizeFolderRoute?.invoke(layer, freshPins)
+                                })
+                                row4.addView(buildGridTile("Split Teams", R.drawable.ic_download, addEndGap = false) {
+                                    val freshPins = viewModel.folderSnapshot.pinsByLayerId[layer.id].orEmpty()
+                                    onSplitFolderTeams?.invoke(layer, freshPins)
+                                })
+                                listCol.addView(row4)
+
                                 val exportRow = LinearLayout(activity).apply {
                                     orientation = LinearLayout.HORIZONTAL
                                     layoutParams = LinearLayout.LayoutParams(
@@ -967,4 +1012,9 @@ class BookmarksPageController(
         renderFoldersOrSearch("")
         return outer
     }
+
+    var onOpenShiftDashboard: ((String, List<PinItem>, Int, () -> Unit) -> View)? = null
+    var onOpenAuditAnomalies: ((String, List<PinItem>, () -> Unit) -> View)? = null
+    var onOptimizeFolderRoute: ((LayerItem, List<PinItem>) -> Unit)? = null
+    var onSplitFolderTeams: ((LayerItem, List<PinItem>) -> Unit)? = null
 }

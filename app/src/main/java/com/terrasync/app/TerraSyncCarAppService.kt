@@ -390,6 +390,33 @@ private class TerraSyncCarPinsScreen(
                             }
                             .build()
                     )
+                    .addAction(
+                        Action.Builder()
+                            .setTitle("Next Nearest")
+                            .setOnClickListener {
+                                val locNow = getLastKnownLocation()
+                                val openPool = filteredPins.filter { PinStatus.fromRaw(it.status) != PinStatus.DONE }
+                                    .ifEmpty { filteredPins }
+                                val target = if (locNow != null) {
+                                    openPool.minByOrNull {
+                                        RoutingEngine.haversineMeters(locNow.latitude, locNow.longitude, it.lat, it.lng)
+                                    }
+                                } else {
+                                    openPool.firstOrNull()
+                                }
+                                if (target == null) {
+                                    CarToast.makeText(carContext, "No pins left in this filter", CarToast.LENGTH_SHORT).show()
+                                } else {
+                                    val uri = Uri.parse("geo:0,0?q=${target.lat},${target.lng}(${Uri.encode(target.name)})")
+                                    runCatching {
+                                        carContext.startCarApp(Intent(CarContext.ACTION_NAVIGATE, uri))
+                                    }.onFailure {
+                                        CarToast.makeText(carContext, "No car navigation app available", CarToast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }
+                            .build()
+                    )
                     .build()
             )
 

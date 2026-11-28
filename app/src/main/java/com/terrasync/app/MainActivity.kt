@@ -228,6 +228,8 @@ class MainActivity : AppCompatActivity() {
     internal var livePinListRefresh: (() -> Unit)? = null
     internal var liveEditHistoryRefresh: (() -> Unit)? = null
 
+    internal lateinit var supervisorOpsController: SupervisorOpsController
+
     internal val kmlPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) handleImportUri(uri)
     }
@@ -832,6 +834,41 @@ class MainActivity : AppCompatActivity() {
             zoomToKmlBounds = { pts, layerId -> zoomToKmlBounds(pts, layerId) },
             refreshJoinedSync = ::refreshJoinedSync
         )
+
+        supervisorOpsController = SupervisorOpsController(
+            activity = this,
+            viewModel = viewModel,
+            getCurrentLocation = { currentLocation },
+            openRoutePreview = { lat, lng, title, mode -> navigationController.openRoutePreview(lat, lng, title, mode) },
+            selectPinAndOpenCard = { pin, zoom -> selectPinAndOpenCard(pin, zoom) },
+            dp = ::dp,
+            currentPalette = ::currentPalette,
+            themedDialogBuilder = ::themedDialogBuilder,
+            showThemedDialog = ::showThemedDialog,
+            closeFullPage = ::closeFullPage,
+            makePageFrame = { title, onBack, rightAction, scrollable -> makePageFrame(title, onBack, rightAction, scrollable) },
+            safeStartActivity = { intent, msg -> safeStartActivity(intent, msg) }
+        )
+        folderActionsController.onSplitIntoTeams = { layer, layerPins ->
+            supervisorOpsController.showSplitIntoTeamsDialog(layer, layerPins)
+        }
+        bookmarksPageController.onOpenShiftDashboard = { name, lp, pend, onBack ->
+            supervisorOpsController.buildShiftDashboardPage(name, lp, pend, onBack)
+        }
+        bookmarksPageController.onOpenAuditAnomalies = { name, lp, onBack ->
+            supervisorOpsController.buildAuditAndBulkTapPage(name, lp, onBack)
+        }
+        bookmarksPageController.onOptimizeFolderRoute = { layer, lp ->
+            supervisorOpsController.showFolderSmartRouteDialog(layer, lp)
+        }
+        bookmarksPageController.onSplitFolderTeams = { layer, lp ->
+            supervisorOpsController.showSplitIntoTeamsDialog(layer, lp)
+        }
+        repository.addSnapshotListener { snap ->
+            if (::supervisorOpsController.isInitialized) {
+                supervisorOpsController.onSnapshotUpdated(snap)
+            }
+        }
 
         gpsController.hasPendingRouteRequest = { navigationController.pendingRouteReq != null }
         gpsController.onPendingRouteCheck = { loc -> navigationController.handlePendingRouteOnFix(loc) }
@@ -1620,6 +1657,13 @@ class MainActivity : AppCompatActivity() {
         btnLasso.setOnClickListener { toggleLassoMode(!isLassoMode) }
         btnLassoModeToggle.setOnClickListener { mapToolsController.toggleLassoMoveMapMode() }
         btnLassoMarkSent.setOnClickListener { mapToolsController.confirmLassoMarkSent() }
+        mapToolsController.onOptimizeLassoRoute = { selPins ->
+            supervisorOpsController.optimizeAndStartMultiStop(selPins, "Lasso Smart Route")
+        }
+        btnLassoMarkSent.setOnLongClickListener {
+            mapToolsController.optimizeSelectedLassoRoute()
+            true
+        }
         btnLassoRedraw.setOnClickListener { mapToolsController.clearLassoSelection() }
         btnLassoUndo.setOnClickListener { mapToolsController.undoLastLassoMark() }
         btnLassoReset.setOnClickListener { mapToolsController.confirmResetAllSentPins() }

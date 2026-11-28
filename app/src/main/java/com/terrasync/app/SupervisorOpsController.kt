@@ -1,0 +1,570 @@
+package com.terrasync.app
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.net.Uri
+import android.text.InputType
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
+import com.google.android.material.button.MaterialButton
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.math.abs
+
+/**
+ * Supervisor power tools for v3.17.0 (backed by rust-core ops):
+ *  1. Multi-stop route optimizer (2-Opt order + auto-advance on Done/Issue)
+ *  2. Balanced "Split Into N Teams" spatial dispatcher + multi-KML ZIP export
+ *  3. Bulk-tap / impossible-speed anomaly detector + KoboToolbox CSV/KML GPS drift audit
+ *  4. Live shift pace & team health dashboard with 1-tap WhatsApp summary copy
+ */
+class SupervisorOpsController(
+    private val activity: AppCompatActivity,
+    private val viewModel: MapViewModel,
+    private val getCurrentLocation: () -> android.location.Location?,
+    private val openRoutePreview: (Double, Double, String, TravelMode) -> Unit,
+    private val selectPinAndOpenCard: (PinItem, Boolean) -> Unit,
+    private val dp: (Int) -> Int,
+    private val currentPalette: () -> ThemePalette,
+    private val themedDialogBuilder: (String) -> AlertDialog.Builder,
+    private val showThemedDialog: (AlertDialog, Boolean) -> AlertDialog,
+    private val closeFullPage: () -> Unit,
+    private val makePageFrame: (String, () -> Unit, View?, Boolean) -> Pair<View, LinearLayout>,
+    private val safeStartActivity: (Intent, String) -> Unit
+) {
+    private data class MultiStopQueue(
+        val stops: List<PinItem>,
+        val startedAtMs: Long,
+        var nextIdx: Int = 0
+    )
+
+    private var activeQueue: MultiStopQueue? = null
+    private var pendingAuditPins: List<PinItem> = emptyList()
+
+    private val koboAuditPicker = activity.registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) runKoboAuditWithUri(uri)
+    }
+
+    /**
+     * Auto-advances an active Multi-Stop Route when the current stop is updated to Done or Issue.
+     */
+    fun onSnapshotUpdated(snap: FolderIndexSnapshot) {
+        val q = activeQueue ?: return
+        val cur = q.stops.getOrNull(q.nextIdx) ?: run {
+            activeQueue = null
+            return
+        }
+        val latest = snap.pinById[cur.id] ?: return
+        val st = PinStatus.fromRaw(latest.status)
+        val touchedAfterStart = latest.updatedAt > q.startedAtMs || latest.editedAt > q.startedAtMs
+        if (!touchedAfterStart || (st != PinStatus.DONE && st != PinStatus.ISSUE)) return
+
+        val completedNum = q.nextIdx + 1
+        var nextIdx = q.nextIdx + 1
+        while (nextIdx < q.stops.size) {
+            val cand = snap.pinById[q.stops[nextIdx].id] ?: q.stops[nextIdx]
+            val candTouched = cand.updatedAt > q.startedAtMs || cand.editedAt > q.startedAtMs
+            if (!candTouched) break
+            nextIdx++
+        }
+        q.nextIdx = nextIdx
+        if (nextIdx < q.stops.size) {
+            val nextPin = snap.pinById[q.stops[nextIdx].id] ?: q.stops[nextIdx]
+            Toast.makeText(
+                activity,
+                "Stop $completedNum/${q.stops.size} logged — next: ${nextPin.name}",
+                Toast.LENGTH_SHORT
+            ).show()
+            selectPinAndOpenCard(nextPin, true)
+            openRoutePreview(nextPin.lat, nextPin.lng, nextPin.name, viewModel.travelMode)
+        } else {
+            activeQueue = null
+            Toast.makeText(
+                activity,
+                "All ${q.stops.size} stops in shift route completed",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    fun showFolderSmartRouteDialog(layer: LayerItem, layerPins: List<PinItem>) {
+        val p = currentPalette()
+        val pending = layerPins.filter { PinStatus.fromRaw(it.status) == PinStatus.PENDING }
+        val issues = layerPins.filter { PinStatus.fromRaw(it.status) == PinStatus.ISSUE }
+        val openAll = layerPins.filter { PinStatus.fromRaw(it.status) != PinStatus.DONE }
+
+        val actions = ArrayList<SheetActionItem>()
+        if (issues.isNotEmpty()) {
+            actions.add(
+                SheetActionItem("Issues Only (${issues.size})", R.drawable.ic_my_location) {
+                    optimizeAndStartMultiStop(issues, "${layer.name} Issues")
+                }
+            )
+        }
+        if (pending.isNotEmpty()) {
+            actions.add(
+                SheetActionItem("Pending Only (${pending.size})", R.drawable.ic_my_location) {
+                    optimizeAndStartMultiStop(pending, "${layer.name} Pending")
+                }
+            )
+        }
+        if (openAll.isNotEmpty()) {
+            actions.add(
+                SheetActionItem("All Open Stops (${openAll.size})", R.drawable.ic_my_location) {
+                    optimizeAndStartMultiStop(openAll, layer.name)
+                }
+            )
+        }
+        if (actions.isEmpty()) {
+            Toast.makeText(activity, "No pending or issue pins in ${layer.name}", Toast.LENGTH_SHORT).show()
+            return
+        }
+        DesignSystem.showActionBottomSheet(
+            ctx = activity,
+            palette = p,
+            title = "Smart Multi-Stop Route",
+            subtitle = "${layer.name} • Rust 2-Opt sequence",
+            actions = actions
+        )
+    }
+
+    fun optimizeAndStartMultiStop(candidates: List<PinItem>, label: String) {
+        val loc = getCurrentLocation()
+        if (loc == null) {
+            Toast.makeText(activity, "Waiting for GPS fix to anchor multi-stop route", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val clean = candidates
+            .distinctBy { it.id }
+            .filter { it.lat.isFinite() && it.lng.isFinite() }
+        if (clean.isEmpty()) {
+            Toast.makeText(activity, "No stops available to optimize", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val capped = if (clean.size > 60) {
+            clean.sortedBy { RoutingEngine.haversineMeters(loc.latitude, loc.longitude, it.lat, it.lng) }.take(60)
+        } else clean
+
+        val res = RustCoreBridge.optimizeRouteOrder(loc.latitude, loc.longitude, capped)
+        val ordered = res?.first?.takeIf { it.isNotEmpty() } ?: capped.sortedBy {
+            RoutingEngine.haversineMeters(loc.latitude, loc.longitude, it.lat, it.lng)
+        }
+        val distM = res?.second ?: 0.0
+        activeQueue = MultiStopQueue(stops = ordered, startedAtMs = System.currentTimeMillis(), nextIdx = 0)
+        closeFullPage()
+        val first = ordered.first()
+        selectPinAndOpenCard(first, true)
+        openRoutePreview(first.lat, first.lng, first.name, viewModel.travelMode)
+        val kmText = if (distM >= 1000.0) "${"%.1f".format(Locale.US, distM / 1000.0)} km" else "${distM.toInt()} m"
+        Toast.makeText(
+            activity,
+            "$label: ${ordered.size} stops ordered (~$kmText) — auto-advances on Done/Issue",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+
+    fun showSplitIntoTeamsDialog(layer: LayerItem, sourcePins: List<PinItem>) {
+        val p = currentPalette()
+        val sentIds = DevicePrefs.getLocalSentPinIds(activity)
+        val pendingUnsent = sourcePins.filter {
+            it.lat.isFinite() && it.lng.isFinite() &&
+                PinStatus.fromRaw(it.status) == PinStatus.PENDING &&
+                it.id !in sentIds
+        }
+        val openPins = sourcePins.filter {
+            it.lat.isFinite() && it.lng.isFinite() && PinStatus.fromRaw(it.status) != PinStatus.DONE
+        }
+        val eligible = when {
+            pendingUnsent.size >= 2 -> pendingUnsent
+            openPins.size >= 2 -> openPins
+            else -> sourcePins.filter { it.lat.isFinite() && it.lng.isFinite() }
+        }
+        if (eligible.size < 2) {
+            Toast.makeText(activity, "Need at least 2 pins with valid coordinates to split", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val scopeLabel = when {
+            eligible === pendingUnsent -> "pending & unsent"
+            eligible === openPins -> "open (pending/issue)"
+            else -> "all"
+        }
+
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(12), dp(22), dp(4))
+        }
+        box.addView(TextView(activity).apply {
+            text = "Split ${eligible.size} $scopeLabel pins from \"${layer.name}\" into balanced spatial team KMLs:"
+            textSize = 13f
+            setTextColor(p.textSecondary)
+            setPadding(0, 0, 0, dp(10))
+        })
+        val etCount = EditText(activity).apply {
+            hint = "Number of teams (2–24)"
+            setText("8")
+            setSelection(text.length)
+            inputType = InputType.TYPE_CLASS_NUMBER
+            textSize = 15f
+            setTextColor(p.textPrimary)
+            setHintTextColor(p.textSecondary)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = DesignSystem.buildOpaqueDrawable(
+                ctx = activity,
+                fillColor = p.surfaceTonal,
+                radiusDp = 12f,
+                strokeColor = p.borderSubtle,
+                strokeDp = 1f
+            )
+        }
+        box.addView(etCount)
+
+        showThemedDialog(
+            themedDialogBuilder("Split Into N Teams")
+                .setView(box)
+                .setPositiveButton("Split & Export ZIP") { _, _ ->
+                    val rawN = etCount.text.toString().trim().toIntOrNull() ?: 4
+                    val n = rawN.coerceIn(2, minOf(24, eligible.size))
+                    exportSplitTeamsBundle(layer, eligible, n)
+                }
+                .setNegativeButton("Cancel", null)
+                .create(),
+            false
+        )
+    }
+
+    private fun exportSplitTeamsBundle(layer: LayerItem, pins: List<PinItem>, teamCount: Int) {
+        Toast.makeText(activity, "Clustering ${pins.size} pins into $teamCount balanced zones...", Toast.LENGTH_SHORT).show()
+        AppExecutors.batchIoExecutor.execute {
+            val assign = RustCoreBridge.splitPinsIntoTeams(pins, teamCount) ?: IntArray(pins.size) { i -> i % teamCount }
+            val buckets = Array(teamCount) { ArrayList<PinItem>() }
+            for (i in pins.indices) {
+                val t = assign.getOrElse(i) { 0 }.coerceIn(0, teamCount - 1)
+                buckets[t].add(pins[i])
+            }
+
+            val outDir = File(activity.cacheDir, "exports").apply { mkdirs() }
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+            val cleanLayer = layer.name.replace(Regex("""[^\w\u0600-\u06FF-]+"""), "_").take(32).ifBlank { "TeamSplit" }
+            val zipFile = File(outDir, "${cleanLayer}_${teamCount}Teams_$stamp.zip")
+            val summaryLines = ArrayList<String>(teamCount)
+
+            ZipOutputStream(BufferedOutputStream(FileOutputStream(zipFile), 32 * 1024)).use { zos ->
+                for (t in 0 until teamCount) {
+                    val grp = buckets[t]
+                    if (grp.isEmpty()) continue
+                    val title = "${layer.name} - Team ${t + 1}"
+                    val kmlXml = KmlCsvExporter.buildKmlXml(title, grp, emptyList())
+                    val entryName = "${cleanLayer}_Team${t + 1}_${grp.size}pins.kml"
+                    zos.putNextEntry(ZipEntry(entryName))
+                    zos.write(kmlXml.toByteArray(Charsets.UTF_8))
+                    zos.closeEntry()
+                    summaryLines.add("Team ${t + 1}: ${grp.size} pins")
+                }
+                zos.flush()
+            }
+
+            AppExecutors.postMain {
+                if (activity.isFinishing || activity.isDestroyed) return@postMain
+                val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", zipFile)
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/zip"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(
+                        Intent.EXTRA_TEXT,
+                        "${layer.name} split (${pins.size} pins → $teamCount teams):\n${summaryLines.joinToString("\n")}"
+                    )
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                safeStartActivity(Intent.createChooser(share, "Share Team KML Bundle"), "No app available to share ZIP")
+            }
+        }
+    }
+
+    fun buildShiftDashboardPage(
+        layerName: String,
+        pins: List<PinItem>,
+        totalPending: Int,
+        onBack: () -> Unit
+    ): View {
+        val p = currentPalette()
+        val (outer, body) = makePageFrame("Shift Pace • $layerName", onBack, null, true)
+        val nowMs = System.currentTimeMillis()
+        val events = ArrayList<Triple<Int, String, Long>>(pins.size)
+        for (pin in pins) {
+            val st = PinStatus.fromRaw(pin.status)
+            if (st == PinStatus.PENDING) continue
+            val code = if (st == PinStatus.DONE) 0 else 1
+            val op = pin.editedBy.ifBlank { "Field" }
+            val ts = if (pin.editedAt > 0L) pin.editedAt else pin.updatedAt
+            if (ts > 0L) events.add(Triple(code, op, ts))
+        }
+
+        val pace = RustCoreBridge.computeShiftPace(nowMs, totalPending, events)
+        val summaryCard = DesignSystem.createGroupedCard(activity, p, radiusDp = 16f, paddingHDp = 14, paddingVDp = 12)
+        val pphText = if (pace != null && pace.folderPinsPerHour > 0.0) {
+            "${"%.1f".format(Locale.US, pace.folderPinsPerHour)} pins/hr"
+        } else "No logged activity yet"
+        val etaText = if (pace != null && pace.estRemainingMinutes >= 0) {
+            val h = pace.estRemainingMinutes / 60
+            val m = pace.estRemainingMinutes % 60
+            if (h > 0) "Est. ${h}h ${m}m left ($totalPending pending)" else "Est. ${m}m left ($totalPending pending)"
+        } else "$totalPending pending pins"
+
+        summaryCard.addView(TextView(activity).apply {
+            text = pphText
+            textSize = 18f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(p.textPrimary)
+            DesignSystem.applyTabularNumerals(this)
+        })
+        summaryCard.addView(TextView(activity).apply {
+            text = etaText
+            textSize = 13f
+            setTextColor(p.textSecondary)
+            setPadding(0, dp(2), 0, dp(10))
+        })
+
+        val rows = pace?.teams.orEmpty()
+        summaryCard.addView(MaterialButton(activity).apply {
+            text = "Copy Mid-Shift WhatsApp Summary"
+            textSize = 13f
+            isAllCaps = false
+            insetTop = 0
+            insetBottom = 0
+            cornerRadius = dp(12)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40))
+            DesignSystem.applyPrimaryCtaButton(this, p)
+            UiAnimations.attachSnappyPress(this)
+            setOnClickListener {
+                val report = buildString {
+                    append("*Shift Pace — $layerName*\n")
+                    append("Pace: $pphText • $etaText\n")
+                    for (r in rows) {
+                        val flag = buildString {
+                            if (r.isStalled) append(" [STALLED ${r.idleMinutes}m]")
+                            if (r.isHighIssue) append(" [HIGH ISSUES]")
+                        }
+                        append("• ${r.operator}: ${r.doneCount} done, ${r.issueCount} issue (${"%.1f".format(Locale.US, r.pinsPerHour)}/hr)$flag\n")
+                    }
+                }.trim()
+                val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                cm?.setPrimaryClip(ClipData.newPlainText("Shift Pace", report))
+                Toast.makeText(activity, "Shift pace summary copied", Toast.LENGTH_SHORT).show()
+            }
+        })
+        body.addView(summaryCard)
+
+        if (rows.isEmpty()) {
+            body.addView(TextView(activity).apply {
+                text = "No team edits recorded yet in this folder."
+                textSize = 13f
+                setTextColor(p.textSecondary)
+                setPadding(dp(4), dp(14), dp(4), dp(4))
+            })
+        } else {
+            for (r in rows) {
+                val rowCard = DesignSystem.createGroupedCard(activity, p, radiusDp = 14f, paddingHDp = 14, paddingVDp = 10).apply {
+                    val lp = (layoutParams as? LinearLayout.LayoutParams) ?: LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                    lp.topMargin = dp(8)
+                    layoutParams = lp
+                }
+                val alertTag = buildString {
+                    if (r.isStalled) append(" • STALLED (${r.idleMinutes}m idle)")
+                    if (r.isHighIssue) append(" • HIGH ISSUE RATE")
+                }
+                rowCard.addView(TextView(activity).apply {
+                    text = "${r.operator}$alertTag"
+                    textSize = 13.5f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(if (r.isStalled || r.isHighIssue) Color.parseColor("#E65100") else p.textPrimary)
+                })
+                rowCard.addView(TextView(activity).apply {
+                    text = "Done: ${r.doneCount} • Issues: ${r.issueCount} • Pace: ${"%.1f".format(Locale.US, r.pinsPerHour)}/hr • Idle ${r.idleMinutes}m"
+                    textSize = 12f
+                    setTextColor(p.textSecondary)
+                    DesignSystem.applyTabularNumerals(this)
+                    setPadding(0, dp(2), 0, 0)
+                })
+                body.addView(rowCard)
+            }
+        }
+        return outer
+    }
+
+    fun buildAuditAndBulkTapPage(
+        layerName: String,
+        pins: List<PinItem>,
+        onBack: () -> Unit
+    ): View {
+        pendingAuditPins = pins
+        val p = currentPalette()
+        val (outer, body) = makePageFrame("Audit & Anomalies • $layerName", onBack, null, true)
+
+        val events = ArrayList<Triple<Int, PinItem, Long>>(pins.size)
+        for ((idx, pin) in pins.withIndex()) {
+            val ts = if (pin.editedAt > 0L) pin.editedAt else pin.updatedAt
+            if (ts > 0L && PinStatus.fromRaw(pin.status) != PinStatus.PENDING) {
+                events.add(Triple(idx, pin, ts))
+            }
+        }
+        val anomalies = RustCoreBridge.detectBulkTapAnomalies(events).orEmpty()
+
+        body.addView(MaterialButton(activity).apply {
+            text = "Compare KoboToolbox CSV / KML"
+            textSize = 13f
+            isAllCaps = false
+            insetTop = 0
+            insetBottom = 0
+            cornerRadius = dp(12)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(44)
+            ).apply { bottomMargin = dp(10) }
+            DesignSystem.applyPrimaryCtaButton(this, p)
+            UiAnimations.attachSnappyPress(this)
+            setOnClickListener {
+                runCatching { koboAuditPicker.launch(arrayOf("*/*")) }
+                    .onFailure { Toast.makeText(activity, "Could not open file picker", Toast.LENGTH_SHORT).show() }
+            }
+        })
+
+        if (anomalies.isEmpty()) {
+            body.addView(DesignSystem.createGroupedCard(activity, p, radiusDp = 14f, paddingHDp = 14, paddingVDp = 12).apply {
+                addView(TextView(activity).apply {
+                    text = "No bulk-tap bursts or impossible speed jumps detected in ${events.size} logged edits."
+                    textSize = 13f
+                    setTextColor(p.textSecondary)
+                })
+            })
+        } else {
+            for (a in anomalies) {
+                val card = DesignSystem.createGroupedCard(activity, p, radiusDp = 14f, paddingHDp = 14, paddingVDp = 10).apply {
+                    val lp = (layoutParams as? LinearLayout.LayoutParams) ?: LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                    lp.topMargin = dp(8)
+                    layoutParams = lp
+                }
+                val kindLabel = if (a.kind == 1) {
+                    "Bulk-Tap Burst: ${a.pinCount} pins in ${a.durationSeconds}s (${a.distanceMeters.toInt()}m)"
+                } else {
+                    val kmh = if (a.durationSeconds > 0) (a.distanceMeters / a.durationSeconds) * 3.6 else 0.0
+                    "Speed Spike: ${a.distanceMeters.toInt()}m in ${a.durationSeconds}s (~${kmh.toInt()} km/h)"
+                }
+                card.addView(TextView(activity).apply {
+                    text = "${a.operator} • $kindLabel"
+                    textSize = 13f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.parseColor("#D84315"))
+                })
+                val samplePin = pins.getOrNull(a.samplePinIndex)
+                if (samplePin != null) {
+                    card.addView(TextView(activity).apply {
+                        text = "Tap to inspect: ${samplePin.name.ifBlank { "Pin" }}"
+                        textSize = 12f
+                        setTextColor(p.textSecondary)
+                        setPadding(0, dp(2), 0, 0)
+                    })
+                    card.setOnClickListener {
+                        closeFullPage()
+                        selectPinAndOpenCard(samplePin, true)
+                    }
+                }
+                body.addView(card)
+            }
+        }
+        return outer
+    }
+
+    private fun runKoboAuditWithUri(uri: Uri) {
+        val pins = pendingAuditPins
+        if (pins.isEmpty()) return
+        Toast.makeText(activity, "Auditing against KoboToolbox export...", Toast.LENGTH_SHORT).show()
+        AppExecutors.batchIoExecutor.execute {
+            val text = runCatching {
+                activity.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+            }.getOrNull().orEmpty()
+            val coordRegex = Regex("""(-?\d{1,2}\.\d{3,})\s*[,;\t ]+\s*(-?\d{1,3}\.\d{3,})""")
+            val refCoords = coordRegex.findAll(text).mapNotNull { m ->
+                val a = m.groupValues[1].toDoubleOrNull()
+                val b = m.groupValues[2].toDoubleOrNull()
+                if (a == null || b == null) return@mapNotNull null
+                // Support both lat,lng (CSV) and lng,lat (KML) for Iraq/Kurdistan coordinates
+                when {
+                    abs(a) <= 90.0 && abs(b) <= 180.0 && a in 25.0..45.0 && b in 35.0..55.0 -> a to b
+                    abs(b) <= 90.0 && abs(a) <= 180.0 && b in 25.0..45.0 && a in 35.0..55.0 -> b to a
+                    abs(a) <= 90.0 && abs(b) <= 180.0 -> a to b
+                    else -> null
+                }
+            }.toList()
+
+            val drifted = ArrayList<Pair<PinItem, Double>>()
+            if (refCoords.isNotEmpty()) {
+                for (pin in pins) {
+                    if (PinStatus.fromRaw(pin.status) == PinStatus.PENDING) continue
+                    val nearestM = refCoords.minOf { (la, ln) ->
+                        RoutingEngine.haversineMeters(pin.lat, pin.lng, la, ln)
+                    }
+                    if (nearestM > 25.0) drifted.add(pin to nearestM)
+                }
+                drifted.sortByDescending { it.second }
+            }
+
+            AppExecutors.postMain {
+                if (activity.isFinishing || activity.isDestroyed) return@postMain
+                if (refCoords.isEmpty()) {
+                    Toast.makeText(activity, "No valid coordinates found in selected file", Toast.LENGTH_LONG).show()
+                    return@postMain
+                }
+                if (drifted.isEmpty()) {
+                    Toast.makeText(
+                        activity,
+                        "Kobo audit clean: ${refCoords.size} reference points checked, 0 pins >25m drift",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@postMain
+                }
+                val top = drifted.take(20)
+                val labels = top.map { (pin, m) ->
+                    "${pin.name.ifBlank { "Pin" }} — ${m.toInt()}m drift (${pin.editedBy.ifBlank { "Field" }})"
+                }.toTypedArray()
+                showThemedDialog(
+                    themedDialogBuilder("Kobo GPS Drift (${drifted.size} pins >25m)")
+                        .setItems(labels) { _, which ->
+                            val picked = top.getOrNull(which)?.first ?: return@setItems
+                            closeFullPage()
+                            selectPinAndOpenCard(picked, true)
+                        }
+                        .setNegativeButton("Close", null)
+                        .create(),
+                    false
+                )
+            }
+        }
+    }
+}
