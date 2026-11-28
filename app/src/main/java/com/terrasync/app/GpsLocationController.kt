@@ -222,27 +222,58 @@ class GpsLocationController(
         return true
     }
 
+    private var movingFixStreak = 0
+    private var speedIdleHideRunnable: Runnable? = null
+
     fun updateSpeedBadge(loc: Location?) {
+        speedIdleHideRunnable?.let { speedBadge.removeCallbacks(it) }
+        speedIdleHideRunnable = null
         if (!DevicePrefs.isSpeedIndicatorEnabled(context)) {
+            movingFixStreak = 0
             UiAnimations.animateSpeedBadgeVisibility(speedBadge, false)
             return
         }
         val unit = getCachedSpeedUnit()
-        val accurateFix = loc != null &&
-            loc.provider != LocationManager.NETWORK_PROVIDER &&
-            (!loc.hasAccuracy() || loc.accuracy <= 35f)
+        val freshFix = loc != null && locationAgeMs(loc) <= 6_000L
+        val accurateFix = freshFix &&
+            loc!!.provider != LocationManager.NETWORK_PROVIDER &&
+            (!loc.hasAccuracy() || loc.accuracy <= 22f)
+        // Never fall back to drift-derived speed when GPS explicitly reports speed ~0
         val rawMps = when {
-            accurateFix && loc!!.hasSpeed() && loc.speed > 0.1f -> loc.speed
-            accurateFix && speedSampleState.derivedSpeedMps > 0f -> speedSampleState.derivedSpeedMps
+            !accurateFix -> 0f
+            loc!!.hasSpeed() -> if (loc.speed >= 1.1f) loc.speed else 0f
+            speedSampleState.derivedSpeedMps >= 1.4f -> speedSampleState.derivedSpeedMps
             else -> 0f
         }
         val rawKmh = (rawMps * 3.6f).roundToInt().coerceAtLeast(0)
-        val kmh = if (rawKmh < 2) 0 else rawKmh
-        val displayVal = if (unit == SpeedUnit.IMPERIAL) (kmh * 0.621371f).roundToInt() else kmh
-        val shouldShow = viewModel.activeNavRoute != null || kmh >= 4
+        val kmh = if (rawKmh < 4) 0 else rawKmh
+        if (kmh >= 7) {
+            movingFixStreak = (movingFixStreak + 1).coerceAtMost(10)
+        } else {
+            movingFixStreak = 0
+        }
+        val confirmedMoving = kmh >= 14 || (kmh >= 8 && movingFixStreak >= 2)
+        val inNav = viewModel.activeNavRoute != null
+        val shouldShow = inNav || confirmedMoving
+        val displayKmh = when {
+            confirmedMoving -> kmh
+            inNav && kmh >= 5 && movingFixStreak >= 1 -> kmh
+            else -> 0
+        }
+        val displayVal = if (unit == SpeedUnit.IMPERIAL) (displayKmh * 0.621371f).roundToInt() else displayKmh
         if (shouldShow) {
             tvSpeedValue.text = "$displayVal"
             tvSpeedUnit.text = unit.speedSuffix
+            if (!inNav) {
+                val r = Runnable {
+                    movingFixStreak = 0
+                    if (viewModel.activeNavRoute == null) {
+                        UiAnimations.animateSpeedBadgeVisibility(speedBadge, false)
+                    }
+                }
+                speedIdleHideRunnable = r
+                speedBadge.postDelayed(r, 5_000L)
+            }
         }
         UiAnimations.animateSpeedBadgeVisibility(speedBadge, shouldShow)
     }

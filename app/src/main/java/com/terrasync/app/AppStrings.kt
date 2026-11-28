@@ -262,4 +262,167 @@ object AppStrings {
     fun aboutRepoSub(ctx: Context) = tr(ctx, "Source code & issue tracker", "کۆدی سەرچاوە و تۆماری کێشەکان", "کۆدێ ژێدەری و کێشە", "الكود المصدري ومتتبع المشكلات")
     fun aboutReleasesTitle(ctx: Context) = tr(ctx, "Releases & Updates", "وەشان و نوێکارییەکان", "وەشان و نویکرن", "الإصدارات والتحديثات")
     fun aboutReleasesSub(ctx: Context) = tr(ctx, "Latest signed APK builds", "نوێترین وەشانە واژووکراوەکانی APK", "نویترین وەشانێن APK یێن ئیمزاکری", "أحدث ملفات APK الموقعة")
+
+    // v3.20.0 — Lasso, Folder Sheet, Dispatch Teams & Settings Subpages
+    fun lassoTeams(ctx: Context) = tr(ctx, "Teams", "تیمەکان", "تیم", "الفرق")
+    fun lassoMarkSent(ctx: Context) = tr(ctx, "Mark Sent", "ناردراو", "ناردن", "تم الإرسال")
+    fun lassoSentCount(ctx: Context, n: Int) = tr(ctx, "Sent ($n)", "ناردراو ($n)", "ناردن ($n)", "إرسال ($n)")
+    fun lassoRedraw(ctx: Context) = tr(ctx, "Redraw", "دووبارە", "دووبارە", "إعادة")
+    fun lassoUndo(ctx: Context) = tr(ctx, "Undo", "گەڕانەوە", "زڤڕین", "تراجع")
+    fun lassoReset(ctx: Context) = tr(ctx, "Reset", "سڕینەوە", "ژێبرن", "تصفير")
+    fun lassoMoveMap(ctx: Context) = tr(ctx, "Move Map", "جووڵاندن", "لڤاندن", "تحريك")
+    fun lassoDraw(ctx: Context) = tr(ctx, "Draw", "وێنەکێشان", "کێشان", "رسم")
+    fun lassoMoveTitle(ctx: Context) = tr(ctx, "Move or zoom the map", "نەخشە بجووڵێنە یان نزیکبکەرەوە", "نەخشەی بلڤینە یان نێزیکبکە", "حرّك أو كبّر الخريطة")
+    fun lassoMoveSub(ctx: Context) = tr(ctx, "Tap Draw when ready to circle pins", "کرتە لە وێنەکێشان بکە بۆ هەڵبژاردن", "کرتێ ل کێشان بکە بو هەلبژارتنا نیشانان", "اضغط رسم عند الاستعداد للتحديد")
+    fun lassoSelectedTitle(ctx: Context, n: Int) = tr(ctx, "$n pin${if (n == 1) "" else "s"} selected", "$n نیشانە هەڵبژێردرا", "$n نیشان هاتنە هەلبژارتن", "تم تحديد $n نقطة")
+    fun lassoSelectedSub(ctx: Context, totalSent: Int) = tr(ctx, "Tap Mark Sent or Teams ($totalSent sent)", "کرتە لە ناردراو یان تیم بکە ($totalSent ناردراو)", "کرتێ ل ناردن یان تیم بکە ($totalSent ناردن)", "اختر تم الإرسال أو الفرق ($totalSent مرسل)")
+    fun lassoDrawTitle(ctx: Context) = tr(ctx, "Draw circle around pins", "بازنە بکێشە بە دەوری نیشانەکاندا", "بازنەکێ ل دور نیشانان بکێشە", "ارسم دائرة حول النقاط")
+    fun lassoDrawSub(ctx: Context, totalSent: Int) = if (totalSent > 0) {
+        tr(ctx, "$totalSent marked sent • Draw to mark or dispatch", "$totalSent ناردراو • بکێشە بۆ ناردن یان دابەشکردن", "$totalSent ناردن • بکێشە بو ناردنێ یان تیمان", "$totalSent مرسل • ارسم للتحديد أو التوزيع")
+    } else {
+        tr(ctx, "Circle pins to mark sent or assign teams", "بازنە بکێشە بۆ ناردن یان دابەشکردن بەسەر تیمەکان", "بازنێ بکێشە بو ناردنێ یان دابەشکرنا تیمان", "حدد النقاط للإرسال أو التوزيع على الفرق")
+    }
+    fun lassoZoneTitle(ctx: Context, n: Int) = tr(ctx, "Selected Zone ($n pins)", "ناوچەی هەڵبژێردراو ($n نیشانە)", "دەڤەرا هەلبژارتی ($n نیشان)", "المنطقة المحددة ($n نقطة)")
+    fun lassoZoneSub(ctx: Context) = tr(ctx, "Choose action for circled pins", "کردار هەڵبژێرە بۆ نیشانەکان", "کریارەکێ بو نیشانان هەلبژێرە", "اختر إجراءً للنقاط المحددة")
+    fun lassoAssignTeams(ctx: Context, n: Int) = tr(ctx, "Assign / Split Into Teams ($n pins)", "دابەشکردن بەسەر تیمەکان ($n نیشانە)", "دابەشکرن لسەر تیمان ($n نیشان)", "توزيع / تقسيم على الفرق ($n نقطة)")
+    fun lassoSmartRoute(ctx: Context, n: Int) = tr(ctx, "Smart Multi-Stop Route ($n pins)", "ڕێگای زیرەک ($n نیشانە)", "ڕێکا زیرەک ($n نیشان)", "مسار ذكي متعدد النقاط ($n نقطة)")
+
+    // Bookmarks & Folder Action Sheet
+    fun uploadCloud(ctx: Context) = tr(ctx, "Upload Cloud", "بارکردن بۆ هەور", "بلندکرن بو عەوری", "رفع للسحابة")
+    fun shareCodeBtn(ctx: Context, code: String) = tr(ctx, "Share ($code)", "هاوبەش ($code)", "هەڤپشک ($code)", "مشاركة ($code)")
+    fun zoomMap(ctx: Context) = tr(ctx, "Zoom Map", "نزیککردنەوە", "نێزیککرنا نەخشەی", "تكبير الخريطة")
+    fun teamReport(ctx: Context) = tr(ctx, "Team Report", "ڕاپۆرتی تیم", "ڕاپۆرتا تیمێ", "تقرير الفريق")
+    fun editHistory(ctx: Context) = tr(ctx, "Edit History", "مێژووی گۆڕانکاری", "مێژوویا گوهارتنان", "سجل التعديلات")
+    fun shiftPace(ctx: Context) = tr(ctx, "Shift Pace", "خێرایی شەفت", "لەزاتیا شەفتێ", "وتيرة الوردية")
+    fun auditBtn(ctx: Context) = tr(ctx, "Audit", "پشکنین", "پشکنین", "تدقيق")
+    fun smartRouteBtn(ctx: Context) = tr(ctx, "Smart Route", "ڕێگای زیرەک", "ڕێکا زیرەک", "مسار ذكي")
+    fun splitTeamsBtn(ctx: Context) = tr(ctx, "Split Teams", "دابەشکردنی تیم", "دابەشکرنا تیمان", "تقسيم الفرق")
+    fun exportKmlBtn(ctx: Context) = tr(ctx, "Export KML", "هەناردەی KML", "هنارتنا KML", "تصدير KML")
+    fun exportCsvBtn(ctx: Context) = tr(ctx, "Export CSV", "هەناردەی CSV", "هنارتنا CSV", "تصدير CSV")
+    fun pinProtectFolder(ctx: Context) = tr(ctx, "Pin & Protect Folder", "جێگیرکردن و پاراستنی فۆڵدەر", "جێگیرکرن و پاراستنا فۆڵدەری", "تثبيت وحماية المجلد")
+    fun unpinFolder(ctx: Context) = tr(ctx, "Unpin Folder (Unlock)", "لابردنی پاراستنی فۆڵدەر", "ڕاکرنا پاراستنا فۆڵدەری", "إلغاء تثبيت المجلد")
+    fun protectedSub(ctx: Context) = tr(ctx, "Currently protected against accidental deletion", "پارێزراوە لە سڕینەوەی بە هەڵە", "پاراستیە ژ ژێبرنا ب شاشی", "محمي حالياً من الحذف غير المقصود")
+    fun renameFolder(ctx: Context) = tr(ctx, "Rename Folder", "ناونانەوەی فۆڵدەر", "گوهارتنا ناڤێ فۆڵدەری", "إعادة تسمية المجلد")
+    fun deleteLocalFolder(ctx: Context) = tr(ctx, "Delete Local Folder", "سڕینەوەی فۆڵدەری ناوخۆیی", "ژێبرنا فۆڵدەرێ ناڤخۆیی", "حذف المجلد المحلي")
+    fun removesFromPhoneSub(ctx: Context) = tr(ctx, "Removes folder from this phone", "فۆڵدەرەکە لەم مۆبایلە دەسڕێتەوە", "فۆڵدەری ژ ڤێ مۆبایلێ ژێدبەت", "يزيل المجلد من هذا الهاتف")
+    fun unpinFirstDeleteSub(ctx: Context) = tr(ctx, "Unpin folder first to delete", "سەرەتا پاراستنی فۆڵدەر لاببە بۆ سڕینەوە", "دەستپێکێ پاراستنێ ڕاکە بو ژێبرنێ", "ألغِ التثبيت أولاً للحذف")
+    fun leaveFolderPhone(ctx: Context) = tr(ctx, "Leave Folder (This Phone)", "جێهێشتنی فۆڵدەر (ئەم مۆبایلە)", "دەرکەفتن ژ فۆڵدەری (ئەڤ مۆبایلە)", "مغادرة المجلد (هذا الهاتف)")
+    fun unpinFirstLeaveSub(ctx: Context) = tr(ctx, "Unpin folder first to leave", "سەرەتا پاراستن لاببە بۆ جێهێشتن", "دەستپێکێ پاراستنێ ڕاکە", "ألغِ التثبيت أولاً للمغادرة")
+    fun deleteFromCloudAll(ctx: Context) = tr(ctx, "Delete from Cloud (All Users)", "سڕینەوە لە هەور (هەموو بەکارهێنەران)", "ژێبرن ژ عەوری (هەمی بکارهێنەر)", "حذف من السحابة (الجميع)")
+    fun permDeleteAllSub(ctx: Context) = tr(ctx, "Permanently deletes for everyone", "بە یەکجاری بۆ هەمووان دەیسڕێتەوە", "ب ئێکجاری بو هەمیان ژێدبەت", "يحذف نهائياً للجميع")
+    fun importSheetOrKmlTitle(ctx: Context) = tr(ctx, "Import KML / KMZ / Excel", "هاوردەکردنی KML / KMZ / Excel", "ئینانا KML / KMZ / Excel", "استيراد KML / KMZ / Excel")
+    fun importSheetOrKmlSub(ctx: Context) = tr(ctx, "Load field map or spreadsheet from this phone", "بارکردنی فایلی نەخشە یان ئێکسڵ لە مۆبایل", "بارکرنا فایلێ نەخشەی یان ئێکسڵ ژ مۆبایلێ", "تحميل ملف خريطة أو جدول بيانات من الهاتف")
+    fun joinByCodeTitle(ctx: Context) = tr(ctx, "Join Folder by Share Code", "پەیوەستبوون بە فۆڵدەر بە کۆد", "بەشداربوون ب کۆدێ هەڤپشک", "الانضمام لمجلد برمز المشاركة")
+    fun joinByCodeSub(ctx: Context) = tr(ctx, "Sync a live shared team folder", "هاوکاتکردنی فۆڵدەرێکی هاوبەشی تیم", "هەڤدەمکرنا فۆڵدەرەکێ هەڤپشکێ تیمێ", "مزامنة مجلد فريق مشترك مباشر")
+    fun combineFoldersTitle(ctx: Context) = tr(ctx, "Combine Folders into One", "تێکەڵکردنی فۆڵدەرەکان", "تێکەلکرنا فۆڵدەران د ئێکێ دا", "دمج المجلدات في مجلد واحد")
+    fun combineFoldersSub(ctx: Context) = tr(ctx, "Merge multiple folders with smart dedup", "تێکەڵکردنی چەند فۆڵدەرێک بێ دووبارەبوون", "تێکەلکرنا چەند فۆڵدەران بێ دووبارەبوون", "دمج عدة مجلدات مع إزالة التكرار")
+    fun dailyReportTitle(ctx: Context) = tr(ctx, "Daily Report (Visible Folders)", "ڕاپۆرتی ڕۆژانە (فۆڵدەرە دیارەکان)", "ڕاپۆرتا ڕۆژانە (فۆڵدەرێن دیار)", "التقرير اليومي (المجلدات الظاهرة)")
+    fun dailyReportSub(ctx: Context) = tr(ctx, "Generate WhatsApp / Telegram field summary", "دروستکردنی پوختەی ڕۆژانە بۆ واتسئەپ و تێلیگرام", "دروستکرنا کورتیا ڕۆژانە بو واتسئەپ و تێلیگرام", "إنشاء ملخص ميداني لواتساب وتيليجرام")
+    fun nearestPendingTitle(ctx: Context) = tr(ctx, "Nearest Pending Pin", "نزیکترین نیشانەی چاوەڕوانکراو", "نێزیکترین نیشانا چاڤەڕێکری", "أقرب نقطة معلقة")
+    fun nearestPendingSub(ctx: Context) = tr(ctx, "Jump to closest unvisited location", "چوون بۆ نزیکترین شوێنی سەردان نەکراو", "چوون بو نێزیکترین جهێ سەرەدان نەکری", "الانتقال لأقرب موقع غير مكتمل")
+    fun searchAllFoldersHint(ctx: Context) = tr(ctx, "Search across all folders...", "گەڕان لە هەموو فۆڵدەرەکاندا...", "گەڕیان د هەمی فۆڵدەران دا...", "ابحث في جميع المجلدات...")
+    fun localBadge(ctx: Context) = tr(ctx, "LOCAL", "ناوخۆیی", "ناڤخۆیی", "محلي")
+    fun pinnedBadge(ctx: Context) = tr(ctx, "📌 PINNED", "📌 پارێزراو", "📌 پاراستی", "📌 مثبت")
+    fun pinsWord(ctx: Context) = tr(ctx, "pins", "نیشانە", "نیشان", "نقطة")
+    fun bookmarksWord(ctx: Context) = tr(ctx, "bookmarks", "نیشانە", "نیشان", "علامة")
+    fun foldersWord(ctx: Context) = tr(ctx, "folders", "فۆڵدەر", "فۆڵدەر", "مجلدات")
+    fun tracksWord(ctx: Context) = tr(ctx, "tracks", "ڕێڕەو", "ڕێک", "مسارات")
+    fun localWord(ctx: Context) = tr(ctx, "local", "ناوخۆیی", "ناڤخۆیی", "محلي")
+    fun cloudWord(ctx: Context) = tr(ctx, "cloud", "هەور", "عەور", "سحابي")
+    fun deviceWord(ctx: Context) = tr(ctx, "Device", "ئامێر", "ئامیر", "جهاز")
+
+    // Settings Subpages & Summaries
+    fun hillshadeWord(ctx: Context) = tr(ctx, "Hillshade", "سێبەری شاخ", "سیبەرا چیایان", "تظليل")
+    fun contoursWord(ctx: Context) = tr(ctx, "Contours", "هێڵی بەرزی", "هێلێن بلنداهیێ", "كنتور")
+    fun speedHudWord(ctx: Context) = tr(ctx, "Speed HUD", "خێرایی", "لەزاتی", "السرعة")
+    fun voiceWord(ctx: Context) = tr(ctx, "Voice", "دەنگ", "دەنگ", "صوت")
+    fun regionsDownloadedSummary(ctx: Context, done: Int, total: Int) = tr(
+        ctx,
+        "$done of $total regions downloaded",
+        "$done لە $total هەرێم داگیراوە",
+        "$done ژ $total دەڤەران هاتینە داگرتن",
+        "تم تنزيل $done من $total مناطق"
+    )
+    fun defaultOfflineSummary(ctx: Context) = tr(
+        ctx,
+        "Kurdistan & Southern Iraq • Embedded roads",
+        "کوردستان و باشووری عێراق • ڕێگای ئۆفلاین",
+        "کوردستان و باشوورێ عێراقێ • ڕێکێن ئۆفلاین",
+        "كردستان وجنوب العراق • طرق دون اتصال"
+    )
+    fun mapStyleOptionLabel(ctx: Context, id: Int, fallback: String): String = when (id) {
+        1 -> tr(ctx, "Vector Street", "شەقامی ڤێکتەر", "جاددێن ڤێکتەر", "شوارع متجهة")
+        2 -> tr(ctx, "Satellite Hybrid", "مانگی دەستکرد", "سەتەلایت", "أقمار صناعية")
+        else -> fallback
+    }
+    fun hillshadeOptionLabel(ctx: Context, id: String, fallback: String): String = when (id.lowercase()) {
+        "strong", "high" -> tr(ctx, "Strong", "بەهێز", "بهێز", "قوي")
+        "medium", "normal" -> tr(ctx, "Medium", "مامناوەند", "ناڤنجی", "متوسط")
+        "light", "low", "subtle" -> tr(ctx, "Light", "سووک", "سڤک", "خفيف")
+        else -> fallback
+    }
+    fun pinStyleOptionLabel(ctx: Context, id: String, fallback: String): String = when {
+        "concept" in id.lowercase() || "droplet" in id.lowercase() -> tr(ctx, "Concept Droplet", "دڵۆپی سپی", "دلۆپێ سپی", "قطرة بيضاء")
+        else -> tr(ctx, "Classic Teardrop", "نیشانەی کلاسیک", "نیشانا کلاسیک", "دبوس كلاسيكي")
+    }
+    fun travelModeOptionLabel(ctx: Context, id: String, fallback: String): String = when (id.lowercase()) {
+        "car" -> tr(ctx, "Car", "ئۆتۆمبێل", "ترومبێل", "سيارة")
+        "walk" -> tr(ctx, "Walk", "پیاسە", "پیاسە", "مشي")
+        "bike" -> tr(ctx, "Bicycle", "پاسکیل", "پاسکیل", "دراجة")
+        else -> fallback
+    }
+    fun mapLabelLangTitle(ctx: Context) = tr(ctx, "Map Label Language & Script", "زمانی ناوەکانی سەر نەخشە", "زمانێ ناڤێن لسەر نەخشەی", "لغة وتسميات الخريطة")
+    fun poiIconLabelsTitle(ctx: Context) = tr(ctx, "POI & Icon Labels", "ناوی شوێن و ئایکۆنەکان", "ناڤێن جهان و ئایکۆنان", "تسميات الأماكن والأيقونات")
+    fun poiIconLabelsSub(ctx: Context) = tr(ctx, "Control text labels shown beneath map POI badges", "کۆنتڕۆڵکردنی ناوی شوێنەکان لەسەر نەخشە", "کۆنتڕۆلکرنا ناڤێن جهان لسەر نەخشەی", "التحكم في النصوص الظاهرة تحت رموز الأماكن")
+    fun defaultRoutingModeTitle(ctx: Context) = tr(ctx, "Default Routing Mode", "شێوازی ڕێگای سەرەکی", "شێوازێ ڕێکا سەرەکی", "وضع التوجيه الافتراضي")
+    fun defaultRoutingModeSub(ctx: Context) = tr(ctx, "Used for Route To previews and turn-by-turn navigation", "بۆ پێشبینینی ڕێگا و ڕێنمایی بەکاردێت", "بو پێشبینینا ڕێکێ و ڕێنیشاندانێ دهێتە بکارئینان", "يستخدم لمعاينة المسار والملاحة خطوة بخطوة")
+    fun speedUnitsTitle(ctx: Context) = tr(ctx, "Speed & Distance Units", "یەکەی خێرایی و دووری", "یەکەیا لەزاتی و دووراتیێ", "وحدات السرعة والمسافة")
+    fun speedUnitsSub(ctx: Context) = tr(ctx, "Applies to Speed HUD, scale bar, ruler, and distances", "بۆ پێوەری خێرایی، ڕاستە و دوورییەکان", "بو پیڤەرێ لەزاتیێ و دووراتیان", "ينطبق على عداد السرعة والمقياس والمسافات")
+    fun liveSpeedHudTitle(ctx: Context) = tr(ctx, "Live Speed HUD", "پیشاندانی خێرایی ڕاستەوخۆ", "نیشاندانا لەزاتیا ڕاستەوخۆ", "عداد السرعة المباشر")
+    fun liveSpeedHudSub(ctx: Context) = tr(ctx, "Tabular speedometer readout while driving or navigating", "پیشاندانی خێرایی لە کاتی لێخوڕیندا", "نیشاندانا لەزاتیێ دەمێ شۆفێریێ", "عرض السرعة أثناء القيادة أو الملاحة")
+    fun autoFollowGpsTitle(ctx: Context) = tr(ctx, "Auto-Follow Live GPS", "شوێنکەوتنی خۆکاری GPS", "دویڤچوونا ئۆتۆماتیکیا GPS", "التتبع التلقائي للموقع")
+    fun autoFollowGpsSub(ctx: Context) = tr(ctx, "Keep map centered on GPS arrow while moving", "نەخشە لەسەر شوێنەکەت بهێڵەرەوە لە کاتی جووڵەدا", "نەخشەی لسەر جهێ تە بهێلە دەمێ لڤینێ", "إبقاء الخريطة متمركزة على موقعك أثناء الحركة")
+    fun voicePromptsTitle(ctx: Context) = tr(ctx, "Turn-by-Turn Voice Prompts", "ڕێنمایی دەنگی ڕێگا", "ڕێنیشاندانا دەنگی یا ڕێکێ", "التوجيه الصوتي خطوة بخطوة")
+    fun voicePromptsSub(ctx: Context) = tr(ctx, "Spoken maneuver guidance during active navigation", "ڕێنمایی دەنگی لە کاتی چالاکبوونی ڕێنمایی", "ڕێنیشاندانا دەنگی دەمێ ڕێنیشاندانا کارا", "إرشادات صوتية أثناء الملاحة النشطة")
+    fun keepScreenAwakeTitle(ctx: Context) = tr(ctx, "Keep Screen Awake", "شاشە بە کراوەیی بهێڵەرەوە", "شاشەی ڤەکری بهێلە", "إبقاء الشاشة مضاءة")
+    fun keepScreenAwakeSub(ctx: Context) = tr(ctx, "Prevent display sleep during field surveys", "ڕێگرتن لە کوژانەوەی شاشە لە کاتی کاری مەیدانیدا", "ڕێگریکرن ژ ڤەمراندنا شاشەی دەمێ کارێ مەیدانی", "منع انطفاء الشاشة أثناء العمل الميداني")
+    fun showBookmarkTitlesTitle(ctx: Context) = tr(ctx, "Show Bookmark Titles on Map", "پیشاندانی ناوی نیشانەکان لەسەر نەخشە", "نیشاندانا ناڤێن نیشانان لسەر نەخشەی", "إظهار عناوين النقاط على الخريطة")
+    fun showBookmarkTitlesSub(ctx: Context) = tr(ctx, "Display non-overlapping pin names beneath teardrop pins", "ناوی نیشانەکان لە ژێر ئایکۆنەکان پیشان دەدات", "ناڤێن نیشانان ل ژێر ئایکۆنان نیشان ددەت", "عرض أسماء النقاط أسفل الدبابيس دون تداخل")
+    fun quickMapToolsTitle(ctx: Context) = tr(ctx, "Quick Map Tools", "ئامرازە خێراکانی نەخشە", "ئامرازێن بلەز یێن نەخشەی", "أدوات الخريطة السريعة")
+    fun quickMapToolsSub(ctx: Context) = tr(ctx, "Show Lasso circle-select tool on the map", "پیشاندانی ئامرازی بازنەیی لاسۆ لەسەر نەخشە", "نیشاندانا ئامرازێ لاسۆ لسەر نەخشەی", "إظهار أداة التحديد الدائري (لاسو) على الخريطة")
+    fun firebaseSyncTitle(ctx: Context) = tr(ctx, "Firebase Sync & KoboToolbox / KML", "هاوکاتکردنی هەور و KML / Excel", "هەڤدەمکرنا عەوری و KML / Excel", "مزامنة السحابة و KML / Excel")
+    fun cloudLiveConnected(ctx: Context) = tr(ctx, "Cloud live connected", "هەور ڕاستەوخۆ پەیوەستە", "عەور ڕاستەوخۆ گرێدایە", "السحابة متصلة مباشرة")
+    fun offlineCacheActive(ctx: Context) = tr(ctx, "Offline cache active", "کاشی ئۆفلاین چالاکە", "کاشێ ئۆفلاین کارایە", "الذاكرة المحلية نشطة")
+    fun importKmlBtn(ctx: Context) = tr(ctx, "Import File", "هاوردەکردن", "ئینان", "استيراد")
+    fun syncBtn(ctx: Context) = tr(ctx, "Sync", "هاوکاتکردن", "هەڤدەمکرن", "مزامنة")
+    fun syncingFoldersToast(ctx: Context) = tr(ctx, "Syncing folders...", "هاوکاتکردنی فۆڵدەرەکان...", "هەڤدەمکرنا فۆڵدەران...", "جاري مزامنة المجلدات...")
+    fun afterHoursFlag(ctx: Context) = tr(ctx, "Flags after-hours pin edits", "گۆڕانکاری دەرەوەی کاتی کار نیشان دەکات", "گوهارتنێن دەرڤەی دەمێ کاری نیشان ددەت", "تمييز التعديلات خارج ساعات العمل")
+    fun fieldOperatorStampTitle(ctx: Context) = tr(ctx, "Field Operator Stamp", "ناوی کارمەندی مەیدانی", "ناڤێ کارمەندێ مەیدانی", "توقيع المشغّل الميداني")
+    fun displayNameHint(ctx: Context) = tr(ctx, "Display name (e.g. Team 4 / Supervisor)", "ناوی پیشاندراو (بۆ نموونە تیمی ٤)", "ناڤێ دیارکری (بۆ نموونە تیما ٤)", "الاسم الظاهر (مثل فريق 4 / مشرف)")
+    fun saveBtn(ctx: Context) = tr(ctx, "Save", "پاشەکەوت", "تۆمارکرن", "حفظ")
+    fun reduceMotionTitle(ctx: Context) = tr(ctx, "Reduce Motion", "کەمکردنەوەی جووڵە", "کێمکرنا لڤینان", "تقليل الحركة")
+    fun reduceMotionSub(ctx: Context) = tr(ctx, "Disable slide transitions for instant screen swaps", "ناچالاککردنی جووڵەی پەڕەکان بۆ خێرایی زیاتر", "ڕاوەستاندنا لڤینا پەڕان بو لەزاتیا پتر", "تعطيل حركات الانتقال لتبديل فوري")
+    fun openAboutDiag(ctx: Context) = tr(ctx, "Open About & Diagnostics", "کردنەوەی دەربارە و پشکنین", "ڤەکرنا دەربارە و زانیاریان", "فتح حول التطبيق والتشخيص")
+    fun backupRestoreTitle(ctx: Context) = tr(ctx, "Backup & Restore (.tsbackup)", "پاشەکەوت و گەڕاندنەوە (.tsbackup)", "پاشەکەفت و زڤڕاندن (.tsbackup)", "النسخ الاحتياطي والاستعادة (.tsbackup)")
+    fun backupRestoreSub(ctx: Context) = tr(ctx, "Save or restore all local folders, pins, tracks, sent flags, and app settings in one file.", "پاشەکەوتکردن یان گەڕاندنەوەی هەموو فۆڵدەر و نیشانە و ڕێکخستنەکان لە یەک فایلدا.", "تۆمارکرن یان زڤڕاندنا هەمی فۆڵدەر و نیشان و ڕێکخستنان د ئێک فایل دا.", "حفظ أو استعادة جميع المجلدات والنقاط والإعدادات في ملف واحد.")
+    fun exportBackupBtn(ctx: Context) = tr(ctx, "Export Backup", "هەناردەی پاشەکەوت", "هنارتنا پاشەکەفتێ", "تصدير نسخة")
+    fun restoreBackupBtn(ctx: Context) = tr(ctx, "Restore Backup", "گەڕاندنەوە", "زڤڕاندن", "استعادة نسخة")
+
+    // Dispatch Teams Dialog
+    fun dispatchTitle(ctx: Context, scope: String) = tr(ctx, "Dispatch Teams • $scope", "دابەشکردنی تیمەکان • $scope", "دابەشکرنا تیمان • $scope", "توزيع الفرق • $scope")
+    fun dispatchFilterLabel(ctx: Context) = tr(ctx, "Filter by Name / ID / Subfolder (optional, comma-separated)", "فلتەرکردن بە ناو یان کۆد (ئارەزوومەندانە)", "فلتەرکرن ب ناڤ یان کۆد (ئارەزوومەندانە)", "تصفية بالاسم أو المعرّف (اختياري، مفصولة بفاصلة)")
+    fun dispatchFilterHint(ctx: Context) = tr(ctx, "e.g. Zone1 or Zone1, F04 (blank = all)", "نموونە: Zone1 یان Zone1, F04", "نموونە: Zone1 یان Zone1, F04", "مثال: Zone1 أو Zone1, F04")
+    fun dispatchOnlyPending(ctx: Context) = tr(ctx, "Only Pending pins (skip Done & Issues)", "تەنها نیشانە چاوەڕوانکراوەکان", "تەنێ نیشانێن چاڤەڕێکری", "النقاط المعلقة فقط (تخطي المكتمل والمشاكل)")
+    fun dispatchQuickCount(ctx: Context) = tr(ctx, "Quick team count (auto-fills editable names below)", "ژمارەی تیمەکان (ناوەکان لە خوارەوە پڕدەکاتەوە)", "هەژمارا تیمان (ناڤان ل خوارێ پڕدکەت)", "عدد الفرق السريع (يملأ الأسماء أدناه)")
+    fun dispatchTeamChip(ctx: Context, n: Int) = tr(ctx, if (n == 1) "1 Team" else "$n Teams", "$n تیم", "$n تیم", if (n == 1) "فريق واحد" else "$n فرق")
+    fun dispatchTeamNamesLabel(ctx: Context) = tr(ctx, "Team names (comma-separated — 1 name assigns all directly)", "ناوی تیمەکان (بە کۆما جیاکراوە)", "ناڤێن تیمان (ب کۆما ژێکجودا)", "أسماء الفرق (مفصولة بفاصلة)")
+    fun dispatchExportZip(ctx: Context) = tr(ctx, "Also export KML ZIP bundle", "هەناردەی فایلی ZIP ی KML لەگەڵیدا", "هنارتنا فایلێ ZIP یێ KML دگەل دا", "تصدير حزمة KML ZIP أيضاً")
+    fun dispatchMatchedSummary(ctx: Context, matched: Int, total: Int, assigned: Int) = tr(
+        ctx,
+        "Matched: $matched / $total pins ($assigned already assigned)",
+        "گونجاو: $matched / $total نیشانە ($assigned پێشتر دابەشکراوە)",
+        "گونجای: $matched / $total نیشان ($assigned بەری نوکە دابەشکری)",
+        "المطابق: $matched / $total نقطة ($assigned موزّعة مسبقاً)"
+    )
+    fun dispatchAssignBtn(ctx: Context) = tr(ctx, "Assign Teams", "دابەشکردن", "دابەشکرن", "توزيع الفرق")
 }

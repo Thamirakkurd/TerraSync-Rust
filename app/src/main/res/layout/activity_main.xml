@@ -644,51 +644,69 @@
                     android:id="@+id/btnLassoMarkSent"
                     android:layout_width="0dp"
                     android:layout_height="42dp"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1.35"
+                    android:layout_marginEnd="5dp"
+                    android:layout_weight="1.25"
                     android:gravity="center"
                     android:maxLines="1"
+                    android:ellipsize="end"
                     android:text="Mark Sent"
                     android:textColor="#FFFFFF"
-                    android:textSize="12.5sp"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnLassoDispatch"
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_marginEnd="5dp"
+                    android:layout_weight="1.05"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="Teams"
+                    android:textColor="#18794E"
+                    android:textSize="11.5sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/btnLassoRedraw"
                     android:layout_width="0dp"
                     android:layout_height="42dp"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="0.9"
+                    android:layout_marginEnd="5dp"
+                    android:layout_weight="0.85"
                     android:gravity="center"
                     android:maxLines="1"
+                    android:ellipsize="end"
                     android:text="Redraw"
                     android:textColor="#1C1E1B"
-                    android:textSize="12.5sp"
+                    android:textSize="11.5sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/btnLassoUndo"
                     android:layout_width="0dp"
                     android:layout_height="42dp"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="0.8"
+                    android:layout_marginEnd="5dp"
+                    android:layout_weight="0.75"
                     android:gravity="center"
                     android:maxLines="1"
+                    android:ellipsize="end"
                     android:text="Undo"
                     android:textColor="#1C1E1B"
-                    android:textSize="12.5sp"
+                    android:textSize="11.5sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/btnLassoReset"
                     android:layout_width="0dp"
                     android:layout_height="42dp"
-                    android:layout_weight="0.95"
+                    android:layout_weight="0.82"
                     android:gravity="center"
                     android:maxLines="1"
+                    android:ellipsize="end"
                     android:text="Reset"
                     android:textColor="#D93025"
-                    android:textSize="12.5sp"
+                    android:textSize="11.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>

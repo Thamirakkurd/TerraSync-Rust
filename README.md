@@ -1,86 +1,76 @@
 # TerraSync
 
-[![Latest Release](https://img.shields.io/github/v/release/Thamirakkurd/TerraSync?include_prereleases&label=Release&color=2563EB)](https://github.com/Thamirakkurd/TerraSync/releases)
-[![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white)](https://github.com/Thamirakkurd/TerraSync/releases)
-[![Language](https://img.shields.io/badge/Language-Kotlin-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
+**TerraSync** is an offline-first Android GIS, field mapping, and team coordination app powered by **Kotlin**, **MapLibre GL**, **PMTiles**, and a native **Rust** spatial core (`terrasync_core`).
 
-**TerraSync** is a collaborative Android field-mapping, bookmarking, and turn-by-turn navigation app built in Kotlin with MapLibre GL and Firebase Firestore. Designed for field survey and utility teams, it combines live shared pin folders, offline maps and routing, full KML/KMZ status round-tripping, and end-of-day team reporting.
+Built to keep maps responsive at 60 FPS with tens of thousands of field markers in zero-signal environments, TerraSync renders vector pin and track tiles directly on-device in Rust.
 
 ---
 
-## Key Features
+## Features
 
-### Live Team Sync & Folder Management
-* **Real-Time Shared Folders:** Share any folder with a 6-character code so field teams stay synced on pin updates in real time (with local Firestore caching for offline resilience).
-* **Multi-Status Pin Workflow:** Track pins as **Pending**, **Done**, or **Issue** with quick-select notes and full edit-history audit logs.
-* **Owner Moderation Controls:** Folder creators can delete individual pin edits (automatically recalculating status from remaining history) without deleting the pin itself, protect pinned folders, and manage cloud deletion.
-* **Cross-Folder Search & Filtering:** Search across all joined folders, filter by pin status, and cycle cleanly through stacked pins at identical coordinates.
+### Rust Spatial Core & High-Density Mapping
+* **On-Device MVT v2 Engine (`rust-core`):** Generates Mapbox Vector Tiles for pins and tracks in sub-millisecond time via JNI (`cargo-ndk`, `arm64-v8a`).
+* **Zoom-Scaled Teardrop Pins:** High-contrast status markers (**Done**, **Pending**, **Issue**) with smooth zoom scaling, optional dense-pin clustering, and Arabic/Kurdish label shaping.
+* **Offline Maps & Routing:** Local PMTiles basemaps (Day/Night & Satellite Hybrid), contour overlays, distance ruler, multi-stop route optimization, and offline road routing.
+* **Android Auto:** Companion car interface for field navigation and nearest-point guidance.
 
-### Maps, Navigation & Offline Support
-* **Vector & Satellite Maps:** Switch between crisp vector street maps and satellite hybrid imagery with optional 3D buildings, terrain hillshading, and Day/Night/Auto UI themes.
-* **Valhalla + Local Offline Routing:** Turn-by-turn routing for **Car**, **Bicycle**, and **Walk** modes powered by Valhalla (with OSRM fallback) and a built-in **on-device A\* offline routing engine** using downloadable regional road graphs.
-* **Offline Map Packs:** Download regional packs (Kurdistan & Southern Iraq) with bundled offline road routing for full offline field use.
-* **Field Utilities:** Live GPS speed indicator, multi-point distance ruler, local lasso selection for tracking sent pins, customizable map buttons, and Android Auto support.
+### Streaming Spreadsheet & KML/KMZ Importer
+* **Excel (`.xlsx`) & CSV/TSV Support:** Streaming parser handles large sheets on-device without memory spikes.
+* **Pre-Import Filtering & Separate Folders:** Filter rows by column values or keyword before importing, and split a grouping column automatically into separate Bookmarks folders.
+* **Smart Coordinate Auto-Fix:** Parses combined `lat, lng` / Kobo `_geolocation` cells, corrects swapped coordinates, and converts **UTM Zone 38N** Easting/Northing to WGS84.
+* **Templates, Presets & KML Export:** Multi-column Name/Description builder with live Pin #1 preview, Team/Status mapping, duplicate protection, reusable presets, and direct `.kml` export.
 
-### KML/KMZ Round-Trip & Reporting
-* **Status-Preserving KML Export & Import:** Exports and re-imports `Done`, `Issue`, and `Pending` statuses, notes, editor stamps, and edit logs cleanly across devices.
-* **Auto-Numbered Imports:** Automatically appends `(2)`, `(3)`, etc. when importing a KML/KMZ with a duplicate folder name.
-* **End-of-Day WhatsApp Reports:** Generates a ready-to-share team summary with per-team submission breakdowns and **deduplicated unique Done counts**.
+### Field Workflow & Sync
+* **Local & Cloud Sync:** Work 100% offline or publish live synced folders with a 6-character share code.
+* **Lasso & Team Dispatch:** Draw a zone around pins to mark sent, batch-update statuses, or split and dispatch work across field teams.
+* **Multilingual & RTL:** English, Kurdish (Badini & Sorani), and Arabic.
 
 ---
 
 ## Installation
 
-1. Open the **[Releases](https://github.com/Thamirakkurd/TerraSync/releases)** page on your Android device.
-2. Download the latest signed `.apk` under **Assets**.
-3. Install the APK (enable *Install unknown apps* if prompted).
-4. **Releases & Updates:** Check **About → Releases & Updates** anytime to download new stable or pre-release builds from GitHub Releases.
+1. Download the latest APK from [**GitHub Releases**](https://github.com/Thamirakkurd/TerraSync-Rust/releases).
+2. Install on Android (`arm64-v8a`, Android 8.0+).
+3. Grant **Location** permission for GPS tracking and navigation.
+4. *(Optional)* Open **Settings -> Offline Maps** to download offline map tiles and road graphs.
 
 ---
 
 ## Quick Start
 
-1. **Set Your Team / Device Name:** Open **Settings** and set a custom name so your pin edits and end-of-day reports clearly identify your team.
-2. **Import or Join a Folder:** Tap **Import KML/KMZ** (or enter a 6-character share code) to load work points.
-3. **Prepare for Offline Areas:** Open **Settings → Offline Maps** to download both map tiles and **Offline Routing Road Graphs** for your work area before heading out.
-4. **End-of-Day Export:** Open a folder's export menu to share a **WhatsApp Team Report** (deduplicated counts) or export filtered KML/CSV files.
+* **Import Data:** Open **Bookmarks -> `+`** to import `.kml`, `.kmz`, `.xlsx`, or `.csv`.
+* **Filter Pins:** Tap the **Filter** button on the map to filter by status, sent state, or assigned team.
+* **Lasso Tools:** Enable **Extra Map Tools** in Settings to circle pins on the map for quick batch actions or team dispatch.
+* **Share Live Folder:** Tap the folder menu in **Bookmarks** and choose **Upload Cloud** to create a join code.
+
+---
+
+## Architecture
+
+```text
+TerraSync-Rust/
+├── app/                     # Kotlin Android app (MapLibre GL, UI controllers, SQLite WAL, sync)
+├── rust-core/               # Native Rust library (MVT v2 pin/track tiles, PMTiles, spatial index, routing)
+└── .github/workflows/       # Automated CI build (cargo-ndk + signed Gradle release APK)
+```
 
 ---
 
 ## Building from Source
 
 ### Prerequisites
-* Android SDK (API 34+) and JDK 17
-* A Firebase project with Cloud Firestore enabled and your own `app/google-services.json`
+* Android SDK (API 34+) & NDK
+* Rust toolchain (`aarch64-linux-android` target) + `cargo-ndk`
+* JDK 17+
 
-### Local Build
+### Commands
 ```bash
-git clone https://github.com/Thamirakkurd/TerraSync.git
-cd TerraSync
-# Place your Firebase config at app/google-services.json
-./gradlew assembleDebug
+cd rust-core
+cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release
+cd ..
+./gradlew assembleRelease
 ```
 
-### Automated Signed Releases (GitHub Actions)
-Push a version tag to trigger an automated signed APK build and GitHub Release:
-```bash
-# Stable release (delivered to all users)
-git tag v2.7.0 && git push origin v2.7.0
-
-# Beta pre-release (delivered only to users with Beta Updates enabled)
-git tag v2.7.0-beta.1 && git push origin v2.7.0-beta.1
-```
-
----
-
-## Tech Stack
-* **Language:** Kotlin (Android)
-* **Mapping:** MapLibre GL Native + OpenFreeMap vector tiles
-* **Routing:** Valhalla API, OSRM fallback, and custom pure-Kotlin offline A* road-graph engine
-* **Backend Sync:** Firebase Cloud Firestore (with persistent offline cache)
-* **CI/CD:** GitHub Actions
-
----
-
-## License
-Distributed under the MIT License. See `LICENSE` for details.
+### Release Signing (CI)
+Set these GitHub Actions repository secrets for consistent signed release APKs:
+`RELEASE_KEYSTORE_BASE64`, `RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`.

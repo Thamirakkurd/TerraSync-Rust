@@ -85,6 +85,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvLassoTitle: TextView
     private lateinit var tvLassoSubtitle: TextView
     private lateinit var btnLassoMarkSent: TextView
+    private lateinit var btnLassoDispatch: TextView
     private lateinit var btnLassoRedraw: TextView
     private lateinit var btnLassoUndo: TextView
     private lateinit var btnLassoReset: TextView
@@ -638,6 +639,7 @@ class MainActivity : AppCompatActivity() {
             tvLassoSubtitle = tvLassoSubtitle,
             btnLassoModeToggle = btnLassoModeToggle,
             btnLassoMarkSent = btnLassoMarkSent,
+            btnLassoDispatch = btnLassoDispatch,
             btnLassoRedraw = btnLassoRedraw,
             btnLassoUndo = btnLassoUndo,
             btnLassoReset = btnLassoReset,
@@ -1123,6 +1125,7 @@ class MainActivity : AppCompatActivity() {
         tvLassoTitle = findViewById(R.id.tvLassoTitle)
         tvLassoSubtitle = findViewById(R.id.tvLassoSubtitle)
         btnLassoMarkSent = findViewById(R.id.btnLassoMarkSent)
+        btnLassoDispatch = findViewById(R.id.btnLassoDispatch)
         btnLassoRedraw = findViewById(R.id.btnLassoRedraw)
         btnLassoUndo = findViewById(R.id.btnLassoUndo)
         btnLassoReset = findViewById(R.id.btnLassoReset)
@@ -1563,6 +1566,9 @@ class MainActivity : AppCompatActivity() {
         UiAnimations.attachSnappyPress(btnLassoModeToggle)
         UiAnimations.applyRoundedRipple(this, btnLassoMarkSent, p.accentPrimary, 12f, isDark = true)
         UiAnimations.attachSnappyPress(btnLassoMarkSent)
+        UiAnimations.applyRoundedRipple(this, btnLassoDispatch, p.accentSoft, 12f, isDark = p.isDark)
+        btnLassoDispatch.setTextColor(p.accent)
+        UiAnimations.attachSnappyPress(btnLassoDispatch)
         btnLassoRedraw.setTextColor(p.textPrimary)
         UiAnimations.applyRoundedRipple(this, btnLassoRedraw, p.surfaceTonal, 12f, night)
         UiAnimations.attachSnappyPress(btnLassoRedraw)
@@ -1665,6 +1671,7 @@ class MainActivity : AppCompatActivity() {
         btnLasso.setOnClickListener { toggleLassoMode(!isLassoMode) }
         btnLassoModeToggle.setOnClickListener { mapToolsController.toggleLassoMoveMapMode() }
         btnLassoMarkSent.setOnClickListener { mapToolsController.confirmLassoMarkSent() }
+        btnLassoDispatch.setOnClickListener { mapToolsController.showLassoLongPressActions() }
         mapToolsController.onOptimizeLassoRoute = { selPins ->
             supervisorOpsController.optimizeAndStartMultiStop(selPins, "Lasso Smart Route")
         }

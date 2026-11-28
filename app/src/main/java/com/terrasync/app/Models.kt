@@ -135,7 +135,7 @@ enum class PinStatus(
     val colorHex: String,
     val iconId: String
 ) {
-    PENDING("pending", "Pending", "#E69500", "pin-pending"),
+    PENDING("pending", "Pending", "#F0651F", "pin-pending"),
     DONE("done", "Done", "#2E8B47", "pin-done"),
     ISSUE("issue", "Issue", "#D93025", "pin-issue");
 

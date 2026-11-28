@@ -120,6 +120,7 @@ internal fun MainActivity.buildSettingsPage(): View {
         row.addView(textCol)
 
         row.addView(TextView(this).apply {
+            textDirection = View.TEXT_DIRECTION_LTR
             text = if (isRtl) "‹" else "›"
             textSize = 22f
             setTextColor(p.iconMuted)
@@ -130,16 +131,17 @@ internal fun MainActivity.buildSettingsPage(): View {
     }
 
     val themeLabel = when (DevicePrefs.getThemeMode(this)) {
-        "night" -> "Night"
-        "auto" -> "Auto"
-        else -> "Day"
+        "night" -> AppStrings.themeNight(this)
+        "auto" -> AppStrings.themeAuto(this)
+        else -> AppStrings.themeDay(this)
     }
+    val curPinStyle = DevicePrefs.getMapPinStyle(this@buildSettingsPage)
     val mapSummary = buildList {
-        add(mapStyleMode.label)
+        add(AppStrings.mapStyleOptionLabel(this@buildSettingsPage, mapStyleMode.id, mapStyleMode.label))
         add(themeLabel)
-        add(DevicePrefs.getMapPinStyle(this@buildSettingsPage).label)
-        if (DevicePrefs.isHillshadeEnabled(this@buildSettingsPage)) add("Hillshade")
-        if (DevicePrefs.isContoursEnabled(this@buildSettingsPage)) add("Contours")
+        add(AppStrings.pinStyleOptionLabel(this@buildSettingsPage, curPinStyle.id, curPinStyle.label))
+        if (DevicePrefs.isHillshadeEnabled(this@buildSettingsPage)) add(AppStrings.hillshadeWord(this@buildSettingsPage))
+        if (DevicePrefs.isContoursEnabled(this@buildSettingsPage)) add(AppStrings.contoursWord(this@buildSettingsPage))
     }.joinToString(" • ")
 
     val langSummary = listOf(
@@ -149,10 +151,10 @@ internal fun MainActivity.buildSettingsPage(): View {
     ).joinToString(" • ")
 
     val navSummary = buildList {
-        add(travelMode.label)
+        add(AppStrings.travelModeOptionLabel(this@buildSettingsPage, travelMode.id, travelMode.label))
         add(DevicePrefs.getSpeedUnit(this@buildSettingsPage).speedSuffix)
-        if (DevicePrefs.isSpeedIndicatorEnabled(this@buildSettingsPage)) add("Speed HUD")
-        if (DevicePrefs.isVoiceNav(this@buildSettingsPage)) add("Voice")
+        if (DevicePrefs.isSpeedIndicatorEnabled(this@buildSettingsPage)) add(AppStrings.speedHudWord(this@buildSettingsPage))
+        if (DevicePrefs.isVoiceNav(this@buildSettingsPage)) add(AppStrings.voiceWord(this@buildSettingsPage))
     }.joinToString(" • ")
 
     val localCount = layers.count { LocalFolderStore.isLocalLayerId(it.id) }
@@ -160,19 +162,19 @@ internal fun MainActivity.buildSettingsPage(): View {
     val pendingUploads = repo.pendingUploadCount()
     val syncPrefix = when {
         pendingUploads > 0 -> AppStrings.pendingUploadCount(this, pendingUploads)
-        isLiveConnected -> "Cloud live"
-        else -> "Offline cache"
+        isLiveConnected -> AppStrings.aboutCloudLive(this)
+        else -> AppStrings.aboutOfflineCache(this)
     }
-    val syncSummary = "$syncPrefix • $localCount local, $cloudCount cloud • ${pins.size} pins"
+    val syncSummary = "$syncPrefix • $localCount ${AppStrings.localWord(this)}, $cloudCount ${AppStrings.cloudWord(this)} • ${pins.size} ${AppStrings.pinsWord(this)}"
 
     val downloadedPacks = OfflineMapManager.REGIONAL_PACKS.count { offlineMaps.getState(it.id).isDownloaded }
     val offlineSummary = if (downloadedPacks > 0) {
-        "$downloadedPacks of ${OfflineMapManager.REGIONAL_PACKS.size} regions downloaded"
+        AppStrings.regionsDownloadedSummary(this, downloadedPacks, OfflineMapManager.REGIONAL_PACKS.size)
     } else {
-        "Kurdistan & Southern Iraq • Embedded roads"
+        AppStrings.defaultOfflineSummary(this)
     }
 
-    val aboutSummary = "v${getInstalledVersionName()} • Device #${DevicePrefs.getDeviceId(this)}"
+    val aboutSummary = "v${getInstalledVersionName()} • ${AppStrings.deviceWord(this)} #${DevicePrefs.getDeviceId(this)}"
 
     val mainMenuCard = DesignSystem.createGroupedCard(this, p, radiusDp = 16f, paddingHDp = 0, paddingVDp = 2, bottomMarginDp = 14)
 
@@ -249,6 +251,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
         SettingsSection.ABOUT_BUILD -> AppStrings.secAboutBuild(this)
     }
 
+    val isRtl = AppStrings.isRtl(this)
     val (outer, body) = makePageFrame(pageTitle, {
         if (pageBackStack.isNotEmpty()) {
             pageBackStack.removeAt(pageBackStack.lastIndex).invoke()
@@ -341,7 +344,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 mapCard,
                 title = AppStrings.mapStyleTitle(this),
                 subtitle = AppStrings.mapStyleSub(this),
-                options = MapStyleMode.entries.map { it.id.toString() to it.label },
+                options = MapStyleMode.entries.map { it.id.toString() to AppStrings.mapStyleOptionLabel(this, it.id, it.label) },
                 selectedId = mapStyleMode.id.toString(),
                 activeColor = { p.accentPrimary }
             ) { chosenId ->
@@ -389,7 +392,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 mapCard,
                 title = AppStrings.hillshadeIntensityTitle(this),
                 subtitle = AppStrings.hillshadeIntensitySub(this),
-                options = HillshadeIntensity.entries.map { it.id to it.label },
+                options = HillshadeIntensity.entries.map { it.id to AppStrings.hillshadeOptionLabel(this, it.id, it.label) },
                 selectedId = DevicePrefs.getHillshadeIntensity(this).id,
                 activeColor = { p.accentPrimary }
             ) { id ->
@@ -499,7 +502,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { bottomMargin = dp(6) }
                 }
-                listOf("#E69500", "#2E8B47").forEachIndexed { pinIdx, hex ->
+                listOf("#F0651F", "#2E8B47").forEachIndexed { pinIdx, hex ->
                     val bmp = if (styleOption == MapPinStyle.CONCEPT) {
                         MapBitmaps.createConceptDropletPin(this, hex, scale = 0.85f)
                     } else {
@@ -514,7 +517,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                     })
                 }
                 val lblView = TextView(this).apply {
-                    text = styleOption.label
+                    text = AppStrings.pinStyleOptionLabel(this@buildSettingsSubPage, styleOption.id, styleOption.label)
                     textSize = 12.5f
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
@@ -642,7 +645,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
 
             langCard.addView(DesignSystem.createHairlineDivider(this, p))
             langCard.addView(TextView(this).apply {
-                text = "Map Label Language & Script"
+                text = AppStrings.mapLabelLangTitle(this@buildSettingsSubPage)
                 textSize = 14.5f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(txtPrimary)
@@ -705,14 +708,14 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
 
             langCard.addView(DesignSystem.createHairlineDivider(this, p))
             langCard.addView(TextView(this).apply {
-                text = "POI & Icon Labels"
+                text = AppStrings.poiIconLabelsTitle(this@buildSettingsSubPage)
                 textSize = 14.5f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(txtPrimary)
                 setPadding(0, dp(8), 0, dp(2))
             })
             langCard.addView(TextView(this).apply {
-                text = "Control text labels shown beneath map POI badges"
+                text = AppStrings.poiIconLabelsSub(this@buildSettingsSubPage)
                 textSize = 12f
                 setTextColor(txtSub)
                 setPadding(0, 0, 0, dp(8))
@@ -774,9 +777,9 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
 
             addSegmentedBlock(
                 navCard,
-                title = "Default Routing Mode",
-                subtitle = "Used for Route To previews and turn-by-turn navigation",
-                options = TravelMode.entries.map { it.id to it.label },
+                title = AppStrings.defaultRoutingModeTitle(this),
+                subtitle = AppStrings.defaultRoutingModeSub(this),
+                options = TravelMode.entries.map { it.id to AppStrings.travelModeOptionLabel(this, it.id, it.label) },
                 selectedId = travelMode.id,
                 activeColor = { p.accentPrimary }
             ) { id ->
@@ -788,8 +791,8 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
             navCard.addView(DesignSystem.createHairlineDivider(this, p))
             addSegmentedBlock(
                 navCard,
-                title = "Speed & Distance Units",
-                subtitle = "Applies to Speed HUD, scale bar, ruler, and distances",
+                title = AppStrings.speedUnitsTitle(this),
+                subtitle = AppStrings.speedUnitsSub(this),
                 options = SpeedUnit.entries.map { it.id to it.label },
                 selectedId = DevicePrefs.getSpeedUnit(this).id
             ) { id ->
@@ -805,8 +808,8 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
 
             addCardSwitch(
                 navCard,
-                title = "Live Speed HUD",
-                subtitle = "Tabular speedometer readout while driving or navigating",
+                title = AppStrings.liveSpeedHudTitle(this),
+                subtitle = AppStrings.liveSpeedHudSub(this),
                 checked = DevicePrefs.isSpeedIndicatorEnabled(this)
             ) { enabled ->
                 DevicePrefs.setSpeedIndicatorEnabled(this, enabled)
@@ -814,14 +817,14 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
             }
             addCardSwitch(
                 navCard,
-                title = "Auto-Follow Live GPS",
-                subtitle = "Keep map centered on GPS arrow while moving",
+                title = AppStrings.autoFollowGpsTitle(this),
+                subtitle = AppStrings.autoFollowGpsSub(this),
                 checked = DevicePrefs.isAutoFollow(this)
             ) { DevicePrefs.setAutoFollow(this, it) }
             addCardSwitch(
                 navCard,
-                title = "Turn-by-Turn Voice Prompts",
-                subtitle = "Spoken maneuver guidance during active navigation",
+                title = AppStrings.voicePromptsTitle(this),
+                subtitle = AppStrings.voicePromptsSub(this),
                 checked = DevicePrefs.isVoiceNav(this)
             ) {
                 DevicePrefs.setVoiceNav(this, it)
@@ -829,8 +832,8 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
             }
             addCardSwitch(
                 navCard,
-                title = "Keep Screen Awake",
-                subtitle = "Prevent display sleep during field surveys (auto-on while navigating)",
+                title = AppStrings.keepScreenAwakeTitle(this),
+                subtitle = AppStrings.keepScreenAwakeSub(this),
                 checked = DevicePrefs.isKeepAwake(this)
             ) {
                 DevicePrefs.setKeepAwake(this, it)
@@ -844,8 +847,8 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
 
             addCardSwitch(
                 fieldCard,
-                title = "Show Bookmark Titles on Map",
-                subtitle = "Display non-overlapping pin names beneath teardrop pins",
+                title = AppStrings.showBookmarkTitlesTitle(this),
+                subtitle = AppStrings.showBookmarkTitlesSub(this),
                 checked = DevicePrefs.isShowBookmarkTitles(this),
                 addDivider = false
             ) {
@@ -854,8 +857,8 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
             }
             addCardSwitch(
                 fieldCard,
-                title = "Quick Map Tools",
-                subtitle = "Show Lasso circle-select tool on the map",
+                title = AppStrings.quickMapToolsTitle(this),
+                subtitle = AppStrings.quickMapToolsSub(this),
                 checked = DevicePrefs.isShowExtraMapTools(this)
             ) {
                 DevicePrefs.setShowExtraMapTools(this, it)
@@ -869,7 +872,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
             val cloudCount = layers.size - localCount
             val pendingUploads = repo.pendingUploadCount()
             fieldCard.addView(TextView(this).apply {
-                text = "Firebase Sync & KoboToolbox / KML"
+                text = AppStrings.firebaseSyncTitle(this@buildSettingsSubPage)
                 textSize = 14.5f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(txtPrimary)
@@ -878,10 +881,10 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
             fieldCard.addView(TextView(this).apply {
                 val statusStr = when {
                     pendingUploads > 0 -> AppStrings.pendingUploadCount(this@buildSettingsSubPage, pendingUploads)
-                    isLiveConnected -> "Cloud live connected"
-                    else -> "Offline cache active"
+                    isLiveConnected -> AppStrings.cloudLiveConnected(this@buildSettingsSubPage)
+                    else -> AppStrings.offlineCacheActive(this@buildSettingsSubPage)
                 }
-                text = "$statusStr • $localCount local & $cloudCount cloud folders (${pins.size} pins)"
+                text = "$statusStr • $localCount ${AppStrings.localWord(this@buildSettingsSubPage)} • $cloudCount ${AppStrings.cloudWord(this@buildSettingsSubPage)} (${pins.size} ${AppStrings.pinsWord(this@buildSettingsSubPage)})"
                 textSize = 12f
                 setTextColor(
                     when {
@@ -900,7 +903,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 setPadding(0, 0, 0, dp(8))
             }
             syncActionRow.addView(MaterialButton(this).apply {
-                text = "Import KML"
+                text = AppStrings.importKmlBtn(this@buildSettingsSubPage)
                 textSize = 12.5f
                 isAllCaps = false
                 setSingleLine(true)
@@ -949,7 +952,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 setOnClickListener { openFullPage(::buildBookmarksAndTracksPage) }
             })
             syncActionRow.addView(MaterialButton(this).apply {
-                text = "Sync"
+                text = AppStrings.syncBtn(this@buildSettingsSubPage)
                 textSize = 12.5f
                 isAllCaps = false
                 setSingleLine(true)
@@ -968,7 +971,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 UiAnimations.attachSnappyPress(this)
                 setOnClickListener {
                     refreshJoinedSync()
-                    Toast.makeText(this@buildSettingsSubPage, "Syncing folders...", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@buildSettingsSubPage, AppStrings.syncingFoldersToast(this@buildSettingsSubPage), Toast.LENGTH_SHORT).show()
                 }
             })
             fieldCard.addView(syncActionRow)
@@ -1020,7 +1023,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
             val tvWorkWindow = TextView(this).apply {
                 val s = PinEditHistoryAudit.formatMinutes(DevicePrefs.getWorkStartMinutes(this@buildSettingsSubPage))
                 val e = PinEditHistoryAudit.formatMinutes(DevicePrefs.getWorkEndMinutes(this@buildSettingsSubPage))
-                text = "$s – $e • Flags after-hours pin edits"
+                text = "$s – $e • ${AppStrings.afterHoursFlag(this@buildSettingsSubPage)}"
                 textSize = 12f
                 setTextColor(txtSub)
                 DesignSystem.applyTabularNumerals(this)
@@ -1045,7 +1048,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                     showWorkingHoursDialog {
                         val s = PinEditHistoryAudit.formatMinutes(DevicePrefs.getWorkStartMinutes(this@buildSettingsSubPage))
                         val e = PinEditHistoryAudit.formatMinutes(DevicePrefs.getWorkEndMinutes(this@buildSettingsSubPage))
-                        tvWorkWindow.text = "$s – $e • Flags after-hours pin edits"
+                        tvWorkWindow.text = "$s – $e • ${AppStrings.afterHoursFlag(this@buildSettingsSubPage)}"
                     }
                 }
             })
@@ -1053,7 +1056,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
 
             fieldCard.addView(DesignSystem.createHairlineDivider(this, p))
             fieldCard.addView(TextView(this).apply {
-                text = "Field Operator Stamp"
+                text = AppStrings.fieldOperatorStampTitle(this@buildSettingsSubPage)
                 textSize = 14.5f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(txtPrimary)
@@ -1075,7 +1078,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
             val etDeviceName = DesignSystem.createThemedEditText(
                 ctx = this,
                 palette = p,
-                hintText = "Display name (e.g. Team 4 / Supervisor)",
+                hintText = AppStrings.displayNameHint(this@buildSettingsSubPage),
                 initialText = DevicePrefs.getCustomName(this@buildSettingsSubPage),
                 singleLine = true,
                 onTonalCard = true
@@ -1085,7 +1088,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
             }
             nameRow.addView(etDeviceName)
             nameRow.addView(MaterialButton(this).apply {
-                text = "Save"
+                text = AppStrings.saveBtn(this@buildSettingsSubPage)
                 textSize = 12.5f
                 isAllCaps = false
                 insetTop = 0
@@ -1612,8 +1615,8 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
 
             addCardSwitch(
                 aboutCard,
-                title = "Reduce Motion",
-                subtitle = "Disable slide transitions for instant screen swaps",
+                title = AppStrings.reduceMotionTitle(this),
+                subtitle = AppStrings.reduceMotionSub(this),
                 checked = DevicePrefs.isReducedMotion(this),
                 addDivider = false
             ) { DevicePrefs.setReducedMotion(this, it) }
@@ -1636,7 +1639,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 setPadding(0, 0, 0, dp(10))
             })
             aboutCard.addView(MaterialButton(this).apply {
-                text = "Open About & Diagnostics"
+                text = AppStrings.openAboutDiag(this@buildSettingsSubPage)
                 textSize = 13f
                 isAllCaps = false
                 insetTop = 0
@@ -1660,13 +1663,13 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 layoutParams = lp
             }
             backupCard.addView(TextView(this).apply {
-                text = "Backup & Restore (.tsbackup)"
+                text = AppStrings.backupRestoreTitle(this@buildSettingsSubPage)
                 textSize = 14f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(txtPrimary)
             })
             backupCard.addView(TextView(this).apply {
-                text = "Save or restore all local folders, pins, tracks, sent flags, and app settings in one file."
+                text = AppStrings.backupRestoreSub(this@buildSettingsSubPage)
                 textSize = 12f
                 setTextColor(txtSub)
                 setPadding(0, dp(3), 0, dp(10))
@@ -1679,7 +1682,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 )
             }
             backupBtnRow.addView(MaterialButton(this).apply {
-                text = "Export Backup"
+                text = AppStrings.exportBackupBtn(this@buildSettingsSubPage)
                 textSize = 13f
                 isAllCaps = false
                 insetTop = 0
@@ -1691,7 +1694,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 setOnClickListener { launchExportBackup() }
             })
             backupBtnRow.addView(MaterialButton(this).apply {
-                text = "Restore Backup"
+                text = AppStrings.restoreBackupBtn(this@buildSettingsSubPage)
                 textSize = 13f
                 isAllCaps = false
                 insetTop = 0

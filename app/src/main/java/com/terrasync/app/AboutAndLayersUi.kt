@@ -441,7 +441,8 @@ internal fun MainActivity.buildAboutPage(): View {
         row.addView(txtCol)
 
         row.addView(TextView(this).apply {
-            text = if (isRtl) "‹" else "›"
+            textDirection = View.TEXT_DIRECTION_LTR
+                text = if (isRtl) "‹" else "›"
             textSize = 20f
             setTextColor(p.textMuted)
         })

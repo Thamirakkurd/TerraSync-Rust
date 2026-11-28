@@ -40,6 +40,7 @@ class MapToolsController(
     private val tvLassoSubtitle: TextView,
     private val btnLassoModeToggle: TextView,
     private val btnLassoMarkSent: TextView,
+    private val btnLassoDispatch: TextView? = null,
     private val btnLassoRedraw: TextView,
     private val btnLassoUndo: TextView,
     private val btnLassoReset: TextView,
@@ -327,30 +328,38 @@ class MapToolsController(
         val p = currentPalette()
         val sel = viewModel.lassoPendingPinIds.size
         val totalSent = activeLocalSentCount()
+        btnLassoRedraw.text = AppStrings.lassoRedraw(activity)
+        btnLassoUndo.text = AppStrings.lassoUndo(activity)
+        btnLassoReset.text = AppStrings.lassoReset(activity)
+        btnLassoDispatch?.text = AppStrings.lassoTeams(activity)
         if (viewModel.lassoMoveMapMode) {
-            btnLassoModeToggle.text = "Draw"
+            btnLassoModeToggle.text = AppStrings.lassoDraw(activity)
             btnLassoModeToggle.setTextColor(Color.WHITE)
             UiAnimations.applyRoundedRipple(activity, btnLassoModeToggle, p.green, 10f, isDark = true)
-            tvLassoTitle.text = "Move or zoom the map"
-            tvLassoSubtitle.text = "Tap Draw when ready to circle pins"
-            btnLassoMarkSent.text = "Mark Sent"
+            tvLassoTitle.text = AppStrings.lassoMoveTitle(activity)
+            tvLassoSubtitle.text = AppStrings.lassoMoveSub(activity)
+            btnLassoMarkSent.text = AppStrings.lassoMarkSent(activity)
             btnLassoMarkSent.alpha = 0.45f
+            btnLassoDispatch?.alpha = 0.45f
             btnLassoRedraw.alpha = 0.45f
         } else {
-            btnLassoModeToggle.text = "Move Map"
+            btnLassoModeToggle.text = AppStrings.lassoMoveMap(activity)
             btnLassoModeToggle.setTextColor(p.accent)
             UiAnimations.applyRoundedRipple(activity, btnLassoModeToggle, p.accentSoft, 10f, p.isDark)
+            val hasAnyInside = sel > 0 || lastLassoAllInsideIds.isNotEmpty()
             if (sel > 0) {
-                tvLassoTitle.text = "$sel pin${if (sel == 1) "" else "s"} selected"
-                tvLassoSubtitle.text = "Tap Mark Sent • Hold for Teams / Route ($totalSent sent)"
-                btnLassoMarkSent.text = "Mark Sent ($sel)"
+                tvLassoTitle.text = AppStrings.lassoSelectedTitle(activity, sel)
+                tvLassoSubtitle.text = AppStrings.lassoSelectedSub(activity, totalSent)
+                btnLassoMarkSent.text = AppStrings.lassoSentCount(activity, sel)
                 btnLassoMarkSent.alpha = 1f
+                btnLassoDispatch?.alpha = 1f
                 btnLassoRedraw.alpha = 1f
             } else {
-                tvLassoTitle.text = "Draw circle around sent pins"
-                tvLassoSubtitle.text = if (totalSent > 0) "$totalSent marked sent on this phone" else "Local to this phone only"
-                btnLassoMarkSent.text = "Mark Sent"
+                tvLassoTitle.text = AppStrings.lassoDrawTitle(activity)
+                tvLassoSubtitle.text = AppStrings.lassoDrawSub(activity, totalSent)
+                btnLassoMarkSent.text = AppStrings.lassoMarkSent(activity)
                 btnLassoMarkSent.alpha = 0.45f
+                btnLassoDispatch?.alpha = if (hasAnyInside) 1f else 0.45f
                 btnLassoRedraw.alpha = 0.45f
             }
         }
@@ -974,18 +983,18 @@ class MapToolsController(
         DesignSystem.showActionBottomSheet(
             ctx = activity,
             palette = currentPalette(),
-            title = "Selected Zone (${selected.size} pins)",
-            subtitle = "Choose supervisor action for circled pins",
+            title = AppStrings.lassoZoneTitle(activity, selected.size),
+            subtitle = AppStrings.lassoZoneSub(activity),
             actions = listOf(
                 SheetActionItem(
-                    title = "Assign / Split Into Teams (${selected.size} pins)",
+                    title = AppStrings.lassoAssignTeams(activity, selected.size),
                     iconRes = R.drawable.ic_download
                 ) {
                     toggleLassoMode(false)
                     onDispatchLassoTeams?.invoke(selected)
                 },
                 SheetActionItem(
-                    title = "Smart Multi-Stop Route (${selected.size} pins)",
+                    title = AppStrings.lassoSmartRoute(activity, selected.size),
                     iconRes = R.drawable.ic_my_location
                 ) {
                     toggleLassoMode(false)
