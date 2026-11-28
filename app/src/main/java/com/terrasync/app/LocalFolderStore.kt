@@ -31,7 +31,7 @@ object LocalFolderStore {
     private const val TAG = "LocalFolderStore"
     private const val LEGACY_FILE_NAME = "local_folders_v1.json"
     private const val DB_NAME = "terrasync_local_store.db"
-    private const val DB_VERSION = 1
+    private const val DB_VERSION = 2
     private const val META_LEGACY_MIGRATED = "legacy_json_v1_migrated"
 
     // Lock invariant: `lock` -> `diskLock` only; `ioExecutor` tasks may acquire `diskLock`
@@ -131,6 +131,7 @@ object LocalFolderStore {
                     edited_at INTEGER NOT NULL DEFAULT 0,
                     edit_history TEXT NOT NULL DEFAULT '',
                     folder_path TEXT NOT NULL DEFAULT '',
+                    assigned_team TEXT NOT NULL DEFAULT '',
                     FOREIGN KEY(layer_id) REFERENCES local_layers(id) ON DELETE CASCADE
                 )
                 """.trimIndent()
@@ -138,6 +139,7 @@ object LocalFolderStore {
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_local_pins_layer ON local_pins(layer_id)")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_local_pins_status ON local_pins(status)")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_local_pins_coords ON local_pins(lat, lng)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_local_pins_team ON local_pins(assigned_team)")
 
             db.execSQL(
                 """
@@ -164,7 +166,12 @@ object LocalFolderStore {
             )
         }
 
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            if (oldVersion < 2) {
+                runCatching { db.execSQL("ALTER TABLE local_pins ADD COLUMN assigned_team TEXT NOT NULL DEFAULT ''") }
+                runCatching { db.execSQL("CREATE INDEX IF NOT EXISTS idx_local_pins_team ON local_pins(assigned_team)") }
+            }
+        }
     }
 
     private fun helperFor(ctx: Context): LocalFolderDbHelper {
@@ -633,7 +640,7 @@ object LocalFolderStore {
 
         val pins = ArrayList<PinItem>()
         db.rawQuery(
-            "SELECT id, layer_id, name, description, lat, lng, status, issue_reason, updated_at, is_edited, edited_by, edited_at, edit_history, folder_path FROM local_pins ORDER BY rowid ASC",
+            "SELECT id, layer_id, name, description, lat, lng, status, issue_reason, updated_at, is_edited, edited_by, edited_at, edit_history, folder_path, assigned_team FROM local_pins ORDER BY rowid ASC",
             null
         ).use { cur ->
             while (cur.moveToNext()) {
@@ -677,7 +684,8 @@ object LocalFolderStore {
             editedBy = cur.getString(10),
             editedAt = cur.getLong(11),
             editHistory = cur.getString(12),
-            folderPath = cur.getString(13)
+            folderPath = cur.getString(13),
+            assignedTeam = if (cur.columnCount > 14) cur.getString(14) ?: "" else ""
         )
     }
 
@@ -721,7 +729,7 @@ object LocalFolderStore {
         return synchronized(diskLock) {
             val db = writableDb(ctx)
             db.rawQuery(
-                "SELECT id, layer_id, name, description, lat, lng, status, issue_reason, updated_at, is_edited, edited_by, edited_at, edit_history, folder_path FROM local_pins WHERE id = ? LIMIT 1",
+                "SELECT id, layer_id, name, description, lat, lng, status, issue_reason, updated_at, is_edited, edited_by, edited_at, edit_history, folder_path, assigned_team FROM local_pins WHERE id = ? LIMIT 1",
                 arrayOf(pinId)
             ).use { cur ->
                 if (cur.moveToFirst()) readPinFromCursor(cur) else null
@@ -741,7 +749,7 @@ object LocalFolderStore {
             val db = writableDb(ctx)
             val list = ArrayList<PinItem>()
             db.rawQuery(
-                "SELECT id, layer_id, name, description, lat, lng, status, issue_reason, updated_at, is_edited, edited_by, edited_at, edit_history, folder_path FROM local_pins WHERE layer_id = ? ORDER BY rowid ASC",
+                "SELECT id, layer_id, name, description, lat, lng, status, issue_reason, updated_at, is_edited, edited_by, edited_at, edit_history, folder_path, assigned_team FROM local_pins WHERE layer_id = ? ORDER BY rowid ASC",
                 arrayOf(layerId)
             ).use { cur ->
                 while (cur.moveToNext()) list.add(readPinFromCursor(cur))
@@ -1171,10 +1179,10 @@ object LocalFolderStore {
         "INSERT INTO local_layers(id, name, share_code, created_by, creator_device_id, creator_uid, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?)"
 
     private const val SQL_INSERT_OR_REPLACE_PIN =
-        "INSERT OR REPLACE INTO local_pins(id, layer_id, name, description, lat, lng, status, issue_reason, updated_at, is_edited, edited_by, edited_at, edit_history, folder_path) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT OR REPLACE INTO local_pins(id, layer_id, name, description, lat, lng, status, issue_reason, updated_at, is_edited, edited_by, edited_at, edit_history, folder_path, assigned_team) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 
     private const val SQL_UPDATE_PIN_BY_ID =
-        "UPDATE local_pins SET layer_id = ?, name = ?, description = ?, lat = ?, lng = ?, status = ?, issue_reason = ?, updated_at = ?, is_edited = ?, edited_by = ?, edited_at = ?, edit_history = ?, folder_path = ? WHERE id = ?"
+        "UPDATE local_pins SET layer_id = ?, name = ?, description = ?, lat = ?, lng = ?, status = ?, issue_reason = ?, updated_at = ?, is_edited = ?, edited_by = ?, edited_at = ?, edit_history = ?, folder_path = ?, assigned_team = ? WHERE id = ?"
 
     private const val SQL_INSERT_OR_REPLACE_TRACK =
         "INSERT OR REPLACE INTO local_tracks(id, layer_id, name, coords, updated_at, folder_path) VALUES(?, ?, ?, ?, ?, ?)"
@@ -1217,6 +1225,7 @@ object LocalFolderStore {
         stmt.bindLong(12, p.editedAt)
         stmt.bindString(13, p.editHistory)
         stmt.bindString(14, p.folderPath)
+        stmt.bindString(15, p.assignedTeam)
     }
 
     private fun bindPinUpdateById(stmt: SQLiteStatement, p: PinItem) {
@@ -1234,7 +1243,8 @@ object LocalFolderStore {
         stmt.bindLong(11, p.editedAt)
         stmt.bindString(12, p.editHistory)
         stmt.bindString(13, p.folderPath)
-        stmt.bindString(14, p.id)
+        stmt.bindString(14, p.assignedTeam)
+        stmt.bindString(15, p.id)
     }
 
     private fun bindTrackInsert(stmt: SQLiteStatement, t: TrackItem) {

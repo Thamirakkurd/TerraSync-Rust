@@ -118,7 +118,8 @@ class MapToolsController(
     fun updateSentToggleUi() {
         val p = currentPalette()
         val hasStatusFilter = !viewModel.visibleStatuses.containsAll(MapViewModel.ALL_STATUSES)
-        val hasAnyFilter = hasStatusFilter || viewModel.hideSentPins
+        val hasTeamFilter = viewModel.selectedTeamFilter.isNotBlank()
+        val hasAnyFilter = hasStatusFilter || viewModel.hideSentPins || hasTeamFilter
         if (!hasAnyFilter) {
             lastSentTogglePillText = ""
             UiAnimations.animateSpeedBadgeVisibility(btnSentToggle, false)
@@ -136,10 +137,13 @@ class MapToolsController(
             }
         }
         if (viewModel.hideSentPins) parts.add("Unsent")
+        if (hasTeamFilter) {
+            parts.add(if (viewModel.selectedTeamFilter == TEAM_FILTER_UNASSIGNED) "Unassigned" else viewModel.selectedTeamFilter)
+        }
         val pillColor = when {
-            viewModel.visibleStatuses == setOf("pending") && !viewModel.hideSentPins -> p.amber
-            viewModel.visibleStatuses == setOf("done") && !viewModel.hideSentPins -> p.green
-            viewModel.visibleStatuses == setOf("issue") && !viewModel.hideSentPins -> p.red
+            viewModel.visibleStatuses == setOf("pending") && !viewModel.hideSentPins && !hasTeamFilter -> p.amber
+            viewModel.visibleStatuses == setOf("done") && !viewModel.hideSentPins && !hasTeamFilter -> p.green
+            viewModel.visibleStatuses == setOf("issue") && !viewModel.hideSentPins && !hasTeamFilter -> p.red
             else -> p.accentPrimary
         }
         val nextText = "${parts.joinToString(" • ")} ×"
@@ -209,6 +213,17 @@ class MapToolsController(
         val snap = viewModel.folderSnapshot
         val hiddenLayerIds = DevicePrefs.getHiddenLayerIds(activity)
         val sentIds = if (viewModel.hideSentPins) DevicePrefs.getLocalSentPinIds(activity) else emptySet()
+        val teamFilter = viewModel.selectedTeamFilter
+        val excludedIds = if (teamFilter.isBlank()) {
+            sentIds
+        } else {
+            val ex = HashSet<String>(sentIds.size + snap.pins.size / 2)
+            ex.addAll(sentIds)
+            for (p in snap.pins) {
+                if (!p.matchesTeamFilter(teamFilter)) ex.add(p.id)
+            }
+            ex
+        }
         val geoPoly = DoubleArray(poly.size * 2)
         for (i in poly.indices) {
             val ll = m.projection.fromScreenLocation(poly[i])
@@ -219,7 +234,7 @@ class MapToolsController(
             version = snap.dataVersion,
             pins = snap.pins,
             hiddenLayerIds = hiddenLayerIds,
-            sentIds = sentIds,
+            sentIds = excludedIds,
             visibleStatuses = viewModel.visibleStatuses,
             geoPolyLngLat = geoPoly
         ) ?: renderer.getVisiblePins().filter { p ->
@@ -227,12 +242,14 @@ class MapToolsController(
             LassoOverlayView.isPointInPolygon(pt.x, pt.y, poly)
         }
         if (inside.isEmpty()) {
+            lastLassoAllInsideIds = emptyList()
             viewModel.clearLassoSelection()
             lassoOverlay.clearLoop()
             updateLassoUi()
             Toast.makeText(activity, "No visible pins inside circle", Toast.LENGTH_SHORT).show()
             return
         }
+        lastLassoAllInsideIds = inside.map { it.id }
         val unsentInside = inside.filter { !DevicePrefs.isPinLocalSent(activity, it.id) }
         if (unsentInside.isEmpty()) {
             viewModel.clearLassoSelection()
@@ -325,7 +342,7 @@ class MapToolsController(
             UiAnimations.applyRoundedRipple(activity, btnLassoModeToggle, p.accentSoft, 10f, p.isDark)
             if (sel > 0) {
                 tvLassoTitle.text = "$sel pin${if (sel == 1) "" else "s"} selected"
-                tvLassoSubtitle.text = "Tap Mark Sent • Hold for Smart Route ($totalSent sent)"
+                tvLassoSubtitle.text = "Tap Mark Sent • Hold for Teams / Route ($totalSent sent)"
                 btnLassoMarkSent.text = "Mark Sent ($sel)"
                 btnLassoMarkSent.alpha = 1f
                 btnLassoRedraw.alpha = 1f
@@ -522,12 +539,23 @@ class MapToolsController(
     fun findExactStackedPins(pin: PinItem): List<PinItem> {
         val hiddenLayerIds = DevicePrefs.getHiddenLayerIds(activity)
         val sentIds = if (viewModel.hideSentPins) DevicePrefs.getLocalSentPinIds(activity) else emptySet()
+        val teamFilter = viewModel.selectedTeamFilter
+        val excludedIds = if (teamFilter.isBlank()) {
+            sentIds
+        } else {
+            val ex = HashSet<String>(sentIds.size + 64)
+            ex.addAll(sentIds)
+            for (p in viewModel.folderSnapshot.pins) {
+                if (!p.matchesTeamFilter(teamFilter)) ex.add(p.id)
+            }
+            ex
+        }
         return findExactStackedPinsFromSnapshot(
             snapshot = viewModel.folderSnapshot,
             pin = pin,
             hiddenLayerIds = hiddenLayerIds,
             visibleStatuses = viewModel.visibleStatuses,
-            sentIds = sentIds
+            sentIds = excludedIds
         )
     }
 
@@ -691,6 +719,14 @@ class MapToolsController(
             updateSentToggleUi()
             changed = true
             Toast.makeText(activity, "Showing all pins to display sent pin", Toast.LENGTH_SHORT).show()
+        }
+        if (viewModel.selectedTeamFilter.isNotBlank() && !pin.matchesTeamFilter(viewModel.selectedTeamFilter)) {
+            viewModel.selectedTeamFilter = ""
+            DevicePrefs.setSelectedTeamFilter(activity, "")
+            updateSentToggleUi()
+            updateFilterIconTint()
+            changed = true
+            Toast.makeText(activity, "Cleared team filter to show pin", Toast.LENGTH_SHORT).show()
         }
         if (changed) renderer.renderMapData()
     }
@@ -922,18 +958,41 @@ class MapToolsController(
         }
     }
 
+    private var lastLassoAllInsideIds: List<String> = emptyList()
     var onOptimizeLassoRoute: ((List<PinItem>) -> Unit)? = null
+    var onDispatchLassoTeams: ((List<PinItem>) -> Unit)? = null
 
-    fun optimizeSelectedLassoRoute() {
-        val ids = viewModel.lassoPendingPinIds
+    fun showLassoLongPressActions() {
+        val ids = if (viewModel.lassoPendingPinIds.isNotEmpty()) viewModel.lassoPendingPinIds else lastLassoAllInsideIds
         if (ids.isEmpty()) {
             Toast.makeText(activity, "Draw a lasso around pins first", Toast.LENGTH_SHORT).show()
             return
         }
         val byId = viewModel.folderSnapshot.pinById
         val selected = ids.mapNotNull { byId[it] }
-        toggleLassoMode(false)
-        onOptimizeLassoRoute?.invoke(selected)
+        if (selected.isEmpty()) return
+        DesignSystem.showActionBottomSheet(
+            ctx = activity,
+            palette = currentPalette(),
+            title = "Selected Zone (${selected.size} pins)",
+            subtitle = "Choose supervisor action for circled pins",
+            actions = listOf(
+                SheetActionItem(
+                    title = "Assign / Split Into Teams (${selected.size} pins)",
+                    iconRes = R.drawable.ic_download
+                ) {
+                    toggleLassoMode(false)
+                    onDispatchLassoTeams?.invoke(selected)
+                },
+                SheetActionItem(
+                    title = "Smart Multi-Stop Route (${selected.size} pins)",
+                    iconRes = R.drawable.ic_my_location
+                ) {
+                    toggleLassoMode(false)
+                    onOptimizeLassoRoute?.invoke(selected)
+                }
+            )
+        )
     }
 
     fun destroy() {

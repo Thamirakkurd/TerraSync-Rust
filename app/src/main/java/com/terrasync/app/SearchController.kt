@@ -506,12 +506,23 @@ class SearchController(
         val pinsSnap = snap.pins
         val hidden = DevicePrefs.getHiddenLayerIds(activity)
         val sentIds = if (viewModel.hideSentPins) DevicePrefs.getLocalSentPinIds(activity) else emptySet()
+        val teamFilter = viewModel.selectedTeamFilter
+        val excludedIds = if (teamFilter.isBlank()) {
+            sentIds
+        } else {
+            val ex = HashSet<String>(sentIds.size + pinsSnap.size / 2)
+            ex.addAll(sentIds)
+            for (p in pinsSnap) {
+                if (!p.matchesTeamFilter(teamFilter)) ex.add(p.id)
+            }
+            ex
+        }
         val nativeHit = RustCoreBridge.findNearestPin(
             version = snap.dataVersion,
             pins = pinsSnap,
             statusMask = 1 shl 2,
             hiddenLayerIds = hidden,
-            sentIds = sentIds,
+            sentIds = excludedIds,
             lat = loc.latitude,
             lng = loc.longitude
         )
@@ -522,7 +533,7 @@ class SearchController(
             var best: PinItem? = null
             var bestDist = Double.POSITIVE_INFINITY
             for (pin in pinsSnap) {
-                if (pin.layerId in hidden || pin.id in sentIds) continue
+                if (pin.layerId in hidden || pin.id in excludedIds) continue
                 if (PinStatus.fromRaw(pin.status) != PinStatus.PENDING) continue
                 if (bestDist.isFinite() && kotlin.math.abs(pin.lat - loc.latitude) * 110_000.0 >= bestDist) continue
                 val d = RoutingEngine.haversineMeters(loc.latitude, loc.longitude, pin.lat, pin.lng)
@@ -534,7 +545,7 @@ class SearchController(
             best
         }
         if (nearest == null) {
-            val msg = if (viewModel.hideSentPins) "No unsent pending pins in visible folders!" else "No pending pins in visible folders!"
+            val msg = if (teamFilter.isNotBlank()) "No pending pins for ${if (teamFilter == TEAM_FILTER_UNASSIGNED) "Unassigned" else teamFilter}!" else if (viewModel.hideSentPins) "No unsent pending pins in visible folders!" else "No pending pins in visible folders!"
             Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show()
             return
         }

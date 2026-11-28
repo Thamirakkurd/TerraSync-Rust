@@ -49,8 +49,26 @@ data class PinItem(
     val editedBy: String = "",
     val editedAt: Long = 0L,
     val editHistory: String = "",
-    val folderPath: String = ""
+    val folderPath: String = "",
+    val assignedTeam: String = ""
 )
+
+internal const val TEAM_FILTER_UNASSIGNED = "__UNASSIGNED__"
+
+internal fun PinItem.matchesTeamFilter(teamFilter: String): Boolean {
+    if (teamFilter.isBlank()) return true
+    if (teamFilter == TEAM_FILTER_UNASSIGNED) return assignedTeam.isBlank()
+    return assignedTeam.equals(teamFilter, ignoreCase = true)
+}
+
+internal val NATURAL_TEAM_COMPARATOR = Comparator<String> { a, b ->
+    val rx = Regex("""(\d+)$""")
+    val na = rx.find(a.trim())?.groupValues?.get(1)?.toIntOrNull()
+    val nb = rx.find(b.trim())?.groupValues?.get(1)?.toIntOrNull()
+    val pa = a.trim().replace(rx, "").trim().lowercase(java.util.Locale.ROOT)
+    val pb = b.trim().replace(rx, "").trim().lowercase(java.util.Locale.ROOT)
+    if (pa == pb && na != null && nb != null) na.compareTo(nb) else a.compareTo(b, ignoreCase = true)
+}
 
 data class TrackItem(
     val id: String = "",

@@ -351,7 +351,8 @@ class SyncRepo(context: Context? = null) {
                                             editedBy = d.getString("editedBy") ?: "",
                                             editedAt = d.getLong("editedAt") ?: 0L,
                                             editHistory = d.getString("editHistory") ?: "",
-                                            folderPath = d.getString("folderPath") ?: ""
+                                            folderPath = d.getString("folderPath") ?: "",
+                                            assignedTeam = d.getString("assignedTeam") ?: ""
                                         )
                                         if (d.metadata.hasPendingWrites()) pendingSet.add(d.id) else pendingSet.remove(d.id)
                                     } else {
@@ -487,6 +488,7 @@ class SyncRepo(context: Context? = null) {
         m["editedAt"] = p.editedAt
         m["editHistory"] = p.editHistory
         if (p.folderPath.isNotBlank()) m["folderPath"] = p.folderPath
+        if (p.assignedTeam.isNotBlank()) m["assignedTeam"] = p.assignedTeam
         return m
     }
 
@@ -752,6 +754,36 @@ class SyncRepo(context: Context? = null) {
             editedAt = now,
             editHistory = buildHistory(line, pin.editHistory)
         )
+    }
+
+    fun updatePinsAssignedTeamBatch(
+        targetPins: List<PinItem>,
+        teamByPinId: Map<String, String>,
+        onError: ((String) -> Unit)? = null
+    ): List<PinItem> {
+        if (targetPins.isEmpty()) return emptyList()
+        val now = System.currentTimeMillis()
+        val updatedPins = ArrayList<PinItem>(targetPins.size)
+        val reported = AtomicBoolean(false)
+        targetPins.forEach { pin ->
+            val team = teamByPinId[pin.id]?.trim().orEmpty()
+            updatedPins.add(pin.copy(assignedTeam = team, updatedAt = now))
+        }
+        updatedPins.chunked(400).forEach { chunk ->
+            val batch = db.batch()
+            chunk.forEach { pin ->
+                batch.update(
+                    db.collection("pins").document(pin.id),
+                    mapOf("assignedTeam" to pin.assignedTeam, "updatedAt" to now)
+                )
+            }
+            batch.commit().addOnFailureListener { e ->
+                if (reported.compareAndSet(false, true)) {
+                    onError?.invoke("Team dispatch sync failed: ${e.message ?: "network error"}")
+                }
+            }
+        }
+        return updatedPins
     }
 
     fun updatePinsStatusBatch(

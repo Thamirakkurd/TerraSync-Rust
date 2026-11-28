@@ -10,7 +10,10 @@ import android.net.Uri
 import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
+import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.ScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -39,6 +42,8 @@ import kotlin.math.abs
 class SupervisorOpsController(
     private val activity: AppCompatActivity,
     private val viewModel: MapViewModel,
+    private val repository: TerraSyncRepository,
+    private val notifySyncError: (String) -> Unit,
     private val getCurrentLocation: () -> android.location.Location?,
     private val openRoutePreview: (Double, Double, String, TravelMode) -> Unit,
     private val selectPinAndOpenCard: (PinItem, Boolean) -> Unit,
@@ -184,51 +189,46 @@ class SupervisorOpsController(
     }
 
     fun showSplitIntoTeamsDialog(layer: LayerItem, sourcePins: List<PinItem>) {
-        val p = currentPalette()
-        val sentIds = DevicePrefs.getLocalSentPinIds(activity)
-        val pendingUnsent = sourcePins.filter {
-            it.lat.isFinite() && it.lng.isFinite() &&
-                PinStatus.fromRaw(it.status) == PinStatus.PENDING &&
-                it.id !in sentIds
-        }
-        val openPins = sourcePins.filter {
-            it.lat.isFinite() && it.lng.isFinite() && PinStatus.fromRaw(it.status) != PinStatus.DONE
-        }
-        val eligible = when {
-            pendingUnsent.size >= 2 -> pendingUnsent
-            openPins.size >= 2 -> openPins
-            else -> sourcePins.filter { it.lat.isFinite() && it.lng.isFinite() }
-        }
-        if (eligible.size < 2) {
-            Toast.makeText(activity, "Need at least 2 pins with valid coordinates to split", Toast.LENGTH_SHORT).show()
-            return
-        }
+        showTeamDispatchDialog(layer.name, sourcePins, layer)
+    }
 
-        val scopeLabel = when {
-            eligible === pendingUnsent -> "pending & unsent"
-            eligible === openPins -> "open (pending/issue)"
-            else -> "all"
+    fun showLassoTeamDispatchDialog(selectedPins: List<PinItem>) {
+        showTeamDispatchDialog("Map Zone (${selectedPins.size} pins)", selectedPins, null)
+    }
+
+    fun showTeamDispatchDialog(scopeTitle: String, sourcePins: List<PinItem>, layer: LayerItem?) {
+        val p = currentPalette()
+        val validPins = sourcePins.filter { it.lat.isFinite() && it.lng.isFinite() }
+        if (validPins.isEmpty()) {
+            Toast.makeText(activity, "No pins with valid coordinates to assign", Toast.LENGTH_SHORT).show()
+            return
         }
 
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(12), dp(22), dp(4))
+            setPadding(dp(20), dp(10), dp(20), dp(4))
         }
-        box.addView(TextView(activity).apply {
-            text = "Split ${eligible.size} $scopeLabel pins from \"${layer.name}\" into balanced spatial team KMLs:"
+
+        val tvMatchCount = TextView(activity).apply {
             textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(p.accentPrimary)
+            setPadding(0, 0, 0, dp(8))
+        }
+        box.addView(tvMatchCount)
+
+        box.addView(TextView(activity).apply {
+            text = "Filter by Name / ID / Subfolder (optional, comma-separated)"
+            textSize = 12f
             setTextColor(p.textSecondary)
-            setPadding(0, 0, 0, dp(10))
+            setPadding(0, 0, 0, dp(4))
         })
-        val etCount = EditText(activity).apply {
-            hint = "Number of teams (2–24)"
-            setText("8")
-            setSelection(text.length)
-            inputType = InputType.TYPE_CLASS_NUMBER
-            textSize = 15f
+        val etNameFilter = EditText(activity).apply {
+            hint = "e.g. Zone1  or  Zone1, F04  (blank = all)"
+            textSize = 14f
             setTextColor(p.textPrimary)
             setHintTextColor(p.textSecondary)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setPadding(dp(12), dp(9), dp(12), dp(9))
             background = DesignSystem.buildOpaqueDrawable(
                 ctx = activity,
                 fillColor = p.surfaceTonal,
@@ -237,15 +237,156 @@ class SupervisorOpsController(
                 strokeDp = 1f
             )
         }
-        box.addView(etCount)
+        box.addView(etNameFilter)
+
+        val cbPendingOnly = CheckBox(activity).apply {
+            text = "Only Pending pins (skip Done & Issues)"
+            isChecked = validPins.any { PinStatus.fromRaw(it.status) == PinStatus.PENDING }
+            textSize = 13f
+            setTextColor(p.textPrimary)
+            setPadding(dp(4), dp(8), 0, dp(4))
+        }
+        box.addView(cbPendingOnly)
+
+        box.addView(TextView(activity).apply {
+            text = "Quick team count (auto-fills editable names below)"
+            textSize = 12f
+            setTextColor(p.textSecondary)
+            setPadding(0, dp(6), 0, dp(4))
+        })
+
+        val etTeamNames = EditText(activity).apply {
+            hint = "e.g. Ali, Barzan, Team 3"
+            setText("Team 1, Team 2, Team 3, Team 4")
+            textSize = 14f
+            setTextColor(p.textPrimary)
+            setHintTextColor(p.textSecondary)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            background = DesignSystem.buildOpaqueDrawable(
+                ctx = activity,
+                fillColor = p.surfaceTonal,
+                radiusDp = 12f,
+                strokeColor = p.borderSubtle,
+                strokeDp = 1f
+            )
+        }
+
+        val quickRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, dp(8))
+        }
+        for (n in listOf(1, 2, 4, 6, 8, 10)) {
+            quickRow.addView(TextView(activity).apply {
+                text = if (n == 1) "1 Team" else "$n Teams"
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(p.textPrimary)
+                setPadding(dp(11), dp(6), dp(11), dp(6))
+                background = DesignSystem.buildOpaqueDrawable(
+                    ctx = activity,
+                    fillColor = p.surfaceTonal,
+                    radiusDp = 14f,
+                    strokeColor = p.borderSubtle,
+                    strokeDp = 1f
+                )
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(6) }
+                setOnClickListener {
+                    etTeamNames.setText((1..n).joinToString(", ") { "Team $it" })
+                    etTeamNames.setSelection(etTeamNames.text.length)
+                }
+            })
+        }
+        box.addView(HorizontalScrollView(activity).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(quickRow)
+        })
+
+        box.addView(TextView(activity).apply {
+            text = "Team names (comma-separated — 1 name assigns all directly)"
+            textSize = 12f
+            setTextColor(p.textSecondary)
+            setPadding(0, 0, 0, dp(4))
+        })
+        box.addView(etTeamNames)
+
+        val cbExportZip = CheckBox(activity).apply {
+            text = "Also export KML ZIP bundle"
+            isChecked = false
+            textSize = 13f
+            setTextColor(p.textPrimary)
+            setPadding(dp(4), dp(8), 0, dp(2))
+        }
+        box.addView(cbExportZip)
+
+        fun computeMatchingPins(): List<PinItem> {
+            val rawQuery = etNameFilter.text.toString().trim()
+            val tokens = rawQuery.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            val onlyPending = cbPendingOnly.isChecked
+            return validPins.filter { pin ->
+                if (onlyPending && PinStatus.fromRaw(pin.status) != PinStatus.PENDING) return@filter false
+                if (tokens.isEmpty()) return@filter true
+                tokens.any { tok ->
+                    pin.name.contains(tok, ignoreCase = true) ||
+                        pin.description.contains(tok, ignoreCase = true) ||
+                        pin.folderPath.contains(tok, ignoreCase = true)
+                }
+            }
+        }
+
+        fun refreshMatchSummary() {
+            val matched = computeMatchingPins()
+            val alreadyAssigned = matched.count { it.assignedTeam.isNotBlank() }
+            tvMatchCount.text = "Matched: ${matched.size} / ${validPins.size} pins ($alreadyAssigned already assigned)"
+        }
+
+        val watcher = object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { refreshMatchSummary() }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        }
+        etNameFilter.addTextChangedListener(watcher)
+        cbPendingOnly.setOnCheckedChangeListener { _, _ -> refreshMatchSummary() }
+        refreshMatchSummary()
+
+        val scroll = ScrollView(activity).apply { addView(box) }
 
         showThemedDialog(
-            themedDialogBuilder("Split Into N Teams")
-                .setView(box)
-                .setPositiveButton("Split & Export ZIP") { _, _ ->
-                    val rawN = etCount.text.toString().trim().toIntOrNull() ?: 4
-                    val n = rawN.coerceIn(2, minOf(24, eligible.size))
-                    exportSplitTeamsBundle(layer, eligible, n)
+            themedDialogBuilder("Dispatch Teams • $scopeTitle")
+                .setView(scroll)
+                .setPositiveButton("Assign Teams") { _, _ ->
+                    val matched = computeMatchingPins()
+                    if (matched.isEmpty()) {
+                        Toast.makeText(activity, "No pins match your current filter", Toast.LENGTH_SHORT).show()
+                        return@setPositiveButton
+                    }
+                    val teamNames = etTeamNames.text.toString()
+                        .split(",")
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .distinctBy { it.lowercase(Locale.ROOT) }
+                    if (teamNames.isEmpty()) {
+                        Toast.makeText(activity, "Enter at least one team name", Toast.LENGTH_SHORT).show()
+                        return@setPositiveButton
+                    }
+                    executeTeamDispatch(
+                        scopeTitle = scopeTitle,
+                        pins = matched,
+                        teamNames = teamNames,
+                        alsoExportZip = cbExportZip.isChecked
+                    )
+                }
+                .setNeutralButton("Clear Teams") { _, _ ->
+                    val matched = computeMatchingPins().filter { it.assignedTeam.isNotBlank() }
+                    if (matched.isEmpty()) {
+                        Toast.makeText(activity, "No assigned teams to clear in matching pins", Toast.LENGTH_SHORT).show()
+                        return@setNeutralButton
+                    }
+                    val clearMap = matched.associate { it.id to "" }
+                    repository.savePinsAssignedTeamBatch(matched, clearMap, notifySyncError)
+                    Toast.makeText(activity, "Cleared team assignment on ${matched.size} pins", Toast.LENGTH_SHORT).show()
                 }
                 .setNegativeButton("Cancel", null)
                 .create(),
@@ -253,50 +394,81 @@ class SupervisorOpsController(
         )
     }
 
-    private fun exportSplitTeamsBundle(layer: LayerItem, pins: List<PinItem>, teamCount: Int) {
-        Toast.makeText(activity, "Clustering ${pins.size} pins into $teamCount balanced zones...", Toast.LENGTH_SHORT).show()
+    private fun executeTeamDispatch(
+        scopeTitle: String,
+        pins: List<PinItem>,
+        teamNames: List<String>,
+        alsoExportZip: Boolean
+    ) {
+        val teamCount = minOf(teamNames.size, pins.size)
+        val activeTeams = teamNames.take(teamCount)
+        Toast.makeText(activity, "Assigning ${pins.size} pins across $teamCount team(s)...", Toast.LENGTH_SHORT).show()
         AppExecutors.batchIoExecutor.execute {
-            val assign = RustCoreBridge.splitPinsIntoTeams(pins, teamCount) ?: IntArray(pins.size) { i -> i % teamCount }
+            val assign = if (teamCount <= 1) {
+                IntArray(pins.size) { 0 }
+            } else {
+                RustCoreBridge.splitPinsIntoTeams(pins, teamCount) ?: IntArray(pins.size) { i -> i % teamCount }
+            }
+            val teamByPinId = HashMap<String, String>(pins.size * 2)
             val buckets = Array(teamCount) { ArrayList<PinItem>() }
             for (i in pins.indices) {
                 val t = assign.getOrElse(i) { 0 }.coerceIn(0, teamCount - 1)
-                buckets[t].add(pins[i])
+                val teamLabel = activeTeams[t]
+                teamByPinId[pins[i].id] = teamLabel
+                buckets[t].add(pins[i].copy(assignedTeam = teamLabel))
             }
 
-            val outDir = File(activity.cacheDir, "exports").apply { mkdirs() }
-            val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-            val cleanLayer = layer.name.replace(Regex("""[^\w\u0600-\u06FF-]+"""), "_").take(32).ifBlank { "TeamSplit" }
-            val zipFile = File(outDir, "${cleanLayer}_${teamCount}Teams_$stamp.zip")
+            var zipFile: File? = null
             val summaryLines = ArrayList<String>(teamCount)
-
-            ZipOutputStream(BufferedOutputStream(FileOutputStream(zipFile), 32 * 1024)).use { zos ->
-                for (t in 0 until teamCount) {
-                    val grp = buckets[t]
-                    if (grp.isEmpty()) continue
-                    val title = "${layer.name} - Team ${t + 1}"
-                    val kmlXml = KmlCsvExporter.buildKmlXml(title, grp, emptyList())
-                    val entryName = "${cleanLayer}_Team${t + 1}_${grp.size}pins.kml"
-                    zos.putNextEntry(ZipEntry(entryName))
-                    zos.write(kmlXml.toByteArray(Charsets.UTF_8))
-                    zos.closeEntry()
-                    summaryLines.add("Team ${t + 1}: ${grp.size} pins")
+            for (t in 0 until teamCount) {
+                if (buckets[t].isNotEmpty()) {
+                    summaryLines.add("${activeTeams[t]}: ${buckets[t].size} pins")
                 }
-                zos.flush()
+            }
+            if (alsoExportZip) {
+                val outDir = File(activity.cacheDir, "exports").apply { mkdirs() }
+                val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                val cleanBase = scopeTitle.replace(Regex("""[^\w\u0600-\u06FF-]+"""), "_").take(32).ifBlank { "TeamSplit" }
+                val zf = File(outDir, "${cleanBase}_${teamCount}Teams_$stamp.zip")
+                ZipOutputStream(BufferedOutputStream(FileOutputStream(zf), 32 * 1024)).use { zos ->
+                    for (t in 0 until teamCount) {
+                        val grp = buckets[t]
+                        if (grp.isEmpty()) continue
+                        val tName = activeTeams[t]
+                        val safeTeam = tName.replace(Regex("""[^\w\u0600-\u06FF-]+"""), "_").take(24).ifBlank { "Team${t + 1}" }
+                        val kmlXml = KmlCsvExporter.buildKmlXml("$scopeTitle - $tName", grp, emptyList())
+                        zos.putNextEntry(ZipEntry("${cleanBase}_${safeTeam}_${grp.size}pins.kml"))
+                        zos.write(kmlXml.toByteArray(Charsets.UTF_8))
+                        zos.closeEntry()
+                    }
+                    zos.flush()
+                }
+                zipFile = zf
             }
 
             AppExecutors.postMain {
                 if (activity.isFinishing || activity.isDestroyed) return@postMain
-                val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", zipFile)
-                val share = Intent(Intent.ACTION_SEND).apply {
-                    type = "application/zip"
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    putExtra(
-                        Intent.EXTRA_TEXT,
-                        "${layer.name} split (${pins.size} pins → $teamCount teams):\n${summaryLines.joinToString("\n")}"
-                    )
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                repository.savePinsAssignedTeamBatch(pins, teamByPinId, notifySyncError)
+                Toast.makeText(
+                    activity,
+                    "Dispatched ${pins.size} pins → ${summaryLines.joinToString(" • ")}",
+                    Toast.LENGTH_LONG
+                ).show()
+                if (zipFile != null) {
+                    val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", zipFile)
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/zip"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(
+                            Intent.EXTRA_TEXT,
+                            "$scopeTitle dispatch (${pins.size} pins):
+${summaryLines.joinToString("
+")}"
+                        )
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    safeStartActivity(Intent.createChooser(share, "Share Team KML Bundle"), "No app available to share ZIP")
                 }
-                safeStartActivity(Intent.createChooser(share, "Share Team KML Bundle"), "No app available to share ZIP")
             }
         }
     }

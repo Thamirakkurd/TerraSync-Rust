@@ -96,6 +96,7 @@ object DevicePrefs {
     private const val KEY_SPEED_UNIT = "speed_unit_system"
     private const val KEY_LOCAL_SENT_PINS = "local_sent_pin_ids"
     private const val KEY_HIDE_SENT_PINS = "hide_sent_pins"
+    private const val KEY_SELECTED_TEAM_FILTER = "selected_team_filter"
     private const val KEY_PINNED_LAYERS = "pinned_layer_ids"
     private const val KEY_SHOW_EXTRA_MAP_TOOLS = "show_extra_map_tools"
     private const val KEY_CACHED_LAYER_NAMES = "cached_layer_names"
@@ -370,6 +371,10 @@ object DevicePrefs {
 
     fun isHideSentPins(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_HIDE_SENT_PINS, false)
     fun setHideSentPins(ctx: Context, hide: Boolean) = prefs(ctx).edit().putBoolean(KEY_HIDE_SENT_PINS, hide).apply()
+
+    fun getSelectedTeamFilter(ctx: Context): String = prefs(ctx).getString(KEY_SELECTED_TEAM_FILTER, "") ?: ""
+    fun setSelectedTeamFilter(ctx: Context, team: String) =
+        prefs(ctx).edit().putString(KEY_SELECTED_TEAM_FILTER, team.trim()).apply()
 
     fun getPinnedLayerIds(ctx: Context): Set<String> {
         return prefs(ctx).getStringSet(KEY_PINNED_LAYERS, emptySet())?.toSet() ?: emptySet()

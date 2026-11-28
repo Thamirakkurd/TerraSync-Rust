@@ -6,6 +6,7 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -24,6 +25,8 @@ internal fun MainActivity.showMultiStatusFilterDialog() {
     var cntDone = 0
     var cntIssue = 0
     var cntPending = 0
+    var cntUnassigned = 0
+    val teamCounts = LinkedHashMap<String, Int>()
     for (pin in pins) {
         if (pin.layerId in hiddenLayerIds) continue
         when (PinStatus.fromRaw(pin.status)) {
@@ -31,7 +34,11 @@ internal fun MainActivity.showMultiStatusFilterDialog() {
             PinStatus.ISSUE -> cntIssue++
             PinStatus.PENDING -> cntPending++
         }
+        val t = pin.assignedTeam.trim()
+        if (t.isBlank()) cntUnassigned++ else teamCounts[t] = (teamCounts[t] ?: 0) + 1
     }
+    val sortedTeams = teamCounts.keys.sortedWith(NATURAL_TEAM_COMPARATOR)
+    val teamChipViews = mutableListOf<Pair<String, TextView>>()
     val visibleFolderPinCount = cntDone + cntIssue + cntPending
 
     val header = LinearLayout(this).apply {
@@ -136,8 +143,28 @@ internal fun MainActivity.showMultiStatusFilterDialog() {
             item.card.alpha = if (active) 1f else 0.72f
         }
         swUnsent.isChecked = hideSentPins
+        for ((teamKey, chipTv) in teamChipViews) {
+            val active = if (teamKey.isEmpty()) {
+                selectedTeamFilter.isBlank()
+            } else {
+                selectedTeamFilter.equals(teamKey, ignoreCase = true)
+            }
+            chipTv.background = if (active) {
+                DesignSystem.buildOpaqueDrawable(this, fillColor = p.accentPrimary, radiusDp = 18f)
+            } else {
+                DesignSystem.buildOpaqueDrawable(
+                    ctx = this,
+                    fillColor = p.surfaceTonal,
+                    radiusDp = 18f,
+                    strokeColor = p.borderSubtle,
+                    strokeDp = 1f
+                )
+            }
+            chipTv.setTextColor(if (active) android.graphics.Color.WHITE else p.textPrimary)
+            chipTv.setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
+        }
         btnResetFilter.visibility =
-            if (!visibleStatuses.containsAll(MainActivity.ALL_STATUSES) || hideSentPins) View.VISIBLE else View.GONE
+            if (!visibleStatuses.containsAll(MainActivity.ALL_STATUSES) || hideSentPins || selectedTeamFilter.isNotBlank()) View.VISIBLE else View.GONE
         updatingUi = false
     }
 
@@ -145,6 +172,7 @@ internal fun MainActivity.showMultiStatusFilterDialog() {
         refreshFilterVisuals()
         DevicePrefs.setVisibleStatuses(this, visibleStatuses)
         DevicePrefs.setHideSentPins(this, hideSentPins)
+        DevicePrefs.setSelectedTeamFilter(this, selectedTeamFilter)
         updateFilterIconTint()
         updateSentToggleUi()
         renderMapData()
@@ -260,11 +288,75 @@ internal fun MainActivity.showMultiStatusFilterDialog() {
     unsentCard.addView(unsentRow)
     sheetContent.addView(unsentCard)
 
+    if (sortedTeams.isNotEmpty() || selectedTeamFilter.isNotBlank()) {
+        val teamCard = DesignSystem.createGroupedCard(
+            this, p, radiusDp = 16f, paddingHDp = 14, paddingVDp = 10, bottomMarginDp = 4
+        ).apply {
+            (layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(8)
+        }
+        teamCard.addView(TextView(this).apply {
+            text = "Assigned Team"
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(p.textPrimary)
+        })
+        teamCard.addView(TextView(this).apply {
+            text = "Filter map to a single dispatched team"
+            textSize = 12f
+            setTextColor(p.textSecondary)
+            setPadding(0, dp(1), 0, dp(8))
+        })
+        val chipRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        fun addTeamChip(teamKey: String, label: String) {
+            val tv = TextView(this).apply {
+                text = label
+                textSize = 12.5f
+                setPadding(dp(13), dp(7), dp(13), dp(7))
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(8) }
+                UiAnimations.attachSnappyPress(this, 0.94f)
+                setOnClickListener {
+                    UiAnimations.hapticTick(this)
+                    selectedTeamFilter = teamKey
+                    applyFilterChanges()
+                }
+            }
+            teamChipViews += teamKey to tv
+            chipRow.addView(tv)
+        }
+        addTeamChip("", "All Teams")
+        if (cntUnassigned > 0 || selectedTeamFilter == TEAM_FILTER_UNASSIGNED) {
+            addTeamChip(TEAM_FILTER_UNASSIGNED, "Unassigned ($cntUnassigned)")
+        }
+        for (teamName in sortedTeams) {
+            addTeamChip(teamName, "$teamName (${teamCounts[teamName] ?: 0})")
+        }
+        if (selectedTeamFilter.isNotBlank() &&
+            selectedTeamFilter != TEAM_FILTER_UNASSIGNED &&
+            sortedTeams.none { it.equals(selectedTeamFilter, ignoreCase = true) }
+        ) {
+            addTeamChip(selectedTeamFilter, "$selectedTeamFilter (0)")
+        }
+        teamCard.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(chipRow)
+        })
+        sheetContent.addView(teamCard)
+    }
+
     btnResetFilter.setOnClickListener {
         UiAnimations.hapticTick(btnResetFilter)
         visibleStatuses.clear()
         visibleStatuses.addAll(MainActivity.ALL_STATUSES)
         hideSentPins = false
+        selectedTeamFilter = ""
         applyFilterChanges()
     }
 

@@ -416,6 +416,31 @@ class TerraSyncRepository(
         applyMergedFolders(deltaUpdatedPins = updatedDelta)
     }
 
+    fun savePinsAssignedTeamBatch(
+        targetPins: List<PinItem>,
+        teamByPinId: Map<String, String>,
+        onError: ((String) -> Unit)? = null
+    ) {
+        if (targetPins.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val localPins = targetPins.filter { LocalFolderStore.isLocalLayerId(it.layerId) }
+        val remotePins = targetPins.filterNot { LocalFolderStore.isLocalLayerId(it.layerId) }
+        val updatedDelta = ArrayList<PinItem>(targetPins.size)
+        if (localPins.isNotEmpty()) {
+            val localUpdated = localPins.map { pin ->
+                pin.copy(assignedTeam = teamByPinId[pin.id]?.trim().orEmpty(), updatedAt = now)
+            }
+            updatedDelta.addAll(LocalFolderStore.updatePinsBatch(appContext, localUpdated))
+        }
+        if (remotePins.isNotEmpty()) {
+            val updatedCloud = syncRepo.updatePinsAssignedTeamBatch(remotePins, teamByPinId, onError)
+            updatedDelta.addAll(updatedCloud)
+            val byId = updatedCloud.associateBy { it.id }
+            cloudPins = cloudPins.map { byId[it.id] ?: it }
+        }
+        applyMergedFolders(deltaUpdatedPins = updatedDelta)
+    }
+
     fun savePinText(
         pin: PinItem,
         newName: String,

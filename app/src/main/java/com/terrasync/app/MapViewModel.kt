@@ -39,6 +39,7 @@ class MapViewModel : ViewModel() {
 
     var visibleStatuses: MutableSet<String> = ALL_STATUSES.toMutableSet()
     var hideSentPins: Boolean = false
+    var selectedTeamFilter: String = ""
 
     var selectedPinId: String? = null
     var selectedStackedPinIds: List<String> = emptyList()
@@ -126,6 +127,7 @@ class MapViewModel : ViewModel() {
         visibleStatuses.clear()
         visibleStatuses.addAll(ALL_STATUSES)
         hideSentPins = false
+        selectedTeamFilter = ""
     }
 
     fun setRouteOrigin(lat: Double, lng: Double, label: String) {

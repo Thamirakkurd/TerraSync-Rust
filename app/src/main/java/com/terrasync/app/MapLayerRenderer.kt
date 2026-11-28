@@ -792,9 +792,13 @@ class MapLayerRenderer(
     fun getVisiblePins(): List<PinItem> {
         val hiddenLayerIds = DevicePrefs.getHiddenLayerIds(context)
         val sentIds = if (viewModel.hideSentPins) DevicePrefs.getLocalSentPinIds(context) else emptySet()
+        val teamFilter = viewModel.selectedTeamFilter
         return viewModel.folderSnapshot.pins.filter { p ->
             val normStatus = PinStatus.fromRaw(p.status).key
-            p.layerId !in hiddenLayerIds && normStatus in viewModel.visibleStatuses && p.id !in sentIds
+            p.layerId !in hiddenLayerIds &&
+                normStatus in viewModel.visibleStatuses &&
+                p.id !in sentIds &&
+                p.matchesTeamFilter(teamFilter)
         }
     }
 
@@ -863,22 +867,33 @@ class MapLayerRenderer(
         }
 
         val useMvtPins = RustCoreBridge.isAvailable() && style.getSource(PINS_MVT_SOURCE) != null
-        val pinsKey = "${snap.dataVersion}|$clustered|$showTitles|${statusesSnap.hashCode()}|${statusesSnap.size}|${hiddenLayerIds.hashCode()}|${hiddenLayerIds.size}|${viewModel.hideSentPins}|${sentIds.hashCode()}|${sentIds.size}"
+        val teamFilter = viewModel.selectedTeamFilter
+        val pinsKey = "${snap.dataVersion}|$clustered|$showTitles|${statusesSnap.hashCode()}|${statusesSnap.size}|${hiddenLayerIds.hashCode()}|${hiddenLayerIds.size}|${viewModel.hideSentPins}|${sentIds.hashCode()}|${sentIds.size}|$teamFilter"
         if (pinsKey != lastPinsRenderKey) {
             lastPinsRenderKey = pinsKey
             val seq = ++pinRenderSeq
             val pinsSnap = snap.pins
             if (useMvtPins) {
                 val tracksSnap = snap.tracks
-                val filterSig = "$clustered|$showTitles|${statusesSnap.hashCode()}|${statusesSnap.size}|${hiddenLayerIds.hashCode()}|${hiddenLayerIds.size}|${viewModel.hideSentPins}|${sentIds.hashCode()}|${sentIds.size}|${tracksSnap.size}"
+                val filterSig = "$clustered|$showTitles|${statusesSnap.hashCode()}|${statusesSnap.size}|${hiddenLayerIds.hashCode()}|${hiddenLayerIds.size}|${viewModel.hideSentPins}|${sentIds.hashCode()}|${sentIds.size}|${tracksSnap.size}|$teamFilter"
                 val allowDelta = (lastMvtFilterSignature == filterSig)
                 lastMvtFilterSignature = filterSig
                 lastTracksRenderKey = "${snap.dataVersion}|${hiddenLayerIds.hashCode()}|${hiddenLayerIds.size}"
                 AppExecutors.batchIoExecutor.execute {
                     val folderNamesSnap = snap.layers.associate { it.id to it.name }
+                    val excludedIds = if (teamFilter.isBlank()) {
+                        sentIds
+                    } else {
+                        val ex = HashSet<String>(sentIds.size + pinsSnap.size / 2)
+                        ex.addAll(sentIds)
+                        for (p in pinsSnap) {
+                            if (!p.matchesTeamFilter(teamFilter)) ex.add(p.id)
+                        }
+                        ex
+                    }
                     RustCoreBridge.ensureGeoPinsSynced(snap.dataVersion, pinsSnap, folderNamesSnap)
                     RustCoreBridge.ensureGeoTracksSynced(snap.dataVersion, tracksSnap)
-                    RustCoreBridge.setMvtPinsFilter(statusesSnap, clustered, showTitles, hiddenLayerIds, sentIds)
+                    RustCoreBridge.setMvtPinsFilter(statusesSnap, clustered, showTitles, hiddenLayerIds, excludedIds)
                     AppExecutors.postMain {
                         if (isActivityAlive() && seq == pinRenderSeq && map?.style === style && style.isFullyLoaded) {
                             applyPinClusterModeVisibility(style, clustered, showTitles)
@@ -903,7 +918,7 @@ class MapLayerRenderer(
                     }
                 }
                 for (pin in pinsSnap) {
-                    if (pin.layerId in hiddenLayerIds || pin.id in sentIds) continue
+                    if (pin.layerId in hiddenLayerIds || pin.id in sentIds || !pin.matchesTeamFilter(teamFilter)) continue
                     val st = PinStatus.fromRaw(pin.status)
                     if (st.key !in statusesSnap) continue
                     val f = toPinFeature(pin, st)
@@ -1041,7 +1056,8 @@ class MapLayerRenderer(
             val st = PinStatus.fromRaw(pin.status)
             pin.layerId !in hiddenLayerIds &&
                 st.key in viewModel.visibleStatuses &&
-                (!viewModel.hideSentPins || !DevicePrefs.isPinLocalSent(context, pin.id))
+                (!viewModel.hideSentPins || !DevicePrefs.isPinLocalSent(context, pin.id)) &&
+                pin.matchesTeamFilter(viewModel.selectedTeamFilter)
         }
         val haloFeatures: List<Feature>
         val topPinFeatures: List<Feature>

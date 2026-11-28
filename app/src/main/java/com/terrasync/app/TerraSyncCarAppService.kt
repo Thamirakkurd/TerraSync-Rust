@@ -281,10 +281,12 @@ private class TerraSyncCarPinsScreen(
 
     override fun onGetTemplate(): Template {
         val myLoc = getLastKnownLocation()
+        val teamFilter = DevicePrefs.getSelectedTeamFilter(carContext)
+        val teamScopedPins = if (teamFilter.isBlank()) workingPins else workingPins.filter { it.matchesTeamFilter(teamFilter) }
         val filteredPins = when (statusFilter) {
-            "pending" -> workingPins.filter { PinStatus.fromRaw(it.status) == PinStatus.PENDING }
-            "issue" -> workingPins.filter { PinStatus.fromRaw(it.status) == PinStatus.ISSUE }
-            else -> workingPins
+            "pending" -> teamScopedPins.filter { PinStatus.fromRaw(it.status) == PinStatus.PENDING }
+            "issue" -> teamScopedPins.filter { PinStatus.fromRaw(it.status) == PinStatus.ISSUE }
+            else -> teamScopedPins
         }
         val prioritized = filteredPins.sortedWith(
             compareBy<PinItem> {
@@ -372,7 +374,7 @@ private class TerraSyncCarPinsScreen(
             else -> "All"
         }
         val builder = PlaceListMapTemplate.Builder()
-            .setTitle("$title$filterTag")
+            .setTitle("$title$filterTag" + if (teamFilter.isNotBlank()) " • ${if (teamFilter == TEAM_FILTER_UNASSIGNED) "Unassigned" else teamFilter}" else "")
             .setHeaderAction(Action.BACK)
             .setItemList(listBuilder.build())
             .setActionStrip(

@@ -210,6 +210,9 @@ class MainActivity : AppCompatActivity() {
     internal var hideSentPins: Boolean
         get() = viewModel.hideSentPins
         set(value) { viewModel.hideSentPins = value }
+    internal var selectedTeamFilter: String
+        get() = viewModel.selectedTeamFilter
+        set(value) { viewModel.selectedTeamFilter = value }
     private val isLassoMode: Boolean get() = viewModel.isLassoMode
     private val lassoPendingPinIds: List<String> get() = viewModel.lassoPendingPinIds
     internal var isRulerMode: Boolean
@@ -417,6 +420,7 @@ class MainActivity : AppCompatActivity() {
 
         visibleStatuses = DevicePrefs.getVisibleStatuses(this).toMutableSet()
         hideSentPins = DevicePrefs.isHideSentPins(this)
+        selectedTeamFilter = DevicePrefs.getSelectedTeamFilter(this)
         mapStyleMode = DevicePrefs.getMapStyleMode(this)
         travelMode = DevicePrefs.getTravelMode(this)
         cachedScaleBarEnabled = DevicePrefs.isScaleBarEnabled(this)
@@ -838,6 +842,8 @@ class MainActivity : AppCompatActivity() {
         supervisorOpsController = SupervisorOpsController(
             activity = this,
             viewModel = viewModel,
+            repository = repository,
+            notifySyncError = ::notifySyncError,
             getCurrentLocation = { currentLocation },
             openRoutePreview = { lat, lng, title, mode -> navigationController.openRoutePreview(lat, lng, title, mode) },
             selectPinAndOpenCard = { pin, zoom -> selectPinAndOpenCard(pin, zoom) },
@@ -1649,6 +1655,8 @@ class MainActivity : AppCompatActivity() {
             DevicePrefs.setVisibleStatuses(this, visibleStatuses)
             hideSentPins = false
             DevicePrefs.setHideSentPins(this, false)
+            selectedTeamFilter = ""
+            DevicePrefs.setSelectedTeamFilter(this, "")
             updateSentToggleUi()
             updateFilterIconTint()
             renderMapData()
@@ -1660,8 +1668,11 @@ class MainActivity : AppCompatActivity() {
         mapToolsController.onOptimizeLassoRoute = { selPins ->
             supervisorOpsController.optimizeAndStartMultiStop(selPins, "Lasso Smart Route")
         }
+        mapToolsController.onDispatchLassoTeams = { selPins ->
+            supervisorOpsController.showLassoTeamDispatchDialog(selPins)
+        }
         btnLassoMarkSent.setOnLongClickListener {
-            mapToolsController.optimizeSelectedLassoRoute()
+            mapToolsController.showLassoLongPressActions()
             true
         }
         btnLassoRedraw.setOnClickListener { mapToolsController.clearLassoSelection() }
@@ -2070,11 +2081,12 @@ class MainActivity : AppCompatActivity() {
 
     internal fun updateFilterIconTint() {
         val p = currentPalette()
+        val noTeam = selectedTeamFilter.isBlank()
         val color = when {
-            visibleStatuses.containsAll(ALL_STATUSES) && !hideSentPins -> p.iconTint
-            visibleStatuses == setOf("pending") && !hideSentPins -> p.amber
-            visibleStatuses == setOf("issue") && !hideSentPins -> p.red
-            visibleStatuses == setOf("done") && !hideSentPins -> p.green
+            visibleStatuses.containsAll(ALL_STATUSES) && !hideSentPins && noTeam -> p.iconTint
+            visibleStatuses == setOf("pending") && !hideSentPins && noTeam -> p.amber
+            visibleStatuses == setOf("issue") && !hideSentPins && noTeam -> p.red
+            visibleStatuses == setOf("done") && !hideSentPins && noTeam -> p.green
             else -> p.accent
         }
         btnStatusFilter.setColorFilter(color)
