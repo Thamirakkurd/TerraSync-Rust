@@ -437,10 +437,10 @@ fn render_pins_layer_only(z: i32, x: i32, y: i32, flt: &ActiveMvtFilter) -> Vec<
         return builder.finish_tile("pins");
     }
 
-    let selected_hits: Vec<(usize, i32, i32)> = if z < 15 && hits.len() > 350 {
-        let cell_units = if z >= 13 { 144_i32 } else { 192_i32 };
+    let selected_hits: Vec<(usize, i32, i32)> = if z < 15 && hits.len() > 1500 {
+        let cell_units = if z >= 13 { 24_i32 } else if z >= 10 { 32_i32 } else { 40_i32 };
         let half = cell_units / 2;
-        let mut cells: HashMap<(i32, i32), (usize, i32, i32, i32)> = HashMap::with_capacity(400);
+        let mut cells: HashMap<(i32, i32), (usize, i32, i32, i32)> = HashMap::with_capacity(1500);
         for &(idx, tx, ty) in &hits {
             let gx = tx.div_euclid(cell_units);
             let gy = ty.div_euclid(cell_units);

@@ -406,7 +406,62 @@ class FolderActionsController(
         dlg.show()
     }
 
+    private val sheetImportController by lazy {
+        SheetImportController(
+            activity = activity,
+            dp = dp,
+            currentPalette = currentPalette,
+            themedDialogBuilder = themedDialogBuilder,
+            showThemedDialog = showThemedDialog,
+            onImportParsedKml = { parsed, preferredName ->
+                saveImportedParsedKml(parsed, preferredName)
+            },
+            safeStartActivity = { intent, msg ->
+                runCatching { activity.startActivity(intent) }
+                    .onFailure { Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show() }
+            }
+        )
+    }
+
+    private fun saveImportedParsedKml(parsed: ParsedKml, preferredBase: String) {
+        val localId = parsed.pins.firstOrNull()?.layerId?.takeIf { LocalFolderStore.isLocalLayerId(it) }
+            ?: LocalFolderStore.newLocalLayerId()
+        val stamp = DevicePrefs.getDeviceStamp(activity)
+        val devId = DevicePrefs.getDeviceId(activity)
+        val existingNameKeys = buildSet {
+            viewModel.folderSnapshot.layers.forEach { add(repository.normalizeLayerNameKey(it.name)) }
+            DevicePrefs.getCachedLayerNames(activity).forEach { add(repository.normalizeLayerNameKey(it)) }
+        }
+        val appCtx = activity.applicationContext
+        val chosenName = if (repository.normalizeLayerNameKey(preferredBase) !in existingNameKeys) {
+            preferredBase
+        } else {
+            val stem = preferredBase.replace(Regex("\\s*\\(\\d+\\)$"), "").trim().ifBlank { preferredBase }
+            var n = 2
+            while (repository.normalizeLayerNameKey("$stem ($n)") in existingNameKeys) n++
+            "$stem ($n)"
+        }
+        AppExecutors.batchIoExecutor.execute {
+            LocalFolderStore.saveNewLayer(appCtx, localId, chosenName, stamp, devId, parsed)
+            AppExecutors.postMain {
+                if (!isActivityAlive()) return@postMain
+                DevicePrefs.addCachedLayerName(activity, chosenName)
+                DevicePrefs.setLayerVisible(activity, localId, true)
+                repository.applyMergedFolders()
+                val allCoords = collectLayerLatLngs(parsed.pins, parsed.tracks)
+                if (allCoords.isNotEmpty()) zoomToKmlBounds(allCoords, localId)
+                Toast.makeText(activity, "Imported ${parsed.pins.size} pins into \"$chosenName\"", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     fun handleImportUri(uri: Uri) {
+        val displayName = getDisplayName(uri)
+        val mime = runCatching { activity.contentResolver.getType(uri) }.getOrNull()
+        if (SheetImportController.isSpreadsheetFile(displayName, mime)) {
+            sheetImportController.openImportWizard(uri, displayName)
+            return
+        }
         val fileName = getDisplayName(uri).substringBeforeLast('.')
         val localId = LocalFolderStore.newLocalLayerId()
         val stamp = DevicePrefs.getDeviceStamp(activity)

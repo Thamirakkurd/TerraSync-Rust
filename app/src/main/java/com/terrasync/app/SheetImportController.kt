@@ -1,0 +1,952 @@
+package com.terrasync.app
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Typeface
+import android.net.Uri
+import android.text.Editable
+import android.text.TextWatcher
+import android.util.Xml
+import android.view.ViewGroup
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
+import com.google.android.material.button.MaterialButton
+import org.json.JSONArray
+import org.json.JSONObject
+import org.xmlpull.v1.XmlPullParser
+import java.io.BufferedReader
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStreamReader
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import java.util.zip.ZipFile
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.math.tan
+
+/**
+ * Streaming Excel (.xlsx) & CSV/TSV importer for v3.19.0:
+ *  - Multi-sheet .xlsx support + streaming XML/CSV parsing (zero extra dependencies)
+ *  - Pre-import column/value & keyword filter with live matched-row counter
+ *  - Multi-column Name & Description builders + live Pin #1 preview
+ *  - Auto-Group into subfolders (Group By column -> folderPath / KML <Folder>)
+ *  - Direct Team (assignedTeam) & Status column mapping
+ *  - Auto-fix coordinates: combined lat/lng or Kobo _geolocation, swapped Iraq/Kurdistan coords, UTM Zone 38N -> WGS84
+ *  - Duplicate protection (same name or <2m) + 1-tap saved column presets
+ *  - Import straight into TerraSync as a folder OR export & share as .kml
+ */
+class SheetImportController(
+    private val activity: AppCompatActivity,
+    private val dp: (Int) -> Int,
+    private val currentPalette: () -> ThemePalette,
+    private val themedDialogBuilder: (String) -> AlertDialog.Builder,
+    private val showThemedDialog: (AlertDialog, Boolean) -> AlertDialog,
+    private val onImportParsedKml: (ParsedKml, String) -> Unit,
+    private val safeStartActivity: (Intent, String) -> Unit
+) {
+    private data class SheetTable(
+        val sheetName: String,
+        val headers: List<String>,
+        val rows: List<List<String>>
+    )
+
+    private data class WorkbookSummary(
+        val tempFile: File,
+        val isXlsx: Boolean,
+        val displayName: String,
+        val sheetNames: List<String>
+    )
+
+    companion object {
+        private const val PREFS_PRESETS = "terrasync_sheet_import_presets"
+
+        fun isSpreadsheetFile(displayName: String, mimeType: String?): Boolean {
+            val lower = displayName.lowercase(Locale.ROOT)
+            if (lower.endsWith(".xlsx") || lower.endsWith(".csv") || lower.endsWith(".tsv")) return true
+            val m = mimeType?.lowercase(Locale.ROOT).orEmpty()
+            return m.contains("spreadsheetml") || m == "text/csv" || m == "text/comma-separated-values" || m == "text/tab-separated-values"
+        }
+    }
+
+    fun openImportWizard(uri: Uri, rawDisplayName: String) {
+        val baseName = rawDisplayName.substringBeforeLast('.').ifBlank { "Imported Sheet" }
+        val isXlsx = rawDisplayName.lowercase(Locale.ROOT).endsWith(".xlsx") ||
+            (activity.contentResolver.getType(uri)?.lowercase(Locale.ROOT)?.contains("spreadsheetml") == true)
+        Toast.makeText(activity, "Reading spreadsheet...", Toast.LENGTH_SHORT).show()
+
+        AppExecutors.batchIoExecutor.execute {
+            val tempDir = File(activity.cacheDir, "sheet_import").apply { mkdirs() }
+            val tempFile = File(tempDir, "import_${System.currentTimeMillis()}.${if (isXlsx) "xlsx" else "csv"}")
+            val copied = runCatching {
+                activity.contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(tempFile).use { output -> input.copyTo(output, 32 * 1024) }
+                }
+                tempFile.exists() && tempFile.length() > 0L
+            }.getOrDefault(false)
+
+            if (!copied) {
+                AppExecutors.postMain {
+                    Toast.makeText(activity, "Could not read selected file", Toast.LENGTH_LONG).show()
+                }
+                return@execute
+            }
+
+            val sheets = if (isXlsx) {
+                runCatching { listXlsxSheetNames(tempFile) }.getOrDefault(emptyList())
+            } else {
+                listOf(baseName)
+            }
+
+            if (sheets.isEmpty()) {
+                tempFile.delete()
+                AppExecutors.postMain {
+                    Toast.makeText(activity, "No readable sheets found in file", Toast.LENGTH_LONG).show()
+                }
+                return@execute
+            }
+
+            val wb = WorkbookSummary(tempFile, isXlsx, baseName, sheets)
+            AppExecutors.postMain {
+                if (activity.isFinishing || activity.isDestroyed) return@postMain
+                if (sheets.size > 1) {
+                    showThemedDialog(
+                        themedDialogBuilder("Select Sheet (${sheets.size})")
+                            .setItems(sheets.toTypedArray()) { _, which ->
+                                loadSheetAndShowMapper(wb, which)
+                            }
+                            .setNegativeButton("Cancel") { _, _ -> tempFile.delete() }
+                            .create(),
+                        false
+                    )
+                } else {
+                    loadSheetAndShowMapper(wb, 0)
+                }
+            }
+        }
+    }
+
+    private fun loadSheetAndShowMapper(wb: WorkbookSummary, sheetIdx: Int) {
+        Toast.makeText(activity, "Loading \"${wb.sheetNames[sheetIdx]}\"...", Toast.LENGTH_SHORT).show()
+        AppExecutors.batchIoExecutor.execute {
+            val table = runCatching {
+                if (wb.isXlsx) readXlsxSheet(wb.tempFile, sheetIdx, wb.sheetNames[sheetIdx])
+                else readCsvSheet(wb.tempFile, wb.sheetNames[sheetIdx])
+            }.getOrNull()
+            wb.tempFile.delete()
+
+            AppExecutors.postMain {
+                if (activity.isFinishing || activity.isDestroyed) return@postMain
+                if (table == null || table.headers.isEmpty() || table.rows.isEmpty()) {
+                    Toast.makeText(activity, "Sheet has no data rows", Toast.LENGTH_LONG).show()
+                    return@postMain
+                }
+                showColumnMapperDialog(wb.displayName, table)
+            }
+        }
+    }
+
+    private fun showColumnMapperDialog(baseName: String, table: SheetTable) {
+        val p = currentPalette()
+        val headers = table.headers
+
+        var latCol = guessCol(headers, listOf("lat", "latitude", "y", "northing", "geo_lat"))
+        var lngCol = guessCol(headers, listOf("lng", "lon", "long", "longitude", "x", "easting", "geo_lng"))
+        var combinedCol = if (latCol < 0 || lngCol < 0) {
+            guessCol(headers, listOf("_geolocation", "geolocation", "location", "coords", "coordinates", "gps", "point"))
+        } else -1
+
+        val nameCols = mutableListOf<Int>()
+        val guessName = guessCol(headers, listOf("name", "meter", "id", "point", "code", "customer", "title", "account"))
+        if (guessName >= 0) nameCols.add(guessName) else if (headers.isNotEmpty()) nameCols.add(0)
+
+        val descCols = mutableListOf<Int>()
+        var groupByCol = guessCol(headers, listOf("feeder", "zone", "folder", "area", "sector", "city"))
+        var teamCol = guessCol(headers, listOf("team", "assigned", "assignedteam", "crew", "technician", "group"))
+        var statusCol = guessCol(headers, listOf("status", "state", "result"))
+
+        var filterCol = -1
+        var filterSelectedValues = linkedSetOf<String>()
+        var filterKeyword = ""
+        var skipDuplicates = true
+
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(8))
+        }
+
+        val tvStats = TextView(activity).apply {
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(p.accentPrimary)
+            setPadding(0, 0, 0, dp(6))
+        }
+        box.addView(tvStats)
+
+        val tvPreview = TextView(activity).apply {
+            textSize = 12f
+            setTextColor(p.textPrimary)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = DesignSystem.buildOpaqueDrawable(
+                ctx = activity,
+                fillColor = p.surfaceTonal,
+                radiusDp = 12f,
+                strokeColor = p.borderSubtle,
+                strokeDp = 1f
+            )
+        }
+        box.addView(tvPreview)
+
+        fun makeActionChip(label: String, onClick: () -> Unit): TextView = TextView(activity).apply {
+            text = label
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(p.textPrimary)
+            setPadding(dp(11), dp(7), dp(11), dp(7))
+            background = DesignSystem.buildOpaqueDrawable(
+                ctx = activity,
+                fillColor = p.surfaceTonal,
+                radiusDp = 14f,
+                strokeColor = p.borderSubtle,
+                strokeDp = 1f
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(6) }
+            setOnClickListener { onClick() }
+        }
+
+        val btnMapRows = LinkedHashMap<String, TextView>()
+        fun addMappingRow(key: String, title: String, onClick: () -> Unit) {
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                background = DesignSystem.buildOpaqueDrawable(
+                    ctx = activity,
+                    fillColor = p.surfaceTonal,
+                    radiusDp = 12f,
+                    strokeColor = p.borderSubtle,
+                    strokeDp = 1f
+                )
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(7) }
+                setOnClickListener { onClick() }
+            }
+            row.addView(TextView(activity).apply {
+                text = title
+                textSize = 11.5f
+                setTextColor(p.textSecondary)
+            })
+            val tvVal = TextView(activity).apply {
+                textSize = 13.5f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(p.textPrimary)
+            }
+            btnMapRows[key] = tvVal
+            row.addView(tvVal)
+            box.addView(row)
+        }
+
+        fun colLabel(idx: Int): String = if (idx in headers.indices) headers[idx] else "None"
+
+        fun rowMatchesFilter(row: List<String>): Boolean {
+            if (filterCol in headers.indices) {
+                val cell = row.getOrElse(filterCol) { "" }.trim()
+                if (filterSelectedValues.isNotEmpty() && cell !in filterSelectedValues) return false
+                if (filterKeyword.isNotBlank() && !cell.contains(filterKeyword, ignoreCase = true)) return false
+            }
+            return true
+        }
+
+        fun extractLatLng(row: List<String>): Pair<Double, Double>? {
+            if (combinedCol in headers.indices) {
+                val raw = row.getOrElse(combinedCol) { "" }.trim()
+                val nums = Regex("""-?\d+(?:\.\d+)?""").findAll(raw).mapNotNull { it.value.toDoubleOrNull() }.toList()
+                if (nums.size >= 2) return normalizeCoords(nums[0], nums[1])
+            }
+            if (latCol in headers.indices && lngCol in headers.indices) {
+                val a = row.getOrElse(latCol) { "" }.trim().replace(",", ".").toDoubleOrNull()
+                val b = row.getOrElse(lngCol) { "" }.trim().replace(",", ".").toDoubleOrNull()
+                if (a != null && b != null) return normalizeCoords(a, b)
+            }
+            return null
+        }
+
+        fun buildPinName(row: List<String>, rowIdx: Int): String {
+            val parts = nameCols.mapNotNull { c ->
+                row.getOrElse(c) { "" }.trim().takeIf { it.isNotEmpty() }
+            }
+            return if (parts.isNotEmpty()) parts.joinToString(" - ") else "Pin ${rowIdx + 1}"
+        }
+
+        fun buildPinDesc(row: List<String>): String {
+            return descCols.mapNotNull { c ->
+                val v = row.getOrElse(c) { "" }.trim()
+                if (v.isNotEmpty()) "${headers[c]}: $v" else null
+            }.joinToString("\n")
+        }
+
+        fun refreshUi() {
+            btnMapRows["coords"]?.text = if (combinedCol >= 0) {
+                "Combined: ${colLabel(combinedCol)}"
+            } else {
+                "Lat: ${colLabel(latCol)}  •  Lng: ${colLabel(lngCol)}"
+            }
+            btnMapRows["filter"]?.text = if (filterCol < 0) {
+                "All rows (tap to filter by Zone / Feeder / City)"
+            } else {
+                val vDesc = when {
+                    filterSelectedValues.isNotEmpty() -> "${filterSelectedValues.size} value(s)"
+                    filterKeyword.isNotBlank() -> "contains \"$filterKeyword\""
+                    else -> "All"
+                }
+                "${colLabel(filterCol)}: $vDesc"
+            }
+            btnMapRows["name"]?.text = if (nameCols.isEmpty()) "Auto (Pin #)" else nameCols.joinToString(" + ") { colLabel(it) }
+            btnMapRows["desc"]?.text = if (descCols.isEmpty()) "None" else descCols.joinToString(", ") { colLabel(it) }
+            btnMapRows["extra"]?.text = "Group: ${colLabel(groupByCol)} • Team: ${colLabel(teamCol)} • Status: ${colLabel(statusCol)}"
+
+            var matched = 0
+            var valid = 0
+            var firstPin: Pair<String, String>? = null
+            for (i in table.rows.indices) {
+                val r = table.rows[i]
+                if (!rowMatchesFilter(r)) continue
+                matched++
+                val ll = extractLatLng(r)
+                if (ll != null) {
+                    valid++
+                    if (firstPin == null) {
+                        val n = buildPinName(r, i)
+                        val d = buildPinDesc(r).replace("\n", " | ")
+                        val grp = if (groupByCol >= 0) r.getOrElse(groupByCol) { "" }.trim() else ""
+                        val tm = if (teamCol >= 0) r.getOrElse(teamCol) { "" }.trim() else ""
+                        val meta = listOfNotNull(
+                            grp.takeIf { it.isNotEmpty() }?.let { "Folder: $it" },
+                            tm.takeIf { it.isNotEmpty() }?.let { "Team: $it" }
+                        ).joinToString(" • ")
+                        val coordsTxt = "${"%.5f".format(Locale.US, ll.first)}, ${"%.5f".format(Locale.US, ll.second)}"
+                        firstPin = n to listOf(coordsTxt, meta, d).filter { it.isNotBlank() }.joinToString("\n")
+                    }
+                }
+            }
+            val skipped = matched - valid
+            tvStats.text = "Ready: $valid valid pins • $matched/${table.rows.size} rows" +
+                if (skipped > 0) " ($skipped skipped: bad coords)" else ""
+            tvPreview.text = if (firstPin != null) {
+                "Preview Pin #1: ${firstPin.first}\n${firstPin.second}"
+            } else {
+                "Preview: No valid coordinates matched yet — check Lat/Lng columns."
+            }
+        }
+
+        // Preset bar
+        val presetRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, dp(2))
+        }
+        presetRow.addView(makeActionChip("Load Preset") {
+            val prefs = activity.getSharedPreferences(PREFS_PRESETS, Context.MODE_PRIVATE)
+            val names = prefs.all.keys.sorted()
+            if (names.isEmpty()) {
+                Toast.makeText(activity, "No saved presets yet", Toast.LENGTH_SHORT).show()
+                return@makeActionChip
+            }
+            showThemedDialog(
+                themedDialogBuilder("Load Column Preset")
+                    .setItems(names.toTypedArray()) { _, which ->
+                        val raw = prefs.getString(names[which], null) ?: return@setItems
+                        runCatching {
+                            val obj = JSONObject(raw)
+                            fun findByName(k: String): Int {
+                                val v = obj.optString(k, "")
+                                return if (v.isBlank()) -1 else headers.indexOfFirst { it.equals(v, ignoreCase = true) }
+                            }
+                            latCol = findByName("lat")
+                            lngCol = findByName("lng")
+                            combinedCol = findByName("combined")
+                            groupByCol = findByName("groupBy")
+                            teamCol = findByName("team")
+                            statusCol = findByName("status")
+                            nameCols.clear()
+                            val na = obj.optJSONArray("nameCols") ?: JSONArray()
+                            for (i in 0 until na.length()) {
+                                val idx = headers.indexOfFirst { it.equals(na.optString(i), ignoreCase = true) }
+                                if (idx >= 0 && idx !in nameCols) nameCols.add(idx)
+                            }
+                            descCols.clear()
+                            val da = obj.optJSONArray("descCols") ?: JSONArray()
+                            for (i in 0 until da.length()) {
+                                val idx = headers.indexOfFirst { it.equals(da.optString(i), ignoreCase = true) }
+                                if (idx >= 0 && idx !in descCols) descCols.add(idx)
+                            }
+                            refreshUi()
+                            Toast.makeText(activity, "Loaded preset \"${names[which]}\"", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .create(),
+                false
+            )
+        })
+        presetRow.addView(makeActionChip("Save Preset") {
+            val et = EditText(activity).apply {
+                hint = "Preset name (e.g. BIM Feeder)"
+                setTextColor(p.textPrimary)
+                setHintTextColor(p.textSecondary)
+                setPadding(dp(16), dp(12), dp(16), dp(12))
+            }
+            showThemedDialog(
+                themedDialogBuilder("Save Column Preset")
+                    .setView(et)
+                    .setPositiveButton("Save") { _, _ ->
+                        val pname = et.text.toString().trim()
+                        if (pname.isEmpty()) return@setPositiveButton
+                        val obj = JSONObject().apply {
+                            put("lat", if (latCol >= 0) headers[latCol] else "")
+                            put("lng", if (lngCol >= 0) headers[lngCol] else "")
+                            put("combined", if (combinedCol >= 0) headers[combinedCol] else "")
+                            put("groupBy", if (groupByCol >= 0) headers[groupByCol] else "")
+                            put("team", if (teamCol >= 0) headers[teamCol] else "")
+                            put("status", if (statusCol >= 0) headers[statusCol] else "")
+                            put("nameCols", JSONArray(nameCols.map { headers[it] }))
+                            put("descCols", JSONArray(descCols.map { headers[it] }))
+                        }
+                        activity.getSharedPreferences(PREFS_PRESETS, Context.MODE_PRIVATE)
+                            .edit().putString(pname, obj.toString()).apply()
+                        Toast.makeText(activity, "Saved preset \"$pname\"", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .create(),
+                false
+            )
+        })
+        box.addView(HorizontalScrollView(activity).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(presetRow)
+        })
+
+        // 1. Coordinates picker
+        addMappingRow("coords", "Coordinates (Auto-fixes swapped Lat/Lng & UTM 38N)") {
+            val options = arrayOf("Pick Latitude Column", "Pick Longitude Column", "Use Combined Lat/Lng Column (e.g. Kobo _geolocation)")
+            showThemedDialog(
+                themedDialogBuilder("Coordinate Columns")
+                    .setItems(options) { _, which ->
+                        val labels = (listOf("None") + headers).toTypedArray()
+                        when (which) {
+                            0 -> showThemedDialog(
+                                themedDialogBuilder("Latitude / Northing Column")
+                                    .setItems(labels) { _, w -> latCol = w - 1; combinedCol = -1; refreshUi() }.create(),
+                                false
+                            )
+                            1 -> showThemedDialog(
+                                themedDialogBuilder("Longitude / Easting Column")
+                                    .setItems(labels) { _, w -> lngCol = w - 1; combinedCol = -1; refreshUi() }.create(),
+                                false
+                            )
+                            2 -> showThemedDialog(
+                                themedDialogBuilder("Combined Lat,Lng Column")
+                                    .setItems(labels) { _, w -> combinedCol = w - 1; refreshUi() }.create(),
+                                false
+                            )
+                        }
+                    }
+                    .create(),
+                false
+            )
+        }
+
+        // 2. Pre-import Filter button
+        addMappingRow("filter", "Filter Rows Before Import / Convert") {
+            val labels = (listOf("No Filter (All Rows)") + headers).toTypedArray()
+            showThemedDialog(
+                themedDialogBuilder("Filter By Column")
+                    .setItems(labels) { _, w ->
+                        if (w == 0) {
+                            filterCol = -1
+                            filterSelectedValues.clear()
+                            filterKeyword = ""
+                            refreshUi()
+                            return@setItems
+                        }
+                        val col = w - 1
+                        val valueCounts = LinkedHashMap<String, Int>()
+                        for (r in table.rows) {
+                            val v = r.getOrElse(col) { "" }.trim()
+                            if (v.isNotEmpty()) valueCounts[v] = (valueCounts[v] ?: 0) + 1
+                        }
+                        val sortedVals = valueCounts.keys.sortedWith(NATURAL_TEAM_COMPARATOR).take(80)
+                        val displayVals = sortedVals.map { "$it (${valueCounts[it]})" }.toTypedArray()
+                        val checked = BooleanArray(sortedVals.size) { i ->
+                            col == filterCol && sortedVals[i] in filterSelectedValues
+                        }
+                        val etKw = EditText(activity).apply {
+                            hint = "Or keyword contains (optional)"
+                            setText(if (col == filterCol) filterKeyword else "")
+                            setTextColor(p.textPrimary)
+                            setHintTextColor(p.textSecondary)
+                            setPadding(dp(16), dp(10), dp(16), dp(10))
+                        }
+                        showThemedDialog(
+                            themedDialogBuilder("Filter: ${headers[col]}")
+                                .setView(etKw)
+                                .setMultiChoiceItems(displayVals, checked) { _, idx, isChecked ->
+                                    checked[idx] = isChecked
+                                }
+                                .setPositiveButton("Apply Filter") { _, _ ->
+                                    filterCol = col
+                                    filterSelectedValues = linkedSetOf()
+                                    for (i in sortedVals.indices) {
+                                        if (checked[i]) filterSelectedValues.add(sortedVals[i])
+                                    }
+                                    filterKeyword = etKw.text.toString().trim()
+                                    refreshUi()
+                                }
+                                .setNeutralButton("Clear") { _, _ ->
+                                    filterCol = -1
+                                    filterSelectedValues.clear()
+                                    filterKeyword = ""
+                                    refreshUi()
+                                }
+                                .create(),
+                            false
+                        )
+                    }
+                    .create(),
+                false
+            )
+        }
+
+        // 3. Multi-column Name picker
+        addMappingRow("name", "Pin Name Columns (multi-select)") {
+            val checked = BooleanArray(headers.size) { it in nameCols }
+            showThemedDialog(
+                themedDialogBuilder("Select Pin Name Columns")
+                    .setMultiChoiceItems(headers.toTypedArray(), checked) { _, idx, isChecked ->
+                        if (isChecked) {
+                            if (idx !in nameCols) nameCols.add(idx)
+                        } else {
+                            nameCols.remove(idx)
+                        }
+                    }
+                    .setPositiveButton("Done") { _, _ -> refreshUi() }
+                    .create(),
+                false
+            )
+        }
+
+        // 4. Multi-column Description picker
+        addMappingRow("desc", "Pin Description Columns (multi-select)") {
+            val checked = BooleanArray(headers.size) { it in descCols }
+            showThemedDialog(
+                themedDialogBuilder("Select Description Columns")
+                    .setMultiChoiceItems(headers.toTypedArray(), checked) { _, idx, isChecked ->
+                        if (isChecked) {
+                            if (idx !in descCols) descCols.add(idx)
+                        } else {
+                            descCols.remove(idx)
+                        }
+                    }
+                    .setPositiveButton("Done") { _, _ -> refreshUi() }
+                    .create(),
+                false
+            )
+        }
+
+        // 5. Group By / Team / Status
+        addMappingRow("extra", "Optional: Subfolder Group, Team & Status") {
+            val opts = arrayOf(
+                "Group Into Subfolders (${colLabel(groupByCol)})",
+                "Assigned Team Column (${colLabel(teamCol)})",
+                "Status Column (${colLabel(statusCol)})"
+            )
+            showThemedDialog(
+                themedDialogBuilder("Optional Field Mapping")
+                    .setItems(opts) { _, which ->
+                        val labels = (listOf("None") + headers).toTypedArray()
+                        when (which) {
+                            0 -> showThemedDialog(
+                                themedDialogBuilder("Group By Subfolder Column")
+                                    .setItems(labels) { _, w -> groupByCol = w - 1; refreshUi() }.create(),
+                                false
+                            )
+                            1 -> showThemedDialog(
+                                themedDialogBuilder("Assigned Team Column")
+                                    .setItems(labels) { _, w -> teamCol = w - 1; refreshUi() }.create(),
+                                false
+                            )
+                            2 -> showThemedDialog(
+                                themedDialogBuilder("Status Column")
+                                    .setItems(labels) { _, w -> statusCol = w - 1; refreshUi() }.create(),
+                                false
+                            )
+                        }
+                    }
+                    .create(),
+                false
+            )
+        }
+
+        val cbDedup = CheckBox(activity).apply {
+            text = "Skip duplicate pins (same name or within ~2m)"
+            isChecked = skipDuplicates
+            textSize = 13f
+            setTextColor(p.textPrimary)
+            setPadding(dp(4), dp(8), 0, dp(4))
+            setOnCheckedChangeListener { _, isChecked -> skipDuplicates = isChecked }
+        }
+        box.addView(cbDedup)
+
+        fun buildFinalPins(layerId: String): List<PinItem> {
+            val now = System.currentTimeMillis()
+            val out = ArrayList<PinItem>(table.rows.size)
+            val seenNames = HashSet<String>()
+            val seenCoordKeys = HashSet<Long>()
+            for (i in table.rows.indices) {
+                val r = table.rows[i]
+                if (!rowMatchesFilter(r)) continue
+                val ll = extractLatLng(r) ?: continue
+                val name = buildPinName(r, i)
+                if (skipDuplicates) {
+                    val normName = name.lowercase(Locale.ROOT)
+                    val coordKey = (Math.round(ll.first * 50_000.0) shl 28) xor (Math.round(ll.second * 50_000.0) and 0x0FFFFFFFL)
+                    if (normName in seenNames || coordKey in seenCoordKeys) continue
+                    seenNames.add(normName)
+                    seenCoordKeys.add(coordKey)
+                }
+                val desc = buildPinDesc(r)
+                val folderPath = if (groupByCol >= 0) r.getOrElse(groupByCol) { "" }.trim() else ""
+                val team = if (teamCol >= 0) r.getOrElse(teamCol) { "" }.trim() else ""
+                val status = if (statusCol >= 0) parseStatusCell(r.getOrElse(statusCol) { "" }) else PinStatus.PENDING.key
+                out.add(
+                    PinItem(
+                        id = UUID.randomUUID().toString(),
+                        layerId = layerId,
+                        name = name,
+                        description = desc,
+                        lat = ll.first,
+                        lng = ll.second,
+                        status = status,
+                        updatedAt = now,
+                        folderPath = folderPath,
+                        assignedTeam = team
+                    )
+                )
+            }
+            return out
+        }
+
+        refreshUi()
+        val scroll = ScrollView(activity).apply { addView(box) }
+
+        showThemedDialog(
+            themedDialogBuilder("Import Sheet • ${table.sheetName}")
+                .setView(scroll)
+                .setPositiveButton("Import to App") { _, _ ->
+                    val localId = LocalFolderStore.newLocalLayerId()
+                    val pins = buildFinalPins(localId)
+                    if (pins.isEmpty()) {
+                        Toast.makeText(activity, "No valid pins to import", Toast.LENGTH_SHORT).show()
+                        return@setPositiveButton
+                    }
+                    val title = if (filterCol >= 0 && filterSelectedValues.size == 1) {
+                        "$baseName - ${filterSelectedValues.first()}"
+                    } else baseName
+                    onImportParsedKml(ParsedKml(pins = pins, tracks = emptyList(), documentName = title), title)
+                }
+                .setNeutralButton("Export .KML") { _, _ ->
+                    val pins = buildFinalPins("export")
+                    if (pins.isEmpty()) {
+                        Toast.makeText(activity, "No valid pins to export", Toast.LENGTH_SHORT).show()
+                        return@setNeutralButton
+                    }
+                    val title = if (filterCol >= 0 && filterSelectedValues.size == 1) {
+                        "$baseName - ${filterSelectedValues.first()}"
+                    } else baseName
+                    exportPinsAsKml(title, pins)
+                }
+                .setNegativeButton("Cancel", null)
+                .create(),
+            false
+        )
+    }
+
+    private fun exportPinsAsKml(title: String, pins: List<PinItem>) {
+        Toast.makeText(activity, "Building KML for ${pins.size} pins...", Toast.LENGTH_SHORT).show()
+        AppExecutors.batchIoExecutor.execute {
+            val outDir = File(activity.cacheDir, "exports").apply { mkdirs() }
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+            val safe = title.replace(Regex("""[^\w\u0600-\u06FF-]+"""), "_").take(36).ifBlank { "SheetExport" }
+            val kmlFile = File(outDir, "${safe}_${pins.size}pins_$stamp.kml")
+            val xml = KmlCsvExporter.buildKmlXml(title, pins, emptyList())
+            kmlFile.writeText(xml, Charsets.UTF_8)
+
+            AppExecutors.postMain {
+                if (activity.isFinishing || activity.isDestroyed) return@postMain
+                val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", kmlFile)
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/vnd.google-earth.kml+xml"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_TEXT, "$title (${pins.size} pins)")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                safeStartActivity(Intent.createChooser(share, "Share Converted KML"), "No app available to share KML")
+            }
+        }
+    }
+
+    private fun guessCol(headers: List<String>, keywords: List<String>): Int {
+        for (kw in keywords) {
+            val exact = headers.indexOfFirst { it.trim().equals(kw, ignoreCase = true) }
+            if (exact >= 0) return exact
+        }
+        for (kw in keywords) {
+            val partial = headers.indexOfFirst { it.trim().contains(kw, ignoreCase = true) }
+            if (partial >= 0) return partial
+        }
+        return -1
+    }
+
+    private fun parseStatusCell(raw: String): String {
+        val s = raw.trim().lowercase(Locale.ROOT)
+        return when {
+            s.contains("done") || s.contains("complete") || s.contains("finish") || s == "ok" -> PinStatus.DONE.key
+            s.contains("issue") || s.contains("problem") || s.contains("fail") || s.contains("tamper") || s.contains("error") -> PinStatus.ISSUE.key
+            else -> PinStatus.PENDING.key
+        }
+    }
+
+    private fun normalizeCoords(a: Double, b: Double): Pair<Double, Double>? {
+        if (!a.isFinite() || !b.isFinite()) return null
+        if (abs(a) < 1e-6 && abs(b) < 1e-6) return null
+        // UTM Zone 38N (Iraq / Kurdistan): Easting ~100k..900k, Northing ~3M..5M
+        if (a in 100_000.0..900_000.0 && b in 3_000_000.0..5_000_000.0) {
+            return utm38NToWgs84(a, b)
+        }
+        if (b in 100_000.0..900_000.0 && a in 3_000_000.0..5_000_000.0) {
+            return utm38NToWgs84(b, a)
+        }
+        // Auto-fix swapped Lat/Lng for Iraq/Kurdistan (lat ~29..38, lng ~38..49)
+        if (a in 38.5..50.0 && b in 28.0..38.5) {
+            return b to a
+        }
+        if (abs(a) <= 90.0 && abs(b) <= 180.0) return a to b
+        if (abs(b) <= 90.0 && abs(a) <= 180.0) return b to a
+        return null
+    }
+
+    private fun utm38NToWgs84(easting: Double, northing: Double): Pair<Double, Double> {
+        val a = 6378137.0
+        val e2 = 0.00669438
+        val ePrime2 = e2 / (1.0 - e2)
+        val k0 = 0.9996
+        val x = easting - 500000.0
+        val y = northing
+        val m = y / k0
+        val mu = m / (a * (1.0 - e2 / 4.0 - 3.0 * e2 * e2 / 64.0 - 5.0 * e2 * e2 * e2 / 256.0))
+        val e1 = (1.0 - sqrt(1.0 - e2)) / (1.0 + sqrt(1.0 - e2))
+        val phi1 = mu +
+            (3.0 * e1 / 2.0 - 27.0 * e1.pow(3) / 32.0) * sin(2.0 * mu) +
+            (21.0 * e1.pow(2) / 16.0 - 55.0 * e1.pow(4) / 32.0) * sin(4.0 * mu) +
+            (151.0 * e1.pow(3) / 96.0) * sin(6.0 * mu)
+        val n1 = a / sqrt(1.0 - e2 * sin(phi1).pow(2))
+        val t1 = tan(phi1).pow(2)
+        val c1 = ePrime2 * cos(phi1).pow(2)
+        val r1 = a * (1.0 - e2) / (1.0 - e2 * sin(phi1).pow(2)).pow(1.5)
+        val d = x / (n1 * k0)
+        val latRad = phi1 - (n1 * tan(phi1) / r1) * (
+            d * d / 2.0 -
+                (5.0 + 3.0 * t1 + 10.0 * c1 - 4.0 * c1 * c1 - 9.0 * ePrime2) * d.pow(4) / 24.0 +
+                (61.0 + 90.0 * t1 + 298.0 * c1 + 45.0 * t1 * t1 - 252.0 * ePrime2 - 3.0 * c1 * c1) * d.pow(6) / 720.0
+            )
+        val lon0 = 45.0 * PI / 180.0 // Zone 38N central meridian
+        val lonRad = lon0 + (
+            d - (1.0 + 2.0 * t1 + c1) * d.pow(3) / 6.0 +
+                (5.0 - 2.0 * c1 + 28.0 * t1 - 3.0 * c1 * c1 + 8.0 * ePrime2 + 24.0 * t1 * t1) * d.pow(5) / 120.0
+            ) / cos(phi1)
+        return (latRad * 180.0 / PI) to (lonRad * 180.0 / PI)
+    }
+
+    // --- Streaming .xlsx reader (ZipFile + XmlPullParser) ---
+
+    private fun listXlsxSheetNames(file: File): List<String> {
+        val names = ArrayList<String>()
+        ZipFile(file).use { zip ->
+            val wbEntry = zip.getEntry("xl/workbook.xml") ?: return emptyList()
+            zip.getInputStream(wbEntry).use { stream ->
+                val parser = Xml.newPullParser()
+                parser.setInput(stream, "UTF-8")
+                var ev = parser.eventType
+                while (ev != XmlPullParser.END_DOCUMENT) {
+                    if (ev == XmlPullParser.START_TAG && parser.name == "sheet") {
+                        val n = parser.getAttributeValue(null, "name") ?: "Sheet ${names.size + 1}"
+                        names.add(n)
+                    }
+                    ev = parser.next()
+                }
+            }
+        }
+        return names
+    }
+
+    private fun readXlsxSheet(file: File, sheetIdx: Int, sheetName: String): SheetTable {
+        val sharedStrings = ArrayList<String>()
+        var headers: List<String> = emptyList()
+        val rows = ArrayList<List<String>>()
+
+        ZipFile(file).use { zip ->
+            zip.getEntry("xl/sharedStrings.xml")?.let { ssEntry ->
+                zip.getInputStream(ssEntry).use { stream ->
+                    val parser = Xml.newPullParser()
+                    parser.setInput(stream, "UTF-8")
+                    var ev = parser.eventType
+                    var inSi = false
+                    val sb = StringBuilder()
+                    while (ev != XmlPullParser.END_DOCUMENT) {
+                        when (ev) {
+                            XmlPullParser.START_TAG -> {
+                                if (parser.name == "si") {
+                                    inSi = true
+                                    sb.setLength(0)
+                                } else if (inSi && parser.name == "t") {
+                                    sb.append(parser.nextText())
+                                }
+                            }
+                            XmlPullParser.END_TAG -> {
+                                if (parser.name == "si") {
+                                    sharedStrings.add(sb.toString())
+                                    inSi = false
+                                }
+                            }
+                        }
+                        ev = parser.next()
+                    }
+                }
+            }
+
+            val sheetEntry = zip.getEntry("xl/worksheets/sheet${sheetIdx + 1}.xml")
+                ?: zip.entries().asSequence().firstOrNull { it.name.startsWith("xl/worksheets/sheet") && it.name.endsWith(".xml") }
+                ?: return SheetTable(sheetName, emptyList(), emptyList())
+
+            zip.getInputStream(sheetEntry).use { stream ->
+                val parser = Xml.newPullParser()
+                parser.setInput(stream, "UTF-8")
+                var ev = parser.eventType
+                var curRow = ArrayList<String>()
+                var cellType = ""
+                var cellColIdx = -1
+
+                while (ev != XmlPullParser.END_DOCUMENT) {
+                    when (ev) {
+                        XmlPullParser.START_TAG -> when (parser.name) {
+                            "row" -> curRow = ArrayList()
+                            "c" -> {
+                                cellType = parser.getAttributeValue(null, "t") ?: ""
+                                val ref = parser.getAttributeValue(null, "r") ?: ""
+                                cellColIdx = parseColIndex(ref)
+                            }
+                            "v", "t" -> {
+                                val rawVal = parser.nextText()
+                                val decoded = if (cellType == "s") {
+                                    rawVal.toIntOrNull()?.let { sharedStrings.getOrNull(it) } ?: rawVal
+                                } else rawVal
+                                val targetIdx = if (cellColIdx >= 0) cellColIdx else curRow.size
+                                while (curRow.size <= targetIdx) curRow.add("")
+                                curRow[targetIdx] = decoded
+                            }
+                        }
+                        XmlPullParser.END_TAG -> if (parser.name == "row") {
+                            if (curRow.any { it.isNotBlank() }) {
+                                if (headers.isEmpty()) {
+                                    headers = curRow.mapIndexed { i, h -> h.trim().ifBlank { "Col ${i + 1}" } }
+                                } else {
+                                    rows.add(curRow)
+                                }
+                            }
+                        }
+                    }
+                    ev = parser.next()
+                }
+            }
+        }
+        return SheetTable(sheetName, headers, rows)
+    }
+
+    private fun parseColIndex(cellRef: String): Int {
+        var idx = 0
+        for (ch in cellRef) {
+            if (ch in 'A'..'Z') idx = idx * 26 + (ch - 'A' + 1)
+            else if (ch in 'a'..'z') idx = idx * 26 + (ch - 'a' + 1)
+            else break
+        }
+        return idx - 1
+    }
+
+    // --- Streaming CSV / TSV reader ---
+
+    private fun readCsvSheet(file: File, sheetName: String): SheetTable {
+        var headers: List<String> = emptyList()
+        val rows = ArrayList<List<String>>()
+        BufferedReader(InputStreamReader(file.inputStream(), Charsets.UTF_8)).use { br ->
+            val firstLine = br.readLine() ?: return SheetTable(sheetName, emptyList(), emptyList())
+            val cleanFirst = firstLine.removePrefix("\uFEFF")
+            val sep = when {
+                cleanFirst.count { it == '\t' } > cleanFirst.count { it == ',' } -> '\t'
+                cleanFirst.count { it == ';' } > cleanFirst.count { it == ',' } -> ';'
+                else -> ','
+            }
+            headers = splitCsvLine(cleanFirst, sep).mapIndexed { i, h -> h.trim().ifBlank { "Col ${i + 1}" } }
+            var line = br.readLine()
+            while (line != null) {
+                if (line.isNotBlank()) rows.add(splitCsvLine(line, sep))
+                line = br.readLine()
+            }
+        }
+        return SheetTable(sheetName, headers, rows)
+    }
+
+    private fun splitCsvLine(line: String, sep: Char): List<String> {
+        val out = ArrayList<String>()
+        val sb = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        while (i < line.length) {
+            val c = line[i]
+            when {
+                c == '"' -> {
+                    if (inQuotes && i + 1 < line.length && line[i + 1] == '"') {
+                        sb.append('"')
+                        i++
+                    } else {
+                        inQuotes = !inQuotes
+                    }
+                }
+                c == sep && !inQuotes -> {
+                    out.add(sb.toString())
+                    sb.setLength(0)
+                }
+                else -> sb.append(c)
+            }
+            i++
+        }
+        out.add(sb.toString())
+        return out
+    }
+}
