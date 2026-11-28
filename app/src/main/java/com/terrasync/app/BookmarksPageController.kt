@@ -117,31 +117,31 @@ class BookmarksPageController(
                     ctx = activity,
                     palette = p,
                     title = "Bookmarks Actions",
-                    subtitle = "${snapNow.layers.size} folders • ${snapNow.pins.size} bookmarks",
+                    subtitle = "${snapNow.layers.size} ${AppStrings.foldersWord(activity)} • ${snapNow.pins.size} ${AppStrings.bookmarksWord(activity)}",
                     actions = listOf(
                         SheetActionItem(
-                            title = "Import KML / KMZ Folder",
-                            subtitle = "Load field map file from this phone",
+                            title = AppStrings.importSheetOrKmlTitle(activity),
+                            subtitle = AppStrings.importSheetOrKmlSub(activity),
                             iconRes = R.drawable.ic_import_file
                         ) { closeFullPage(); launchKmlPicker() },
                         SheetActionItem(
-                            title = "Join Folder by Share Code",
-                            subtitle = "Sync a live shared team folder",
+                            title = AppStrings.joinByCodeTitle(activity),
+                            subtitle = AppStrings.joinByCodeSub(activity),
                             iconRes = R.drawable.ic_cloud_sync
                         ) { folderActions.showJoinCodeDialog() },
                         SheetActionItem(
-                            title = "Combine Folders into One",
-                            subtitle = "Merge multiple folders with smart dedup",
+                            title = AppStrings.combineFoldersTitle(activity),
+                            subtitle = AppStrings.combineFoldersSub(activity),
                             iconRes = R.drawable.ic_layers
                         ) { folderActions.showCombineFoldersDialog() },
                         SheetActionItem(
-                            title = "Daily Report (Visible Folders)",
-                            subtitle = "Generate WhatsApp / Telegram field summary",
+                            title = AppStrings.dailyReportTitle(activity),
+                            subtitle = AppStrings.dailyReportSub(activity),
                             iconRes = R.drawable.ic_report
                         ) { folderActions.showVisibleFoldersDailyReportDialog() },
                         SheetActionItem(
-                            title = "Nearest Pending Pin",
-                            subtitle = "Jump to closest unvisited location",
+                            title = AppStrings.nearestPendingTitle(activity),
+                            subtitle = AppStrings.nearestPendingSub(activity),
                             iconRes = R.drawable.ic_my_location
                         ) { searchController.jumpToNearestPendingPin() }
                     )
@@ -175,7 +175,7 @@ class BookmarksPageController(
             layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(8) }
         })
         val etFolderSearch = EditText(activity).apply {
-            hint = "Search across all folders (KMLs)..."
+            hint = AppStrings.searchAllFoldersHint(activity)
             textSize = 14f
             setTextColor(txtPrimary)
             setHintTextColor(txtSub)
@@ -575,7 +575,7 @@ class BookmarksPageController(
                 })
                 if (isLocal) {
                     titleRow.addView(TextView(activity).apply {
-                        text = "LOCAL"
+                        text = AppStrings.localBadge(activity)
                         textSize = 10f
                         setTypeface(null, Typeface.BOLD)
                         setTextColor(p.accentPrimary)
@@ -592,7 +592,7 @@ class BookmarksPageController(
                 }
                 if (isPinned) {
                     titleRow.addView(TextView(activity).apply {
-                        text = "📌 PINNED"
+                        text = AppStrings.pinnedBadge(activity)
                         textSize = 10f
                         setTypeface(null, Typeface.BOLD)
                         setTextColor(p.amber)
@@ -609,8 +609,8 @@ class BookmarksPageController(
                 }
                 infoCol.addView(titleRow)
                 infoCol.addView(TextView(activity).apply {
-                    val trackStr = if (layerTracks.isNotEmpty()) " • ${layerTracks.size} tracks" else ""
-                    val sb = SpannableStringBuilder("${layerPins.size} bookmarks$trackStr   ")
+                    val trackStr = if (layerTracks.isNotEmpty()) " • ${layerTracks.size} ${AppStrings.tracksWord(activity)}" else ""
+                    val sb = SpannableStringBuilder("${layerPins.size} ${AppStrings.bookmarksWord(activity)}$trackStr   ")
                     fun appendColoredStat(token: String, color: Int) {
                         val start = sb.length
                         sb.append(token)
@@ -664,14 +664,14 @@ class BookmarksPageController(
                     UiAnimations.applyRowRipple(activity, this, night)
                     setOnClickListener {
                         val folderSubtitle = buildString {
-                            append("${layerPins.size} bookmark${if (layerPins.size == 1) "" else "s"}")
-                            append(" • $doneCnt Done • $pendingCnt Pending • $issueCnt Issue")
+                            append("${layerPins.size} ${AppStrings.pinsWord(activity)}")
+                            append(" • ✓$doneCnt • $pendingCnt • !$issueCnt")
                         }
                         val folderActionItems = buildList {
                             add(
                                 SheetActionItem(
-                                    title = if (isPinned) "Unpin Folder (Unlock)" else "Pin & Protect Folder",
-                                    subtitle = if (isPinned) "Currently protected against accidental deletion" else null,
+                                    title = if (isPinned) AppStrings.unpinFolder(activity) else AppStrings.pinProtectFolder(activity),
+                                    subtitle = if (isPinned) AppStrings.protectedSub(activity) else null,
                                     iconRes = R.drawable.ic_pin_lock,
                                     checked = isPinned
                                 ) {
@@ -687,7 +687,7 @@ class BookmarksPageController(
                             if (isCreator) {
                                 add(
                                     SheetActionItem(
-                                        title = "Rename Folder",
+                                        title = AppStrings.renameFolder(activity),
                                         iconRes = R.drawable.ic_edit
                                     ) { folderActions.showRenameFolderDialog(layer) }
                                 )
@@ -695,8 +695,8 @@ class BookmarksPageController(
                             if (isLocal) {
                                 add(
                                     SheetActionItem(
-                                        title = "Delete Local Folder",
-                                        subtitle = if (isPinned) "Unpin folder first to delete" else "Removes folder from this phone",
+                                        title = AppStrings.deleteLocalFolder(activity),
+                                        subtitle = if (isPinned) AppStrings.unpinFirstDeleteSub(activity) else AppStrings.removesFromPhoneSub(activity),
                                         iconRes = R.drawable.ic_trash,
                                         destructive = true
                                     ) {
@@ -711,8 +711,8 @@ class BookmarksPageController(
                             } else {
                                 add(
                                     SheetActionItem(
-                                        title = "Leave Folder (This Phone)",
-                                        subtitle = if (isPinned) "Unpin folder first to leave" else null,
+                                        title = AppStrings.leaveFolderPhone(activity),
+                                        subtitle = if (isPinned) AppStrings.unpinFirstLeaveSub(activity) else null,
                                         iconRes = R.drawable.ic_close,
                                         destructive = false
                                     ) {
@@ -730,8 +730,8 @@ class BookmarksPageController(
                                 if (isCreator) {
                                     add(
                                         SheetActionItem(
-                                            title = "Delete from Cloud (All Users)",
-                                            subtitle = if (isPinned) "Unpin folder first to delete" else "Permanently deletes for everyone",
+                                            title = AppStrings.deleteFromCloudAll(activity),
+                                            subtitle = if (isPinned) AppStrings.unpinFirstDeleteSub(activity) else AppStrings.permDeleteAllSub(activity),
                                             iconRes = R.drawable.ic_trash,
                                             destructive = true
                                         ) {
@@ -860,7 +860,7 @@ class BookmarksPageController(
                                     ).apply { bottomMargin = dp(8) }
                                 }
                                 if (isLocal) {
-                                    row1.addView(buildGridTile("Upload Cloud", R.drawable.ic_upload_cloud, highlight = true) {
+                                    row1.addView(buildGridTile(AppStrings.uploadCloud(activity), R.drawable.ic_upload_cloud, highlight = true) {
                                         val freshSnap = viewModel.folderSnapshot
                                         folderActions.confirmUploadLocalToCloud(
                                             layer,
@@ -869,11 +869,11 @@ class BookmarksPageController(
                                         )
                                     })
                                 } else {
-                                    row1.addView(buildGridTile("Share (${layer.shareCode})", R.drawable.ic_share, highlight = true) {
+                                    row1.addView(buildGridTile(AppStrings.shareCodeBtn(activity, layer.shareCode), R.drawable.ic_share, highlight = true) {
                                         folderActions.shareLayerLink(layer)
                                     })
                                 }
-                                row1.addView(buildGridTile("Zoom Map", R.drawable.ic_my_location, addEndGap = false) {
+                                row1.addView(buildGridTile(AppStrings.zoomMap(activity), R.drawable.ic_my_location, addEndGap = false) {
                                     val freshSnap = viewModel.folderSnapshot
                                     val freshPins = freshSnap.pinsByLayerId[layer.id].orEmpty()
                                     val freshTracks = freshSnap.tracksByLayerId[layer.id].orEmpty()
@@ -885,7 +885,7 @@ class BookmarksPageController(
                                 val row2 = LinearLayout(activity).apply {
                                     orientation = LinearLayout.HORIZONTAL
                                 }
-                                row2.addView(buildGridTile("Team Report", R.drawable.ic_report) {
+                                row2.addView(buildGridTile(AppStrings.teamReport(activity), R.drawable.ic_report) {
                                     val freshSnap = viewModel.folderSnapshot
                                     showDailyReport(
                                         layer,
@@ -893,7 +893,7 @@ class BookmarksPageController(
                                         freshSnap.tracksByLayerId[layer.id].orEmpty()
                                     )
                                 })
-                                row2.addView(buildGridTile("Edit History", R.drawable.ic_history, addEndGap = false) {
+                                row2.addView(buildGridTile(AppStrings.editHistory(activity), R.drawable.ic_history, addEndGap = false) {
                                     pushSubPage({ popSubPage(::buildBookmarksAndTracksPage) }) {
                                         openEditHistoryPage(layer)
                                     }
@@ -907,7 +907,7 @@ class BookmarksPageController(
                                         ViewGroup.LayoutParams.WRAP_CONTENT
                                     ).apply { topMargin = dp(6) }
                                 }
-                                row3.addView(buildGridTile("Shift Pace", R.drawable.ic_report) {
+                                row3.addView(buildGridTile(AppStrings.shiftPace(activity), R.drawable.ic_report) {
                                     val freshPins = viewModel.folderSnapshot.pinsByLayerId[layer.id].orEmpty()
                                     val pendingCnt = freshPins.count { PinStatus.fromRaw(it.status) == PinStatus.PENDING }
                                     val builder = onOpenShiftDashboard ?: return@buildGridTile
@@ -917,7 +917,7 @@ class BookmarksPageController(
                                         }
                                     }
                                 })
-                                row3.addView(buildGridTile("Audit", R.drawable.ic_history, addEndGap = false) {
+                                row3.addView(buildGridTile(AppStrings.auditBtn(activity), R.drawable.ic_history, addEndGap = false) {
                                     val freshPins = viewModel.folderSnapshot.pinsByLayerId[layer.id].orEmpty()
                                     val builder = onOpenAuditAnomalies ?: return@buildGridTile
                                     pushSubPage({ popSubPage(::buildBookmarksAndTracksPage) }) {
@@ -935,11 +935,11 @@ class BookmarksPageController(
                                         ViewGroup.LayoutParams.WRAP_CONTENT
                                     ).apply { topMargin = dp(6) }
                                 }
-                                row4.addView(buildGridTile("Smart Route", R.drawable.ic_my_location) {
+                                row4.addView(buildGridTile(AppStrings.smartRouteBtn(activity), R.drawable.ic_my_location) {
                                     val freshPins = viewModel.folderSnapshot.pinsByLayerId[layer.id].orEmpty()
                                     onOptimizeFolderRoute?.invoke(layer, freshPins)
                                 })
-                                row4.addView(buildGridTile("Split Teams", R.drawable.ic_download, addEndGap = false) {
+                                row4.addView(buildGridTile(AppStrings.splitTeamsBtn(activity), R.drawable.ic_download, addEndGap = false) {
                                     val freshPins = viewModel.folderSnapshot.pinsByLayerId[layer.id].orEmpty()
                                     onSplitFolderTeams?.invoke(layer, freshPins)
                                 })
@@ -955,7 +955,7 @@ class BookmarksPageController(
                                         bottomMargin = dp(10)
                                     }
                                 }
-                                exportRow.addView(buildExportPill("Export KML", R.drawable.ic_download) {
+                                exportRow.addView(buildExportPill(AppStrings.exportKmlBtn(activity), R.drawable.ic_download) {
                                     val freshSnap = viewModel.folderSnapshot
                                     folderActions.showExportKmlDialog(
                                         layer,
@@ -963,7 +963,7 @@ class BookmarksPageController(
                                         freshSnap.tracksByLayerId[layer.id].orEmpty()
                                     )
                                 })
-                                exportRow.addView(buildExportPill("Export CSV", R.drawable.ic_import_file, addEndGap = false) {
+                                exportRow.addView(buildExportPill(AppStrings.exportCsvBtn(activity), R.drawable.ic_import_file, addEndGap = false) {
                                     val freshPins = viewModel.folderSnapshot.pinsByLayerId[layer.id].orEmpty()
                                     KmlCsvExporter.exportAndShareCsv(activity, layer, freshPins)
                                 })

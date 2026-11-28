@@ -218,13 +218,13 @@ class SupervisorOpsController(
         box.addView(tvMatchCount)
 
         box.addView(TextView(activity).apply {
-            text = "Filter by Name / ID / Subfolder (optional, comma-separated)"
+            text = AppStrings.dispatchFilterLabel(activity)
             textSize = 12f
             setTextColor(p.textSecondary)
             setPadding(0, 0, 0, dp(4))
         })
         val etNameFilter = EditText(activity).apply {
-            hint = "e.g. Zone1  or  Zone1, F04  (blank = all)"
+            hint = AppStrings.dispatchFilterHint(activity)
             textSize = 14f
             setTextColor(p.textPrimary)
             setHintTextColor(p.textSecondary)
@@ -240,7 +240,7 @@ class SupervisorOpsController(
         box.addView(etNameFilter)
 
         val cbPendingOnly = CheckBox(activity).apply {
-            text = "Only Pending pins (skip Done & Issues)"
+            text = AppStrings.dispatchOnlyPending(activity)
             isChecked = validPins.any { PinStatus.fromRaw(it.status) == PinStatus.PENDING }
             textSize = 13f
             setTextColor(p.textPrimary)
@@ -249,7 +249,7 @@ class SupervisorOpsController(
         box.addView(cbPendingOnly)
 
         box.addView(TextView(activity).apply {
-            text = "Quick team count (auto-fills editable names below)"
+            text = AppStrings.dispatchQuickCount(activity)
             textSize = 12f
             setTextColor(p.textSecondary)
             setPadding(0, dp(6), 0, dp(4))
@@ -277,7 +277,7 @@ class SupervisorOpsController(
         }
         for (n in listOf(1, 2, 4, 6, 8, 10)) {
             quickRow.addView(TextView(activity).apply {
-                text = if (n == 1) "1 Team" else "$n Teams"
+                text = AppStrings.dispatchTeamChip(activity, n)
                 textSize = 12f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(p.textPrimary)
@@ -305,7 +305,7 @@ class SupervisorOpsController(
         })
 
         box.addView(TextView(activity).apply {
-            text = "Team names (comma-separated — 1 name assigns all directly)"
+            text = AppStrings.dispatchTeamNamesLabel(activity)
             textSize = 12f
             setTextColor(p.textSecondary)
             setPadding(0, 0, 0, dp(4))
@@ -313,7 +313,7 @@ class SupervisorOpsController(
         box.addView(etTeamNames)
 
         val cbExportZip = CheckBox(activity).apply {
-            text = "Also export KML ZIP bundle"
+            text = AppStrings.dispatchExportZip(activity)
             isChecked = false
             textSize = 13f
             setTextColor(p.textPrimary)
@@ -339,7 +339,7 @@ class SupervisorOpsController(
         fun refreshMatchSummary() {
             val matched = computeMatchingPins()
             val alreadyAssigned = matched.count { it.assignedTeam.isNotBlank() }
-            tvMatchCount.text = "Matched: ${matched.size} / ${validPins.size} pins ($alreadyAssigned already assigned)"
+            tvMatchCount.text = AppStrings.dispatchMatchedSummary(activity, matched.size, validPins.size, alreadyAssigned)
         }
 
         val watcher = object : android.text.TextWatcher {
@@ -354,9 +354,9 @@ class SupervisorOpsController(
         val scroll = ScrollView(activity).apply { addView(box) }
 
         showThemedDialog(
-            themedDialogBuilder("Dispatch Teams • $scopeTitle")
+            themedDialogBuilder(AppStrings.dispatchTitle(activity, scopeTitle))
                 .setView(scroll)
-                .setPositiveButton("Assign Teams") { _, _ ->
+                .setPositiveButton(AppStrings.dispatchAssignBtn(activity)) { _, _ ->
                     val matched = computeMatchingPins()
                     if (matched.isEmpty()) {
                         Toast.makeText(activity, "No pins match your current filter", Toast.LENGTH_SHORT).show()
