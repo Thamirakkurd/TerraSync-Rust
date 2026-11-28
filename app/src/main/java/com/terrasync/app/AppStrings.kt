@@ -292,7 +292,6 @@ object AppStrings {
     fun shareCodeBtn(ctx: Context, code: String) = tr(ctx, "Share ($code)", "هاوبەش ($code)", "هەڤپشک ($code)", "مشاركة ($code)")
     fun zoomMap(ctx: Context) = tr(ctx, "Zoom Map", "نزیککردنەوە", "نێزیککرنا نەخشەی", "تكبير الخريطة")
     fun teamReport(ctx: Context) = tr(ctx, "Team Report", "ڕاپۆرتی تیم", "ڕاپۆرتا تیمێ", "تقرير الفريق")
-    fun editHistory(ctx: Context) = tr(ctx, "Edit History", "مێژووی گۆڕانکاری", "مێژوویا گوهارتنان", "سجل التعديلات")
     fun shiftPace(ctx: Context) = tr(ctx, "Shift Pace", "خێرایی شەفت", "لەزاتیا شەفتێ", "وتيرة الوردية")
     fun auditBtn(ctx: Context) = tr(ctx, "Audit", "پشکنین", "پشکنین", "تدقيق")
     fun smartRouteBtn(ctx: Context) = tr(ctx, "Smart Route", "ڕێگای زیرەک", "ڕێکا زیرەک", "مسار ذكي")
