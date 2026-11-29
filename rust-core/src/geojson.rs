@@ -337,6 +337,14 @@ pub fn build_pins_overview_geojson(
     use std::collections::{HashMap, HashSet};
     use std::io::Write;
 
+    #[inline]
+    fn mix64(mut x: u64) -> u64 {
+        x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        x ^ (x >> 31)
+    }
+
     let mut r = BinReader::new(filter_payload);
     let status_mask = r.read_u8()?;
     let _emit_labels = r.read_u8()?;
@@ -385,32 +393,34 @@ pub fn build_pins_overview_geojson(
         }
     }
 
-    // Color-fair, power-of-2 Web Mercator spatial dedup with deterministic lowest-idx winner.
-    // Guarantees strict superset across tiers (zero blink/swap on zoom) and preserves all 3 status colors.
-    let cap = max_pins.clamp(64, 8000);
+    // One pin per power-of-2 Web Mercator cell with deterministic hashed rank:
+    // - Zero triple-stacking (fills 3x more distinct map positions cleanly)
+    // - Natural proportional mix of Done / Issue / Pending across neighboring cells
+    // - Strict mathematical superset across tiers (LOD1 ⊂ LOD2 ⊂ LOD3 ⊂ ALL) -> zero flicker
+    let cap = max_pins.clamp(64, 12000);
     let selected: Vec<usize> = if filtered.len() <= cap {
         filtered
     } else {
         let mut chosen = Vec::new();
-        for shift in (8u32..=19u32).rev() {
+        for shift in (8u32..=20u32).rev() {
             let scale = (1u64 << shift) as f64;
-            let mut cells: HashMap<(u32, u32, u8), usize> = HashMap::with_capacity(cap * 2);
+            let mut cells: HashMap<(u32, u32), (usize, u64)> = HashMap::with_capacity(cap * 2);
             for &idx in &filtered {
                 let p = &cached.pins[idx];
                 let gx = (p.mx * scale).clamp(0.0, scale - 1.0) as u32;
                 let gy = (p.my * scale).clamp(0.0, scale - 1.0) as u32;
-                let st = p.status_code.min(2);
+                let rank = mix64(idx as u64);
                 cells
-                    .entry((gx, gy, st))
+                    .entry((gx, gy))
                     .and_modify(|existing| {
-                        if idx < *existing {
-                            *existing = idx;
+                        if rank < existing.1 {
+                            *existing = (idx, rank);
                         }
                     })
-                    .or_insert(idx);
+                    .or_insert((idx, rank));
             }
             if cells.len() <= cap || shift == 8 {
-                chosen = cells.into_values().collect();
+                chosen = cells.into_values().map(|(idx, _)| idx).collect();
                 break;
             }
         }

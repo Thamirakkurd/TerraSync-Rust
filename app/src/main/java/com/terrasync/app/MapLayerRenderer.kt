@@ -154,7 +154,7 @@ class MapLayerRenderer(
     }
 
     var map: MapLibreMap? = null
-    var lastPinsRenderKey: String? = null
+\1var lastPinsRenderKey: String? = null\n\1@Volatile private var inFlightPinsRenderKey: String? = null
     private var lastTracksRenderKey: String? = null
     private var lastRoutePillKey: String? = null
     @Volatile private var pinRenderSeq: Long = 0L
@@ -305,7 +305,7 @@ class MapLayerRenderer(
         m.setStyle(builder) { style ->
             if (!isActivityAlive() || seq != styleLoadSeq || map !== m) return@setStyle
             lastRoutePillKey = null
-            lastPinsRenderKey = null
+\1lastPinsRenderKey = null\n\1inFlightPinsRenderKey = null
             lastTracksRenderKey = null
             apply3dBuildingsToggle(style)
             MapCartography.registerMapBitmaps(context, style, night)
@@ -656,7 +656,7 @@ class MapLayerRenderer(
                 GeoJsonSource(
                     PINS_SOURCE,
                     FeatureCollection.fromFeatures(emptyList<Feature>()),
-                    GeoJsonOptions().withMaxZoom(15).withBuffer(8).withTolerance(0f)
+                    GeoJsonOptions().withMaxZoom(14).withBuffer(8).withTolerance(0f)
                 )
             )
             style.addSource(
@@ -670,14 +670,14 @@ class MapLayerRenderer(
                 GeoJsonSource(
                     PINS_LOD2_SOURCE,
                     FeatureCollection.fromFeatures(emptyList<Feature>()),
-                    GeoJsonOptions().withMaxZoom(13).withBuffer(8).withTolerance(0f)
+                    GeoJsonOptions().withMaxZoom(12).withBuffer(8).withTolerance(0f)
                 )
             )
             style.addSource(
                 GeoJsonSource(
                     PINS_LOD3_SOURCE,
                     FeatureCollection.fromFeatures(emptyList<Feature>()),
-                    GeoJsonOptions().withMaxZoom(14).withBuffer(8).withTolerance(0f)
+                    GeoJsonOptions().withMaxZoom(13).withBuffer(8).withTolerance(0f)
                 )
             )
             style.addSource(
@@ -733,18 +733,17 @@ class MapLayerRenderer(
             setFilter(Expression.not(Expression.has("point_count")))
         }
         val pinLayer = makePinIconLayer(PINS_LAYER, unclusteredSrcId).apply {
-            if (!useRustMvt) minZoom = 14.8f
+            if (!useRustMvt) minZoom = 14.1f
         }
-        val lod1PinLayer = if (!useRustMvt) makePinIconLayer(PINS_LOD1_LAYER, PINS_LOD1_SOURCE).apply {
-            maxZoom = 11.5f
-        } else null
+        // LOD1 stays active across all zooms as a zero-cost safety net so pins never vanish while finer tiles build.
+        val lod1PinLayer = if (!useRustMvt) makePinIconLayer(PINS_LOD1_LAYER, PINS_LOD1_SOURCE) else null
         val lod2PinLayer = if (!useRustMvt) makePinIconLayer(PINS_LOD2_LAYER, PINS_LOD2_SOURCE).apply {
-            minZoom = 11.5f
-            maxZoom = 13.5f
+            minZoom = 10.0f
+            maxZoom = 14.2f
         } else null
         val lod3PinLayer = if (!useRustMvt) makePinIconLayer(PINS_LOD3_LAYER, PINS_LOD3_SOURCE).apply {
-            minZoom = 13.5f
-            maxZoom = 14.8f
+            minZoom = 12.2f
+            maxZoom = 15.6f
         } else null
         val clusterPinLayer = makePinIconLayer(PINS_CLUSTER_UNCLUSTERED_LAYER, clusteredSrcId).apply {
             setFilter(Expression.not(Expression.has("point_count")))
@@ -873,8 +872,7 @@ class MapLayerRenderer(
         val teamFilter = viewModel.selectedTeamFilter
         val hiddenKey = if (hiddenLayerIds.isEmpty()) "" else hiddenLayerIds.sorted().joinToString(",")
         val pinsKey = "${snap.dataVersion}|$clustered|$showTitles|${statusesSnap.hashCode()}|${statusesSnap.size}|$hiddenKey|${viewModel.hideSentPins}|${sentIds.hashCode()}|${sentIds.size}|$teamFilter"
-        if (pinsKey != lastPinsRenderKey) {
-            lastPinsRenderKey = pinsKey
+\1if (pinsKey != lastPinsRenderKey && pinsKey != inFlightPinsRenderKey) {\n\1    inFlightPinsRenderKey = pinsKey
             val seq = ++pinRenderSeq
             val pinsSnap = snap.pins
             if (useMvtPins) {
@@ -901,7 +899,7 @@ class MapLayerRenderer(
                     RustCoreBridge.setMvtPinsFilter(statusesSnap, clustered, showTitles, hiddenLayerIds, excludedIds)
                     mvtFilterGen.incrementAndGet()
                     AppExecutors.postMain {
-                        if (isActivityAlive() && seq == pinRenderSeq && map?.style === style && style.isFullyLoaded) {
+\1if (inFlightPinsRenderKey == pinsKey) inFlightPinsRenderKey = null\n\1if (isActivityAlive() && seq == pinRenderSeq && map?.style === style && style.isFullyLoaded) {\n\1    lastPinsRenderKey = pinsKey
                             applyPinClusterModeVisibility(style, clustered, showTitles)
                             invalidateTrackedMvtTiles(style, snap.dataVersion, allowDelta)
                         }
@@ -938,7 +936,7 @@ class MapLayerRenderer(
                             visibleStatuses = statusesSnap,
                             hiddenLayerIds = hiddenLayerIds,
                             sentIds = excludedIds,
-                            maxPins = 650
+                            maxPins = 900
                         )
                     } else null
                     val lod2Json = if (!clustered) {
@@ -949,7 +947,7 @@ class MapLayerRenderer(
                             visibleStatuses = statusesSnap,
                             hiddenLayerIds = hiddenLayerIds,
                             sentIds = excludedIds,
-                            maxPins = 2200
+                            maxPins = 2800
                         )
                     } else null
                     val lod3Json = if (!clustered) {
@@ -960,12 +958,12 @@ class MapLayerRenderer(
                             visibleStatuses = statusesSnap,
                             hiddenLayerIds = hiddenLayerIds,
                             sentIds = excludedIds,
-                            maxPins = 5500
+                            maxPins = 9000
                         )
                     } else null
                     val emptyFc = FeatureCollection.fromFeatures(emptyList<Feature>())
                     AppExecutors.postMain {
-                        if (isActivityAlive() && seq == pinRenderSeq && map?.style === style && style.isFullyLoaded) {
+\1if (inFlightPinsRenderKey == pinsKey) inFlightPinsRenderKey = null\n\1if (isActivityAlive() && seq == pinRenderSeq && map?.style === style && style.isFullyLoaded) {\n\1    lastPinsRenderKey = pinsKey
                             applyPinClusterModeVisibility(style, clustered, showTitles)
                             if (clustered) {
                                 style.getSourceAs<GeoJsonSource>(PINS_CLUSTER_SOURCE)?.setGeoJson(nativeGeoJson)
@@ -1015,7 +1013,7 @@ class MapLayerRenderer(
                 val fc = FeatureCollection.fromFeatures(pinFeatures)
                 val emptyFc = FeatureCollection.fromFeatures(emptyList<Feature>())
                 AppExecutors.postMain {
-                    if (isActivityAlive() && seq == pinRenderSeq && map?.style === style && style.isFullyLoaded) {
+\1if (inFlightPinsRenderKey == pinsKey) inFlightPinsRenderKey = null\n\1if (isActivityAlive() && seq == pinRenderSeq && map?.style === style && style.isFullyLoaded) {\n\1    lastPinsRenderKey = pinsKey
                         applyPinClusterModeVisibility(style, clustered, showTitles)
                         if (clustered) {
                         style.getSourceAs<GeoJsonSource>(PINS_CLUSTER_SOURCE)?.setGeoJson(fc)
