@@ -600,9 +600,10 @@ class MapToolsController(
     }
 
     fun handleDeepLinkIntent(intent: Intent?) {
-        val data = intent?.data ?: intent?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri ?: return
-        intent.data = null
-        intent.clipData = null
+        val incoming = intent ?: return
+        val data = incoming.data ?: incoming.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri ?: return
+        incoming.data = null
+        incoming.clipData = null
 
         val scheme = data.scheme?.lowercase() ?: ""
         val host = data.host?.lowercase() ?: ""
