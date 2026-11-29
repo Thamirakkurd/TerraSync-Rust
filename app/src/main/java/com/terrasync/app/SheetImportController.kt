@@ -17,6 +17,7 @@ import android.net.Uri
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.Xml
+import android.view.View
 import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.EditText
