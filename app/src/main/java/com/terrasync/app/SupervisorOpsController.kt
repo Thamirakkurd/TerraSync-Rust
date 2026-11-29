@@ -536,19 +536,6 @@ class SupervisorOpsController(
             )
         }
         refreshFilterRuleUi()
-                                    onRulesChanged?.invoke()
-                                }
-                                .setNegativeButton("Cancel", null)
-                                .create(),
-                            false
-                        )
-                    }
-                    .setNegativeButton("Cancel", null)
-                    .create(),
-                false
-            )
-        }
-        refreshFilterRuleUi()
 
         box.addView(TextView(activity).apply {
             text = AppStrings.dispatchQuickCount(activity)
