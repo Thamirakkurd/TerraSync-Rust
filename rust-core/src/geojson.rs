@@ -326,14 +326,138 @@ pub fn load_geo_pins(version: i64, payload: &[u8]) -> bool {
 
 /// Zero-GC full filtered GeoJSON builder over resident `GEO_PINS_CACHE` (Organic Maps mode).
 /// Wire: [u8 status_mask][u8 emit_labels][u32 hidden_cnt][hidden...][u32 sent_cnt][sent...]
-pub fn for_each_cached_pin<F: FnMut(&str, &str, u8, f64, f64)>(mut f: F) {
-    let Ok(guard) = cache_lock().read() else { return; };
-    let Some(cached) = guard.as_ref() else { return; };
-    for p in &cached.pins {
-        if p.lng.is_finite() && p.lat.is_finite() {
-            f(&p.id, &p.layer_id, p.status_code, p.mx, p.my);
+/// Builds a compact, spatially thinned GeoJSON FeatureCollection for low/mid zooms (z0..z13.5).
+/// Prioritizes Pending (Not Done) > Issue > Done so unfinished work always wins collisions.
+pub fn build_pins_overview_geojson(
+    version: i64,
+    expected_len: usize,
+    filter_payload: &[u8],
+    max_pins: usize,
+) -> Option<Vec<u8>> {
+    use std::collections::{HashMap, HashSet};
+    use std::io::Write;
+
+    let mut r = BinReader::new(filter_payload);
+    let status_mask = r.read_u8()?;
+    let _emit_labels = r.read_u8()?;
+    let hidden_cnt = r.read_u32()? as usize;
+    let mut hidden_layers: HashSet<&str> = HashSet::with_capacity(hidden_cnt.min(4096));
+    for _ in 0..hidden_cnt {
+        hidden_layers.insert(r.read_str()?);
+    }
+    let sent_cnt = r.read_u32()? as usize;
+    let mut sent_ids: HashSet<&str> = HashSet::with_capacity(sent_cnt.min(250_000));
+    for _ in 0..sent_cnt {
+        sent_ids.insert(r.read_str()?);
+    }
+
+    let guard = cache_lock().read().ok()?;
+    let cached = guard.as_ref()?;
+    if cached.version != version || cached.pins.len() != expected_len {
+        return None;
+    }
+
+    if status_mask == 0 || cached.pins.is_empty() {
+        return Some(b"{\"type\":\"FeatureCollection\",\"features\":[]}".to_vec());
+    }
+
+    let has_hidden = !hidden_layers.is_empty();
+    let has_sent = !sent_ids.is_empty();
+    let mut filtered: Vec<usize> = Vec::with_capacity(cached.pins.len().min(65536));
+    for (i, p) in cached.pins.iter().enumerate() {
+        if !p.lng.is_finite() || !p.lat.is_finite() || p.mx < 0.0 || p.my < 0.0 {
+            continue;
+        }
+        if has_hidden && hidden_layers.contains(p.layer_id.as_str()) {
+            continue;
+        }
+        if has_sent && sent_ids.contains(p.id.as_str()) {
+            continue;
+        }
+        let ok = match p.status_code {
+            0 => (status_mask & 1) != 0,
+            1 => (status_mask & 2) != 0,
+            2 => (status_mask & 4) != 0,
+            _ => false,
+        };
+        if ok {
+            filtered.push(i);
         }
     }
+
+    #[inline]
+    fn prio(status_code: u8) -> u8 {
+        match status_code {
+            2 => 2, // Pending (Red) highest priority
+            1 => 1, // Issue (Purple) second
+            _ => 0, // Done (Green) lowest
+        }
+    }
+
+    let cap = max_pins.clamp(64, 5000);
+    let mut selected: Vec<usize> = if filtered.len() <= cap {
+        filtered
+    } else {
+        let mut chosen = Vec::new();
+        for shift in (8u32..=17u32).rev() {
+            let scale = (1u64 << shift) as f64;
+            let mut cells: HashMap<(u32, u32), usize> = HashMap::with_capacity(cap * 2);
+            for &idx in &filtered {
+                let p = &cached.pins[idx];
+                let gx = (p.mx * scale).clamp(0.0, scale - 1.0) as u32;
+                let gy = (p.my * scale).clamp(0.0, scale - 1.0) as u32;
+                match cells.get_mut(&(gx, gy)) {
+                    Some(existing) => {
+                        if prio(p.status_code) > prio(cached.pins[*existing].status_code) {
+                            *existing = idx;
+                        }
+                    }
+                    None => {
+                        cells.insert((gx, gy), idx);
+                    }
+                }
+            }
+            if cells.len() <= cap || shift == 8 {
+                chosen = cells.into_values().collect();
+                break;
+            }
+        }
+        chosen
+    };
+
+    // Earlier features win placement in MapLibre when iconAllowOverlap=false:
+    // Pending (Red) first -> Issue (Purple) second -> Done (Green) last.
+    selected.sort_unstable_by_key(|&i| (2u8.saturating_sub(prio(cached.pins[i].status_code)), i));
+
+    let mut out = Vec::with_capacity(64 + selected.len() * 112);
+    out.extend_from_slice(b"{\"type\":\"FeatureCollection\",\"features\":[");
+    for (k, &idx) in selected.iter().enumerate() {
+        if k > 0 {
+            out.push(b',');
+        }
+        let p = &cached.pins[idx];
+        let icon = match p.status_code {
+            0 => "pin-done",
+            1 => "pin-issue",
+            _ => "pin-pending",
+        };
+        out.extend_from_slice(b"{\"type\":\"Feature\",\"properties\":{\"id\":\"");
+        for b in p.id.bytes() {
+            match b {
+                b'"' => out.extend_from_slice(&[b'\\', b'"']),
+                b'\\' => out.extend_from_slice(&[b'\\', b'\\']),
+                0x00..=0x1F => {}
+                _ => out.push(b),
+            }
+        }
+        out.extend_from_slice(b"\",\"icon\":\"");
+        out.extend_from_slice(icon.as_bytes());
+        out.extend_from_slice(b"\"},\"geometry\":{\"type\":\"Point\",\"coordinates\":[");
+        let _ = write!(&mut out, "{:.6},{:.6}", p.lng, p.lat);
+        out.extend_from_slice(b"]}}");
+    }
+    out.extend_from_slice(b"]}");
+    Some(out)
 }
 
 pub fn build_pins_geojson_all(

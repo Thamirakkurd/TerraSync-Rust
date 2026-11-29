@@ -117,9 +117,9 @@ object MapCartography {
             MapPinStyle.CONCEPT -> MapBitmaps.createConceptDropletPin(ctx, hex, 1.0f)
             MapPinStyle.CLASSIC -> MapBitmaps.createBookmarkPin(ctx, hex, 1.0f)
         }
-        addAndRecycle("pin-pending", makePin("#E69500"))
-        addAndRecycle("pin-done", makePin("#2E8B47"))
-        addAndRecycle("pin-issue", makePin("#D93025"))
+        addAndRecycle("pin-pending", makePin(PinStatus.PENDING.colorHex))
+        addAndRecycle("pin-done", makePin(PinStatus.DONE.colorHex))
+        addAndRecycle("pin-issue", makePin(PinStatus.ISSUE.colorHex))
     }
 
     fun registerMapBitmaps(ctx: Context, style: Style, isDark: Boolean) {

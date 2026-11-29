@@ -875,66 +875,26 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeComputeShiftP
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeGlPinsInit<'local>(
-    _env: JNIEnv<'local>,
-    _class: JClass<'local>,
-) -> jboolean {
-    if crate::gl_pins::init() { 1 } else { 0 }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeGlPinsUploadAtlas<'local>(
+pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeBuildPinsOverviewGeoJson<'local>(
     env: JNIEnv<'local>,
     _class: JClass<'local>,
-    rgba: JByteArray<'local>,
-    width: jint,
-    height: jint,
-) -> jboolean {
-    let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        let bytes = env.convert_byte_array(&rgba).ok()?;
-        Some(crate::gl_pins::upload_atlas(&bytes, width, height))
-    }));
-    match ok { Ok(Some(true)) => 1, _ => 0 }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeGlPinsSync<'local>(
-    env: JNIEnv<'local>,
-    _class: JClass<'local>,
+    version: jni::sys::jlong,
+    expected_len: jni::sys::jint,
     filter_payload: JByteArray<'local>,
-) -> jint {
+    max_pins: jni::sys::jint,
+) -> jni::sys::jbyteArray {
     let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let bytes = env.convert_byte_array(&filter_payload).ok()?;
-        Some(crate::gl_pins::sync_visible_instances(&bytes))
+        let json = crate::geojson::build_pins_overview_geojson(
+            version,
+            expected_len.max(0) as usize,
+            &bytes,
+            max_pins.max(64) as usize,
+        )?;
+        env.byte_array_from_slice(&json).ok().map(|a| a.into_raw())
     }));
-    match res { Ok(Some(n)) => n, _ => 0 }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeGlPinsRender<'local>(
-    _env: JNIEnv<'local>,
-    _class: JClass<'local>,
-    cam_lat: jdouble,
-    cam_lng: jdouble,
-    zoom: jdouble,
-    bearing_deg: jdouble,
-    viewport_w: jint,
-    viewport_h: jint,
-    center_x: jni::sys::jfloat,
-    center_y: jni::sys::jfloat,
-    density: jni::sys::jfloat,
-    pin_w_px: jni::sys::jfloat,
-    pin_h_px: jni::sys::jfloat,
-) {
-    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        crate::gl_pins::render(cam_lat, cam_lng, zoom, bearing_deg, viewport_w, viewport_h, center_x, center_y, density, pin_w_px, pin_h_px);
-    }));
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeGlPinsRelease<'local>(
-    _env: JNIEnv<'local>,
-    _class: JClass<'local>,
-) {
-    crate::gl_pins::release();
+    match res {
+        Ok(Some(raw)) => raw,
+        _ => std::ptr::null_mut(),
+    }
 }

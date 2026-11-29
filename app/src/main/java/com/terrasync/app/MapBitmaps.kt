@@ -86,7 +86,7 @@ object MapBitmaps {
         c.drawPath(path, whiteOutlinePaint)
 
         // Layer 2: Solid dynamic colored fill
-        val fillColor = runCatching { Color.parseColor(colorHex) }.getOrDefault(Color.parseColor("#E69500"))
+        val fillColor = runCatching { Color.parseColor(colorHex) }.getOrDefault(Color.parseColor("#DC2626"))
         val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = fillColor
             style = Paint.Style.FILL
@@ -196,7 +196,7 @@ object MapBitmaps {
         c.drawPath(droplet, edgeStroke)
 
         // Layer 3: Crisp colored status ring enclosing a clean white center
-        val ringColor = runCatching { Color.parseColor(colorHex) }.getOrDefault(Color.parseColor("#E69500"))
+        val ringColor = runCatching { Color.parseColor(colorHex) }.getOrDefault(Color.parseColor("#DC2626"))
         val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ringColor
             style = Paint.Style.STROKE

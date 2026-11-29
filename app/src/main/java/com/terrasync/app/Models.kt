@@ -135,9 +135,9 @@ enum class PinStatus(
     val colorHex: String,
     val iconId: String
 ) {
-    PENDING("pending", "Pending", "#F0651F", "pin-pending"),
+    PENDING("pending", "Pending", "#DC2626", "pin-pending"),
     DONE("done", "Done", "#2E8B47", "pin-done"),
-    ISSUE("issue", "Issue", "#D93025", "pin-issue");
+    ISSUE("issue", "Issue", "#7E22CE", "pin-issue");
 
     companion object {
         fun fromRaw(raw: String?): PinStatus {

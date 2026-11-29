@@ -57,11 +57,7 @@ object RustCoreBridge {
     @JvmStatic private external fun nativeFindNearestPin(version: Long, expectedLen: Int, queryPayload: ByteArray): ByteArray?
     @JvmStatic private external fun nativeCountVisibleStatuses(version: Long, expectedLen: Int, filterPayload: ByteArray): ByteArray?
     @JvmStatic private external fun nativeLoadGeoPins(version: Long, payload: ByteArray): Boolean
-    @JvmStatic private external fun nativeGlPinsInit(): Boolean
-    @JvmStatic private external fun nativeGlPinsUploadAtlas(rgba: ByteArray, width: Int, height: Int): Boolean
-    @JvmStatic private external fun nativeGlPinsSync(filterPayload: ByteArray): Int
-    @JvmStatic private external fun nativeGlPinsRender(camLat: Double, camLng: Double, zoom: Double, bearingDeg: Double, viewportW: Int, viewportH: Int, centerX: Float, centerY: Float, density: Float, pinWPx: Float, pinHPx: Float)
-    @JvmStatic private external fun nativeGlPinsRelease()
+    @JvmStatic private external fun nativeBuildPinsOverviewGeoJson(version: Long, expectedLen: Int, filterPayload: ByteArray, maxPins: Int): ByteArray?
     @JvmStatic private external fun nativeBuildPinsGeoJsonAll(version: Long, expectedLen: Int, filterPayload: ByteArray): ByteArray?
     @JvmStatic private external fun nativeIsGeoPinsSynced(version: Long, expectedLen: Int): Boolean
     @JvmStatic private external fun nativeSetMvtPinsFilter(payload: ByteArray): Boolean
@@ -370,23 +366,18 @@ object RustCoreBridge {
         }.getOrNull()
     }
 
-    fun glPinsInit(): Boolean =
-        if (!loaded) false else runCatching { nativeGlPinsInit() }.getOrDefault(false)
-
-    fun glPinsUploadAtlas(rgba: ByteArray, width: Int, height: Int): Boolean =
-        if (!loaded) false else runCatching { nativeGlPinsUploadAtlas(rgba, width, height) }.getOrDefault(false)
-
-    fun glPinsSync(
+    fun buildPinsOverviewGeoJson(
         version: Long,
         pins: List<PinItem>,
         folderNames: Map<String, String>,
         visibleStatuses: Set<String>,
         hiddenLayerIds: Set<String>,
-        sentIds: Set<String>
-    ): Int {
-        if (!loaded) return 0
+        sentIds: Set<String>,
+        maxPins: Int = 1200
+    ): String? {
+        if (!loaded) return null
         return runCatching {
-            syncGeoPins(version, pins, folderNames)
+            if (!syncGeoPins(version, pins, folderNames)) return null
             val out = ByteArrayOutputStream(32 + hiddenLayerIds.size * 24 + sentIds.size * 24)
             val nb = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN)
             fun putInt(v: Int) { nb.clear(); nb.putInt(v); out.write(nb.array(), 0, 4) }
@@ -396,36 +387,15 @@ object RustCoreBridge {
             if (PinStatus.ISSUE.key in visibleStatuses) mask = mask or 2
             if (PinStatus.PENDING.key in visibleStatuses) mask = mask or 4
             out.write(mask)
+            out.write(0)
             putInt(hiddenLayerIds.size)
             for (id in hiddenLayerIds) putStr(id)
             putInt(sentIds.size)
             for (id in sentIds) putStr(id)
-            nativeGlPinsSync(out.toByteArray())
-        }.getOrDefault(0)
-    }
-
-    fun glPinsRender(
-        camLat: Double,
-        camLng: Double,
-        zoom: Double,
-        bearingDeg: Double,
-        viewportW: Int,
-        viewportH: Int,
-        centerX: Float,
-        centerY: Float,
-        density: Float,
-        pinWPx: Float,
-        pinHPx: Float
-    ) {
-        if (!loaded) return
-        runCatching {
-            nativeGlPinsRender(camLat, camLng, zoom, bearingDeg, viewportW, viewportH, centerX, centerY, density, pinWPx, pinHPx)
-        }
-    }
-
-    fun glPinsRelease() {
-        if (!loaded) return
-        runCatching { nativeGlPinsRelease() }
+            val bytes = nativeBuildPinsOverviewGeoJson(version, pins.size, out.toByteArray(), maxPins)
+                ?: return null
+            String(bytes, Charsets.UTF_8)
+        }.getOrNull()
     }
 
     fun clearGeoPinsCache() {

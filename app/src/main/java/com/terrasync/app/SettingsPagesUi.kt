@@ -502,7 +502,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { bottomMargin = dp(6) }
                 }
-                listOf("#F0651F", "#2E8B47").forEachIndexed { pinIdx, hex ->
+                listOf(PinStatus.PENDING.colorHex, PinStatus.DONE.colorHex).forEachIndexed { pinIdx, hex ->
                     val bmp = if (styleOption == MapPinStyle.CONCEPT) {
                         MapBitmaps.createConceptDropletPin(this, hex, scale = 0.85f)
                     } else {
