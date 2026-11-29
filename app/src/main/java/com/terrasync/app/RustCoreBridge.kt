@@ -377,7 +377,7 @@ object RustCoreBridge {
     ): String? {
         if (!loaded) return null
         return runCatching {
-            if (!syncGeoPins(version, pins, folderNames)) return null
+            if (!ensureGeoPinsSynced(version, pins, folderNames)) return null
             val out = ByteArrayOutputStream(32 + hiddenLayerIds.size * 24 + sentIds.size * 24)
             val nb = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN)
             fun putInt(v: Int) { nb.clear(); nb.putInt(v); out.write(nb.array(), 0, 4) }

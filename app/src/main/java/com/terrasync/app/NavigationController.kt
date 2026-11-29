@@ -692,6 +692,10 @@ class NavigationController(
         spoken = Regex("""\b(\d+(?:\.\d+)?)\s*km\b""", RegexOption.IGNORE_CASE).replace(spoken, "$1 kilometers")
         spoken = Regex("""\b1\s*m\b""", RegexOption.IGNORE_CASE).replace(spoken, "1 meter")
         spoken = Regex("""\b(\d+(?:\.\d+)?)\s*m\b""", RegexOption.IGNORE_CASE).replace(spoken, "$1 meters")
+        spoken = Regex("""\b1\s*mi\b""", RegexOption.IGNORE_CASE).replace(spoken, "1 mile")
+        spoken = Regex("""\b(\d+(?:\.\d+)?)\s*mi\b""", RegexOption.IGNORE_CASE).replace(spoken, "$1 miles")
+        spoken = Regex("""\b1\s*ft\b""", RegexOption.IGNORE_CASE).replace(spoken, "1 foot")
+        spoken = Regex("""\b(\d+(?:\.\d+)?)\s*ft\b""", RegexOption.IGNORE_CASE).replace(spoken, "$1 feet")
         return spoken
     }
 

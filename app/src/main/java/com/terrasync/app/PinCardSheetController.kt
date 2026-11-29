@@ -167,15 +167,25 @@ class PinCardSheetController(
         }
 
         val pinStatus = PinStatus.fromRaw(pin.status)
+        val pendingSolid = Color.parseColor(PinStatus.PENDING.colorHex)
+        val pendingText = Color.parseColor(if (night) "#F87171" else PinStatus.PENDING.colorHex)
+        val pendingSoft = Color.argb(if (night) 48 else 28, Color.red(pendingSolid), Color.green(pendingSolid), Color.blue(pendingSolid))
+        val doneSolid = Color.parseColor(PinStatus.DONE.colorHex)
+        val doneText = Color.parseColor(if (night) "#4ADE80" else PinStatus.DONE.colorHex)
+        val doneSoft = Color.argb(if (night) 48 else 28, Color.red(doneSolid), Color.green(doneSolid), Color.blue(doneSolid))
+        val issueSolid = Color.parseColor(PinStatus.ISSUE.colorHex)
+        val issueText = Color.parseColor(if (night) "#C084FC" else PinStatus.ISSUE.colorHex)
+        val issueSoft = Color.argb(if (night) 48 else 28, Color.red(issueSolid), Color.green(issueSolid), Color.blue(issueSolid))
+
         val badgeBg = when (pinStatus) {
-            PinStatus.DONE -> p.greenSoft
-            PinStatus.ISSUE -> p.redSoft
-            PinStatus.PENDING -> p.amberSoft
+            PinStatus.DONE -> doneSoft
+            PinStatus.ISSUE -> issueSoft
+            PinStatus.PENDING -> pendingSoft
         }
         val badgeGlyph = when (pinStatus) {
-            PinStatus.DONE -> p.green
-            PinStatus.ISSUE -> p.red
-            PinStatus.PENDING -> p.amber
+            PinStatus.DONE -> doneText
+            PinStatus.ISSUE -> issueText
+            PinStatus.PENDING -> pendingText
         }
         val headerRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -230,59 +240,30 @@ class PinCardSheetController(
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         })
-        val subRow = object : LinearLayout(activity) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                if (childCount == 2 && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
-                    val avail = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
-                    val distChild = getChildAt(1)
-                    if (distChild.visibility == View.VISIBLE) {
-                        distChild.measure(MeasureSpec.makeMeasureSpec(avail, MeasureSpec.AT_MOST), heightMeasureSpec)
-                        (getChildAt(0) as? TextView)?.maxWidth = (avail - distChild.measuredWidth).coerceAtLeast(dp(56))
-                    } else {
-                        (getChildAt(0) as? TextView)?.maxWidth = avail
-                    }
-                }
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            }
-        }.apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(3), 0, 0)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        }
-        subRow.addView(TextView(activity).apply {
-            text = DesignSystem.isolateBidi(layerName)
+        titleCol.addView(TextView(activity).apply {
+            text = DesignSystem.isolateBidi(layerName) + distText
             textSize = 12.5f
             setTextColor(p.accentPrimary)
             setTypeface(null, Typeface.BOLD)
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            setLineSpacing(0f, 1.15f)
+            maxLines = 5
+            ellipsize = null
+            setPadding(0, dp(3), 0, 0)
+            DesignSystem.applyTabularNumerals(this)
+            setOnLongClickListener { v ->
+                UiAnimations.hapticTick(v)
+                copyToClipboard("Folder", layerName)
+                true
+            }
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         })
-        if (distText.isNotBlank()) {
-            subRow.addView(TextView(activity).apply {
-                text = distText
-                textSize = 12.5f
-                setTextColor(p.accentPrimary)
-                setTypeface(null, Typeface.BOLD)
-                maxLines = 1
-                DesignSystem.applyTabularNumerals(this)
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            })
-        }
-        titleCol.addView(subRow)
         headerRow.addView(titleCol)
-        headerRow.addView(DesignSystem.createSheetCloseButton(activity, p) { hideInScreenSheet() })
+        headerRow.addView(DesignSystem.createSheetCloseButton(activity, p) { viewModel.clearSelection(); renderSelectedMarker(); hideInScreenSheet() })
         sheetContent.addView(headerRow)
 
         val coordActionRow = LinearLayout(activity).apply {
@@ -368,10 +349,10 @@ class PinCardSheetController(
                 text = "⚠ Issue: ${DailyReportGenerator.flattenSingleLine(pin.issueReason)}"
                 textSize = 13f
                 setTypeface(null, Typeface.BOLD)
-                setTextColor(p.red)
+                setTextColor(issueText)
                 setPadding(dp(12), dp(8), dp(12), dp(8))
                 background = GradientDrawable().apply {
-                    setColor(p.redSoft)
+                    setColor(issueSoft)
                     cornerRadius = dp(12).toFloat()
                 }
                 layoutParams = LinearLayout.LayoutParams(
@@ -384,10 +365,10 @@ class PinCardSheetController(
                 text = "✓ Done: ${DailyReportGenerator.flattenSingleLine(pin.issueReason)}"
                 textSize = 13f
                 setTypeface(null, Typeface.BOLD)
-                setTextColor(p.green)
+                setTextColor(doneText)
                 setPadding(dp(12), dp(8), dp(12), dp(8))
                 background = GradientDrawable().apply {
-                    setColor(p.greenSoft)
+                    setColor(doneSoft)
                     cornerRadius = dp(12).toFloat()
                 }
                 layoutParams = LinearLayout.LayoutParams(
@@ -407,9 +388,9 @@ class PinCardSheetController(
         val stamp = DevicePrefs.getDeviceStamp(activity)
         data class StatusButtonStyle(val key: String, val title: String, val solidColor: Int, val softColor: Int, val inactiveTextColor: Int)
         listOf(
-            StatusButtonStyle("pending", AppStrings.pending(activity), p.amber, p.amberSoft, if (night) p.amber else Color.parseColor("#B36B00")),
-            StatusButtonStyle("done", AppStrings.done(activity), p.green, p.greenSoft, p.green),
-            StatusButtonStyle("issue", AppStrings.issue(activity), p.red, p.redSoft, p.red)
+            StatusButtonStyle("pending", AppStrings.pending(activity), pendingSolid, pendingSoft, pendingText),
+            StatusButtonStyle("done", AppStrings.done(activity), doneSolid, doneSoft, doneText),
+            StatusButtonStyle("issue", AppStrings.issue(activity), issueSolid, issueSoft, issueText)
         ).forEachIndexed { idx, (key, title, solidColor, softColor, inactiveTextColor) ->
             val active = pinStatus.key == key
             statusRow.addView(MaterialButton(activity).apply {
@@ -772,8 +753,8 @@ class PinCardSheetController(
                 isAllCaps = false
                 insetTop = 0
                 insetBottom = 0
-                setTextColor(p.amber)
-                setBackgroundColor(p.amberSoft)
+                setTextColor(pendingText)
+                setBackgroundColor(pendingSoft)
                 cornerRadius = dp(10)
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)).apply {
                     bottomMargin = dp(6)

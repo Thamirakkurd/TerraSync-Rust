@@ -71,6 +71,12 @@ class MapLayerRenderer(
         const val RULER_POINTS_CIRCLE_LAYER = "terrasync-ruler-points-circle-layer"
         const val RULER_POINTS_NUM_LAYER = "terrasync-ruler-points-num-layer"
         const val PINS_SOURCE = "terrasync-pins-source"
+        const val PINS_LOD1_SOURCE = "terrasync-pins-lod1-source"
+        const val PINS_LOD2_SOURCE = "terrasync-pins-lod2-source"
+        const val PINS_LOD3_SOURCE = "terrasync-pins-lod3-source"
+        const val PINS_LOD1_LAYER = "terrasync-pins-lod1-layer"
+        const val PINS_LOD2_LAYER = "terrasync-pins-lod2-layer"
+        const val PINS_LOD3_LAYER = "terrasync-pins-lod3-layer"
         const val PINS_MVT_SOURCE = "terrasync-pins-mvt-source"
         const val PINS_MVT_SOURCE_LAYER = "pins"
         const val TRACKS_MVT_SOURCE_LAYER = "tracks"
@@ -475,8 +481,13 @@ class MapLayerRenderer(
                 PropertyFactory.circleStrokeWidth(0f),
                 PropertyFactory.circleStrokeOpacity(0f)
             )
-            if (style.getLayer(PINS_LAYER) != null) {
-                style.addLayerBelow(haloLayer, PINS_LAYER)
+            val haloAnchor = when {
+                style.getLayer(PINS_LOD1_LAYER) != null -> PINS_LOD1_LAYER
+                style.getLayer(PINS_LAYER) != null -> PINS_LAYER
+                else -> null
+            }
+            if (haloAnchor != null) {
+                style.addLayerBelow(haloLayer, haloAnchor)
             } else {
                 style.addLayer(haloLayer)
             }
@@ -645,6 +656,27 @@ class MapLayerRenderer(
                 GeoJsonSource(
                     PINS_SOURCE,
                     FeatureCollection.fromFeatures(emptyList<Feature>()),
+                    GeoJsonOptions().withMaxZoom(15).withBuffer(8).withTolerance(0f)
+                )
+            )
+            style.addSource(
+                GeoJsonSource(
+                    PINS_LOD1_SOURCE,
+                    FeatureCollection.fromFeatures(emptyList<Feature>()),
+                    GeoJsonOptions().withMaxZoom(11).withBuffer(8).withTolerance(0f)
+                )
+            )
+            style.addSource(
+                GeoJsonSource(
+                    PINS_LOD2_SOURCE,
+                    FeatureCollection.fromFeatures(emptyList<Feature>()),
+                    GeoJsonOptions().withMaxZoom(13).withBuffer(8).withTolerance(0f)
+                )
+            )
+            style.addSource(
+                GeoJsonSource(
+                    PINS_LOD3_SOURCE,
+                    FeatureCollection.fromFeatures(emptyList<Feature>()),
                     GeoJsonOptions().withMaxZoom(14).withBuffer(8).withTolerance(0f)
                 )
             )
@@ -700,7 +732,20 @@ class MapLayerRenderer(
         val clusterLabelLayer = makePinLabelLayer(PINS_CLUSTER_LABELS_LAYER, clusteredSrcId).apply {
             setFilter(Expression.not(Expression.has("point_count")))
         }
-        val pinLayer = makePinIconLayer(PINS_LAYER, unclusteredSrcId)
+        val pinLayer = makePinIconLayer(PINS_LAYER, unclusteredSrcId).apply {
+            if (!useRustMvt) minZoom = 14.8f
+        }
+        val lod1PinLayer = if (!useRustMvt) makePinIconLayer(PINS_LOD1_LAYER, PINS_LOD1_SOURCE).apply {
+            maxZoom = 11.5f
+        } else null
+        val lod2PinLayer = if (!useRustMvt) makePinIconLayer(PINS_LOD2_LAYER, PINS_LOD2_SOURCE).apply {
+            minZoom = 11.5f
+            maxZoom = 13.5f
+        } else null
+        val lod3PinLayer = if (!useRustMvt) makePinIconLayer(PINS_LOD3_LAYER, PINS_LOD3_SOURCE).apply {
+            minZoom = 13.5f
+            maxZoom = 14.8f
+        } else null
         val clusterPinLayer = makePinIconLayer(PINS_CLUSTER_UNCLUSTERED_LAYER, clusteredSrcId).apply {
             setFilter(Expression.not(Expression.has("point_count")))
         }
@@ -750,6 +795,9 @@ class MapLayerRenderer(
             style.addLayer(clusterLabelLayer)
             style.addLayer(pinLayer)
         }
+        if (lod1PinLayer != null) style.addLayerBelow(lod1PinLayer, PINS_LAYER)
+        if (lod2PinLayer != null) style.addLayerBelow(lod2PinLayer, PINS_LAYER)
+        if (lod3PinLayer != null) style.addLayerBelow(lod3PinLayer, PINS_LAYER)
         style.addLayerAbove(clusterPinLayer, PINS_LAYER)
         style.addLayerAbove(clusterCircleLayer, PINS_CLUSTER_UNCLUSTERED_LAYER)
         style.addLayerAbove(clusterCountLayer, PINS_CLUSTER_CIRCLE_LAYER)
@@ -763,6 +811,9 @@ class MapLayerRenderer(
         val visClustered = if (clustered) Property.VISIBLE else Property.NONE
         val visClusteredLabels = if (clustered && showTitles) Property.VISIBLE else Property.NONE
         style.getLayer(PINS_LAYER)?.setProperties(PropertyFactory.visibility(visUnclustered))
+        style.getLayer(PINS_LOD1_LAYER)?.setProperties(PropertyFactory.visibility(visUnclustered))
+        style.getLayer(PINS_LOD2_LAYER)?.setProperties(PropertyFactory.visibility(visUnclustered))
+        style.getLayer(PINS_LOD3_LAYER)?.setProperties(PropertyFactory.visibility(visUnclustered))
         style.getLayer(PINS_LABELS_LAYER)?.setProperties(PropertyFactory.visibility(visUnclusteredLabels))
         style.getLayer(PINS_CLUSTER_UNCLUSTERED_LAYER)?.setProperties(PropertyFactory.visibility(visClustered))
         style.getLayer(PINS_CLUSTER_LABELS_LAYER)?.setProperties(PropertyFactory.visibility(visClusteredLabels))
@@ -879,6 +930,39 @@ class MapLayerRenderer(
                     sentIds = excludedIds
                 )
                 if (nativeGeoJson != null) {
+                    val lod1Json = if (!clustered) {
+                        RustCoreBridge.buildPinsOverviewGeoJson(
+                            version = snap.dataVersion,
+                            pins = pinsSnap,
+                            folderNames = folderNamesSnap,
+                            visibleStatuses = statusesSnap,
+                            hiddenLayerIds = hiddenLayerIds,
+                            sentIds = excludedIds,
+                            maxPins = 650
+                        )
+                    } else null
+                    val lod2Json = if (!clustered) {
+                        RustCoreBridge.buildPinsOverviewGeoJson(
+                            version = snap.dataVersion,
+                            pins = pinsSnap,
+                            folderNames = folderNamesSnap,
+                            visibleStatuses = statusesSnap,
+                            hiddenLayerIds = hiddenLayerIds,
+                            sentIds = excludedIds,
+                            maxPins = 2200
+                        )
+                    } else null
+                    val lod3Json = if (!clustered) {
+                        RustCoreBridge.buildPinsOverviewGeoJson(
+                            version = snap.dataVersion,
+                            pins = pinsSnap,
+                            folderNames = folderNamesSnap,
+                            visibleStatuses = statusesSnap,
+                            hiddenLayerIds = hiddenLayerIds,
+                            sentIds = excludedIds,
+                            maxPins = 5500
+                        )
+                    } else null
                     val emptyFc = FeatureCollection.fromFeatures(emptyList<Feature>())
                     AppExecutors.postMain {
                         if (isActivityAlive() && seq == pinRenderSeq && map?.style === style && style.isFullyLoaded) {
@@ -886,7 +970,13 @@ class MapLayerRenderer(
                             if (clustered) {
                                 style.getSourceAs<GeoJsonSource>(PINS_CLUSTER_SOURCE)?.setGeoJson(nativeGeoJson)
                                 style.getSourceAs<GeoJsonSource>(PINS_SOURCE)?.setGeoJson(emptyFc)
+                                style.getSourceAs<GeoJsonSource>(PINS_LOD1_SOURCE)?.setGeoJson(emptyFc)
+                                style.getSourceAs<GeoJsonSource>(PINS_LOD2_SOURCE)?.setGeoJson(emptyFc)
+                                style.getSourceAs<GeoJsonSource>(PINS_LOD3_SOURCE)?.setGeoJson(emptyFc)
                             } else {
+                                style.getSourceAs<GeoJsonSource>(PINS_LOD1_SOURCE)?.setGeoJson(lod1Json ?: nativeGeoJson)
+                                style.getSourceAs<GeoJsonSource>(PINS_LOD2_SOURCE)?.setGeoJson(lod2Json ?: nativeGeoJson)
+                                style.getSourceAs<GeoJsonSource>(PINS_LOD3_SOURCE)?.setGeoJson(lod3Json ?: nativeGeoJson)
                                 style.getSourceAs<GeoJsonSource>(PINS_SOURCE)?.setGeoJson(nativeGeoJson)
                                 style.getSourceAs<GeoJsonSource>(PINS_CLUSTER_SOURCE)?.setGeoJson(emptyFc)
                             }
@@ -928,12 +1018,18 @@ class MapLayerRenderer(
                     if (isActivityAlive() && seq == pinRenderSeq && map?.style === style && style.isFullyLoaded) {
                         applyPinClusterModeVisibility(style, clustered, showTitles)
                         if (clustered) {
-                            style.getSourceAs<GeoJsonSource>(PINS_CLUSTER_SOURCE)?.setGeoJson(fc)
-                            style.getSourceAs<GeoJsonSource>(PINS_SOURCE)?.setGeoJson(emptyFc)
-                        } else {
-                            style.getSourceAs<GeoJsonSource>(PINS_SOURCE)?.setGeoJson(fc)
-                            style.getSourceAs<GeoJsonSource>(PINS_CLUSTER_SOURCE)?.setGeoJson(emptyFc)
-                        }
+                        style.getSourceAs<GeoJsonSource>(PINS_CLUSTER_SOURCE)?.setGeoJson(fc)
+                        style.getSourceAs<GeoJsonSource>(PINS_SOURCE)?.setGeoJson(emptyFc)
+                        style.getSourceAs<GeoJsonSource>(PINS_LOD1_SOURCE)?.setGeoJson(emptyFc)
+                        style.getSourceAs<GeoJsonSource>(PINS_LOD2_SOURCE)?.setGeoJson(emptyFc)
+                        style.getSourceAs<GeoJsonSource>(PINS_LOD3_SOURCE)?.setGeoJson(emptyFc)
+                    } else {
+                        style.getSourceAs<GeoJsonSource>(PINS_LOD1_SOURCE)?.setGeoJson(fc)
+                        style.getSourceAs<GeoJsonSource>(PINS_LOD2_SOURCE)?.setGeoJson(fc)
+                        style.getSourceAs<GeoJsonSource>(PINS_LOD3_SOURCE)?.setGeoJson(fc)
+                        style.getSourceAs<GeoJsonSource>(PINS_SOURCE)?.setGeoJson(fc)
+                        style.getSourceAs<GeoJsonSource>(PINS_CLUSTER_SOURCE)?.setGeoJson(emptyFc)
+                    }
                     }
                 }
             }

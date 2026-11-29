@@ -385,37 +385,29 @@ pub fn build_pins_overview_geojson(
         }
     }
 
-    #[inline]
-    fn prio(status_code: u8) -> u8 {
-        match status_code {
-            2 => 2, // Pending (Red) highest priority
-            1 => 1, // Issue (Purple) second
-            _ => 0, // Done (Green) lowest
-        }
-    }
-
-    let cap = max_pins.clamp(64, 5000);
-    let mut selected: Vec<usize> = if filtered.len() <= cap {
+    // Color-fair, power-of-2 Web Mercator spatial dedup with deterministic lowest-idx winner.
+    // Guarantees strict superset across tiers (zero blink/swap on zoom) and preserves all 3 status colors.
+    let cap = max_pins.clamp(64, 8000);
+    let selected: Vec<usize> = if filtered.len() <= cap {
         filtered
     } else {
         let mut chosen = Vec::new();
-        for shift in (8u32..=17u32).rev() {
+        for shift in (8u32..=19u32).rev() {
             let scale = (1u64 << shift) as f64;
-            let mut cells: HashMap<(u32, u32), usize> = HashMap::with_capacity(cap * 2);
+            let mut cells: HashMap<(u32, u32, u8), usize> = HashMap::with_capacity(cap * 2);
             for &idx in &filtered {
                 let p = &cached.pins[idx];
                 let gx = (p.mx * scale).clamp(0.0, scale - 1.0) as u32;
                 let gy = (p.my * scale).clamp(0.0, scale - 1.0) as u32;
-                match cells.get_mut(&(gx, gy)) {
-                    Some(existing) => {
-                        if prio(p.status_code) > prio(cached.pins[*existing].status_code) {
+                let st = p.status_code.min(2);
+                cells
+                    .entry((gx, gy, st))
+                    .and_modify(|existing| {
+                        if idx < *existing {
                             *existing = idx;
                         }
-                    }
-                    None => {
-                        cells.insert((gx, gy), idx);
-                    }
-                }
+                    })
+                    .or_insert(idx);
             }
             if cells.len() <= cap || shift == 8 {
                 chosen = cells.into_values().collect();
@@ -425,36 +417,44 @@ pub fn build_pins_overview_geojson(
         chosen
     };
 
-    // Earlier features win placement in MapLibre when iconAllowOverlap=false:
-    // Pending (Red) first -> Issue (Purple) second -> Done (Green) last.
-    selected.sort_unstable_by_key(|&i| (2u8.saturating_sub(prio(cached.pins[i].status_code)), i));
+    let mut done_idx = Vec::with_capacity(selected.len() / 2);
+    let mut issue_idx = Vec::with_capacity(selected.len() / 4);
+    let mut pending_idx = Vec::with_capacity(selected.len() / 4);
+    for idx in selected {
+        match cached.pins[idx].status_code {
+            0 => done_idx.push(idx),
+            1 => issue_idx.push(idx),
+            _ => pending_idx.push(idx),
+        }
+    }
+    done_idx.sort_unstable();
+    issue_idx.sort_unstable();
+    pending_idx.sort_unstable();
 
-    let mut out = Vec::with_capacity(64 + selected.len() * 112);
+    let total = done_idx.len() + issue_idx.len() + pending_idx.len();
+    let mut out = Vec::with_capacity(64 + total * 112);
     out.extend_from_slice(b"{\"type\":\"FeatureCollection\",\"features\":[");
-    for (k, &idx) in selected.iter().enumerate() {
-        if k > 0 {
-            out.push(b',');
-        }
-        let p = &cached.pins[idx];
-        let icon = match p.status_code {
-            0 => "pin-done",
-            1 => "pin-issue",
-            _ => "pin-pending",
-        };
-        out.extend_from_slice(b"{\"type\":\"Feature\",\"properties\":{\"id\":\"");
-        for b in p.id.bytes() {
-            match b {
-                b'"' => out.extend_from_slice(&[b'\\', b'"']),
-                b'\\' => out.extend_from_slice(&[b'\\', b'\\']),
-                0x00..=0x1F => {}
-                _ => out.push(b),
+    let mut first = true;
+    let groups: [(&[usize], &str); 3] = [
+        (&done_idx, cached.done_icon.as_str()),
+        (&issue_idx, cached.issue_icon.as_str()),
+        (&pending_idx, cached.pending_icon.as_str()),
+    ];
+    for (indices, icon_id) in groups {
+        for &idx in indices {
+            let p = &cached.pins[idx];
+            if !first {
+                out.push(b',');
             }
+            first = false;
+            out.extend_from_slice(br#"{"type":"Feature","geometry":{"type":"Point","coordinates":["#);
+            let _ = write!(&mut out, "{:.6},{:.6}", p.lng, p.lat);
+            out.extend_from_slice(br#"]},"properties":{"id":"#);
+            push_json_str(&mut out, &p.id);
+            out.extend_from_slice(br#","icon":"#);
+            push_json_str(&mut out, icon_id);
+            out.extend_from_slice(b"}}");
         }
-        out.extend_from_slice(b"\",\"icon\":\"");
-        out.extend_from_slice(icon.as_bytes());
-        out.extend_from_slice(b"\"},\"geometry\":{\"type\":\"Point\",\"coordinates\":[");
-        let _ = write!(&mut out, "{:.6},{:.6}", p.lng, p.lat);
-        out.extend_from_slice(b"]}}");
     }
     out.extend_from_slice(b"]}");
     Some(out)
@@ -1255,6 +1255,43 @@ pub fn count_visible_statuses(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn overview_lod_is_color_fair_strict_superset() {
+        let _guard = TEST_CACHE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut load = Vec::new();
+        put_str(&mut load, "pin-done");
+        put_str(&mut load, "pin-issue");
+        put_str(&mut load, "pin-pending");
+        let n = 300u32;
+        load.extend_from_slice(&n.to_le_bytes());
+        for i in 0..n {
+            put_str(&mut load, &format!("p{i}"));
+            put_str(&mut load, "layerA");
+            put_str(&mut load, &format!("MTR-{i}"));
+            load.push((i % 3) as u8);
+            let lng = 42.95 + (i % 30) as f64 * 0.001;
+            let lat = 36.85 + (i / 30) as f64 * 0.001;
+            load.extend_from_slice(&lng.to_le_bytes());
+            load.extend_from_slice(&lat.to_le_bytes());
+        }
+        assert!(load_geo_pins(55, &load));
+
+        let mut flt = vec![0b111u8, 0u8];
+        flt.extend_from_slice(&0u32.to_le_bytes());
+        flt.extend_from_slice(&0u32.to_le_bytes());
+
+        let low = String::from_utf8(build_pins_overview_geojson(55, n as usize, &flt, 64).unwrap()).unwrap();
+        let mid = String::from_utf8(build_pins_overview_geojson(55, n as usize, &flt, 180).unwrap()).unwrap();
+        assert!(low.contains("pin-done"));
+        assert!(low.contains("pin-issue"));
+        assert!(low.contains("pin-pending"));
+        for part in low.split(r#""id":""#).skip(1) {
+            let id = part.split('"').next().unwrap();
+            assert!(mid.contains(&format!(r#""id":"{id}""#)), "missing {id} in finer tier");
+        }
+        clear_geo_pins();
+    }
 
     fn put_str(buf: &mut Vec<u8>, s: &str) {
         buf.extend_from_slice(&(s.len() as u32).to_le_bytes());

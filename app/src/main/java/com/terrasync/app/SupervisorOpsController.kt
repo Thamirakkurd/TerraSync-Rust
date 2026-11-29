@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.text.InputType
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.CheckBox
@@ -248,6 +249,253 @@ class SupervisorOpsController(
         }
         box.addView(cbPendingOnly)
 
+        data class ColumnFilterRule(val column: String, val value: String)
+        val activeRules = mutableListOf<ColumnFilterRule>()
+        var useOrLogic = false
+
+        val htmlRowRegex = Regex("""<tr\b[^>]*>\s*<t[dh]\b[^>]*>(.*?)</t[dh]>\s*<t[dh]\b[^>]*>(.*?)</t[dh]>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+        val htmlTagRegex = Regex("""<[^>]+>""")
+        val htmlBrRegex = Regex("""<(?:br\s*/?|/p|/div|/li|/tr)>""", RegexOption.IGNORE_CASE)
+        val zoneTokenRegex = Regex("""\bZone[\s:_\-]*([A-Za-z0-9]+(?:\s+\d+)?)(?=\s*[-,|/]|$)""", RegexOption.IGNORE_CASE)
+
+        fun cleanHtmlCell(raw: String): String =
+            raw.replace(htmlTagRegex, " ")
+                .replace("&amp;", "&")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&nbsp;", " ")
+                .replace(Regex("""\s+"""), " ")
+                .trim()
+
+        fun extractPinColumns(pin: PinItem): Map<String, String> {
+            val map = LinkedHashMap<String, String>()
+            map["Folder"] = pin.folderPath.trim().ifBlank { "(Empty)" }
+            map["Status"] = PinStatus.fromRaw(pin.status).label
+            map["Assigned Team"] = pin.assignedTeam.trim().ifBlank { "(Empty)" }
+
+            if (pin.description.isNotBlank()) {
+                val desc = pin.description
+                if (desc.contains("<td", ignoreCase = true) || desc.contains("<th", ignoreCase = true)) {
+                    for (m in htmlRowRegex.findAll(desc)) {
+                        val k = cleanHtmlCell(m.groupValues[1]).trimEnd(':', '=').trim()
+                        val v = cleanHtmlCell(m.groupValues[2])
+                        if (k.isNotEmpty() && k.length <= 40 && !k.startsWith("http", ignoreCase = true)) {
+                            map[k] = v.ifBlank { "(Empty)" }
+                        }
+                    }
+                }
+                val plain = desc
+                    .replace(htmlBrRegex, "\n")
+                    .replace(htmlTagRegex, " ")
+                    .replace("&amp;", "&")
+                    .replace("&lt;", "<")
+                    .replace("&gt;", ">")
+                    .replace("&nbsp;", " ")
+                for (rawLine in plain.lines()) {
+                    val line = rawLine.trim()
+                    val sepIdx = line.indexOf(':').takeIf { it in 1..40 }
+                        ?: line.indexOf('=').takeIf { it in 1..40 }
+                        ?: continue
+                    val k = line.substring(0, sepIdx).trim()
+                    val v = line.substring(sepIdx + 1).trim()
+                    if (k.isNotEmpty() && !k.startsWith("http", ignoreCase = true) && !map.containsKey(k)) {
+                        map[k] = v.ifBlank { "(Empty)" }
+                    }
+                }
+            }
+
+            if (!map.keys.any { it.equals("Zone", ignoreCase = true) }) {
+                val zMatch = zoneTokenRegex.find(pin.name) ?: zoneTokenRegex.find(pin.folderPath)
+                if (zMatch != null) {
+                    val zv = zMatch.groupValues[1].trim()
+                    if (zv.isNotEmpty()) map["Zone"] = zv
+                }
+            }
+            return map
+        }
+
+        val pinColumnCache = HashMap<String, Map<String, String>>(validPins.size)
+        val discoveredColumns = LinkedHashSet<String>()
+        discoveredColumns.add("Zone")
+        discoveredColumns.add("Folder")
+        discoveredColumns.add("Status")
+        discoveredColumns.add("Assigned Team")
+        for (pin in validPins) {
+            val cols = extractPinColumns(pin)
+            pinColumnCache[pin.id] = cols
+            discoveredColumns.addAll(cols.keys)
+        }
+        val availableColumns = discoveredColumns.filter { col ->
+            validPins.any { pinColumnCache[it.id]?.containsKey(col) == true }
+        }
+
+        box.addView(TextView(activity).apply {
+            text = "Column Filters"
+            textSize = 12f
+            setTextColor(p.textSecondary)
+            setPadding(0, dp(6), 0, dp(4))
+        })
+
+        val filterBarRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(4))
+        }
+        val btnAddRule = TextView(activity).apply {
+            textSize = 12.5f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(11), dp(6), dp(11), dp(6))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(6) }
+        }
+        val btnLogicMode = TextView(activity).apply {
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(p.textPrimary)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = DesignSystem.buildOpaqueDrawable(
+                ctx = activity,
+                fillColor = p.surfaceTonal,
+                radiusDp = 14f,
+                strokeColor = p.borderSubtle,
+                strokeDp = 1f
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(6) }
+        }
+        val btnClearRules = TextView(activity).apply {
+            text = "Clear All"
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor(PinStatus.PENDING.colorHex))
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            visibility = View.GONE
+        }
+        filterBarRow.addView(btnAddRule)
+        filterBarRow.addView(btnLogicMode)
+        filterBarRow.addView(btnClearRules)
+        box.addView(HorizontalScrollView(activity).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(filterBarRow)
+        })
+
+        val rulesChipRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(2), 0, dp(6))
+        }
+        val rulesChipScroll = HorizontalScrollView(activity).apply {
+            isHorizontalScrollBarEnabled = false
+            visibility = View.GONE
+            addView(rulesChipRow)
+        }
+        box.addView(rulesChipScroll)
+
+        var onRulesChanged: (() -> Unit)? = null
+
+        fun refreshFilterRuleUi() {
+            val modeLabel = if (useOrLogic) "OR" else "AND"
+            val hasRules = activeRules.isNotEmpty()
+            btnAddRule.text = if (hasRules) "+ Filter (${activeRules.size} • $modeLabel)" else "+ Filter Column"
+            btnAddRule.setTextColor(if (hasRules) Color.WHITE else p.textPrimary)
+            btnAddRule.background = DesignSystem.buildOpaqueDrawable(
+                ctx = activity,
+                fillColor = if (hasRules) p.accentPrimary else p.surfaceTonal,
+                radiusDp = 14f,
+                strokeColor = if (hasRules) Color.TRANSPARENT else p.borderSubtle,
+                strokeDp = if (hasRules) 0f else 1f
+            )
+            btnLogicMode.text = if (useOrLogic) "Logic: OR (Any)" else "Logic: AND (All)"
+            btnClearRules.visibility = if (hasRules) View.VISIBLE else View.GONE
+            rulesChipScroll.visibility = if (hasRules) View.VISIBLE else View.GONE
+            rulesChipRow.removeAllViews()
+            for (i in activeRules.indices) {
+                val rule = activeRules[i]
+                rulesChipRow.addView(TextView(activity).apply {
+                    text = "${rule.column} = ${rule.value}  ✕"
+                    textSize = 12f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(p.textPrimary)
+                    setPadding(dp(10), dp(5), dp(10), dp(5))
+                    background = DesignSystem.buildOpaqueDrawable(
+                        ctx = activity,
+                        fillColor = p.surfaceTonal,
+                        radiusDp = 12f,
+                        strokeColor = p.borderSubtle,
+                        strokeDp = 1f
+                    )
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { marginEnd = dp(6) }
+                    setOnClickListener {
+                        activeRules.removeAt(i)
+                        refreshFilterRuleUi()
+                        onRulesChanged?.invoke()
+                    }
+                })
+            }
+        }
+
+        btnLogicMode.setOnClickListener {
+            useOrLogic = !useOrLogic
+            refreshFilterRuleUi()
+            onRulesChanged?.invoke()
+        }
+        btnClearRules.setOnClickListener {
+            activeRules.clear()
+            refreshFilterRuleUi()
+            onRulesChanged?.invoke()
+        }
+        btnAddRule.setOnClickListener {
+            if (availableColumns.isEmpty()) {
+                Toast.makeText(activity, "No filterable columns found", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val colArray = availableColumns.toTypedArray()
+            showThemedDialog(
+                themedDialogBuilder("Select Column to Filter")
+                    .setItems(colArray) { _, colIdx ->
+                        val chosenCol = colArray[colIdx]
+                        val counts = HashMap<String, Int>()
+                        for (pin in validPins) {
+                            val v = pinColumnCache[pin.id]?.get(chosenCol)?.ifBlank { "(Empty)" } ?: "(Empty)"
+                            counts[v] = (counts[v] ?: 0) + 1
+                        }
+                        val sortedVals = counts.keys.sortedWith(
+                            compareBy<String>(
+                                { it == "(Empty)" },
+                                { it.toDoubleOrNull() ?: Double.MAX_VALUE },
+                                { it.lowercase(Locale.ROOT) }
+                            )
+                        )
+                        val displayLabels = sortedVals.map { v -> "$v  (${counts[v] ?: 0})" }.toTypedArray()
+                        showThemedDialog(
+                            themedDialogBuilder("Select $chosenCol Value")
+                                .setItems(displayLabels) { _, valIdx ->
+                                    val chosenVal = sortedVals[valIdx]
+                                    val rule = ColumnFilterRule(chosenCol, chosenVal)
+                                    if (rule !in activeRules) {
+                                        activeRules.add(rule)
+                                    }
+                                    refreshFilterRuleUi()
+                                    onRulesChanged?.invoke()
+                                }
+                                .setNegativeButton("Cancel", null)
+                                .create(),
+                            false
+                        )
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .create(),
+                false
+            )
+        }
+        refreshFilterRuleUi()
+
         box.addView(TextView(activity).apply {
             text = AppStrings.dispatchQuickCount(activity)
             textSize = 12f
@@ -325,8 +573,23 @@ class SupervisorOpsController(
             val rawQuery = etNameFilter.text.toString().trim()
             val tokens = rawQuery.split(",").map { it.trim() }.filter { it.isNotEmpty() }
             val onlyPending = cbPendingOnly.isChecked
+            val rulesByCol = if (!useOrLogic && activeRules.isNotEmpty()) activeRules.groupBy { it.column } else emptyMap()
             return validPins.filter { pin ->
                 if (onlyPending && PinStatus.fromRaw(pin.status) != PinStatus.PENDING) return@filter false
+                if (activeRules.isNotEmpty()) {
+                    val cols = pinColumnCache[pin.id].orEmpty()
+                    val ruleMatch = if (useOrLogic) {
+                        activeRules.any { r ->
+                            (cols[r.column]?.ifBlank { "(Empty)" } ?: "(Empty)").equals(r.value, ignoreCase = true)
+                        }
+                    } else {
+                        rulesByCol.all { (col, colRules) ->
+                            val actual = cols[col]?.ifBlank { "(Empty)" } ?: "(Empty)"
+                            colRules.any { r -> actual.equals(r.value, ignoreCase = true) }
+                        }
+                    }
+                    if (!ruleMatch) return@filter false
+                }
                 if (tokens.isEmpty()) return@filter true
                 tokens.any { tok ->
                     pin.name.contains(tok, ignoreCase = true) ||
@@ -348,6 +611,7 @@ class SupervisorOpsController(
             override fun afterTextChanged(s: android.text.Editable?) {}
         }
         etNameFilter.addTextChangedListener(watcher)
+        onRulesChanged = { refreshMatchSummary() }
         cbPendingOnly.setOnCheckedChangeListener { _, _ -> refreshMatchSummary() }
         refreshMatchSummary()
 

@@ -142,9 +142,9 @@ class MapToolsController(
             parts.add(if (viewModel.selectedTeamFilter == TEAM_FILTER_UNASSIGNED) "Unassigned" else viewModel.selectedTeamFilter)
         }
         val pillColor = when {
-            viewModel.visibleStatuses == setOf("pending") && !viewModel.hideSentPins && !hasTeamFilter -> p.amber
-            viewModel.visibleStatuses == setOf("done") && !viewModel.hideSentPins && !hasTeamFilter -> p.green
-            viewModel.visibleStatuses == setOf("issue") && !viewModel.hideSentPins && !hasTeamFilter -> p.red
+            viewModel.visibleStatuses == setOf("pending") && !viewModel.hideSentPins && !hasTeamFilter -> Color.parseColor(PinStatus.PENDING.colorHex)
+            viewModel.visibleStatuses == setOf("done") && !viewModel.hideSentPins && !hasTeamFilter -> Color.parseColor(PinStatus.DONE.colorHex)
+            viewModel.visibleStatuses == setOf("issue") && !viewModel.hideSentPins && !hasTeamFilter -> Color.parseColor(PinStatus.ISSUE.colorHex)
             else -> p.accentPrimary
         }
         val nextText = "${parts.joinToString(" • ")} ×"
@@ -479,6 +479,9 @@ class MapToolsController(
                 hitBox,
                 MapLayerRenderer.SELECTED_PIN_LAYER,
                 MapLayerRenderer.PINS_LAYER,
+                MapLayerRenderer.PINS_LOD3_LAYER,
+                MapLayerRenderer.PINS_LOD2_LAYER,
+                MapLayerRenderer.PINS_LOD1_LAYER,
                 MapLayerRenderer.PINS_LABELS_LAYER
             )
         }
