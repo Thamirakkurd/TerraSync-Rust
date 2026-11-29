@@ -1085,7 +1085,7 @@ class MapLayerRenderer(
         style.getSourceAs<GeoJsonSource>(SELECTED_SOURCE)
             ?.setGeoJson(FeatureCollection.fromFeatures(haloFeatures))
         style.getSourceAs<GeoJsonSource>(SELECTED_PIN_SOURCE)
-            ?.setGeoJson(FeatureCollection.fromFeatures(topPinFeatures))
+            ?.setGeoJson(FeatureCollection.fromFeatures(emptyList<Feature>()))
         style.getSourceAs<GeoJsonSource>(SELECTED_COORD_SOURCE)
             ?.setGeoJson(FeatureCollection.fromFeatures(coordFeatures))
     }

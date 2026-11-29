@@ -686,9 +686,18 @@ class NavigationController(
         }
     }
 
+    private fun formatForSpeech(text: String): String {
+        var spoken = text
+        spoken = Regex("""\b1\s*km\b""", RegexOption.IGNORE_CASE).replace(spoken, "1 kilometer")
+        spoken = Regex("""\b(\d+(?:\.\d+)?)\s*km\b""", RegexOption.IGNORE_CASE).replace(spoken, "$1 kilometers")
+        spoken = Regex("""\b1\s*m\b""", RegexOption.IGNORE_CASE).replace(spoken, "1 meter")
+        spoken = Regex("""\b(\d+(?:\.\d+)?)\s*m\b""", RegexOption.IGNORE_CASE).replace(spoken, "$1 meters")
+        return spoken
+    }
+
     private fun speakPrompt(text: String) {
         if (ttsReady && DevicePrefs.isVoiceNav(activity)) {
-            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nav_prompt")
+            tts?.speak(formatForSpeech(text), TextToSpeech.QUEUE_FLUSH, null, "nav_prompt")
         }
     }
 
