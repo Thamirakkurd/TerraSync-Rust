@@ -498,15 +498,15 @@ class MapToolsController(
             val maxLat = maxOf(tl.latitude, br.latitude) + 0.0005
             val minLng = minOf(tl.longitude, br.longitude) - 0.0005
             val maxLng = maxOf(tl.longitude, br.longitude) + 0.0005
-            val hidden = viewModel.hiddenLayerIds
+            val hidden = DevicePrefs.getHiddenLayerIds(activity)
             val statuses = viewModel.visibleStatuses
-            val sent = if (viewModel.hideSentPins) viewModel.sentPinIds else emptySet()
+            val sent: Set<String> = if (viewModel.hideSentPins) (if (viewModel.hideSentPins) DevicePrefs.getLocalSentPinIds(activity) else emptySet()) else emptySet()
             val maxDistSq = (dp(24).toFloat()).let { it * it }
             var best: PinItem? = null
             var bestDist = maxDistSq
             for (cand in viewModel.folderSnapshot.pins) {
                 if (cand.lat < minLat || cand.lat > maxLat || cand.lng < minLng || cand.lng > maxLng) continue
-                if (cand.status.key !in statuses) continue
+                if (cand.status !in statuses) continue
                 if (hidden.isNotEmpty() && cand.layerId in hidden) continue
                 if (sent.isNotEmpty() && cand.id in sent) continue
                 val pt = m.projection.toScreenLocation(LatLng(cand.lat, cand.lng))
