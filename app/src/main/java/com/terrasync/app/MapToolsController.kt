@@ -479,7 +479,6 @@ class MapToolsController(
                 hitBox,
                 MapLayerRenderer.SELECTED_PIN_LAYER,
                 MapLayerRenderer.PINS_LAYER,
-                MapLayerRenderer.PINS_OVERVIEW_LAYER,
                 MapLayerRenderer.PINS_LABELS_LAYER
             )
         }
