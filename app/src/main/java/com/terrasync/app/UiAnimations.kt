@@ -877,4 +877,38 @@ object UiAnimations {
                 .start()
         }
     }
+
+    fun hapticLongPress(view: android.view.View?) {
+        if (view == null) return
+        if (!view.isHapticFeedbackEnabled) view.isHapticFeedbackEnabled = true
+        val fired = runCatching {
+            @Suppress("DEPRECATION")
+            view.performHapticFeedback(
+                android.view.HapticFeedbackConstants.LONG_PRESS,
+                android.view.HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING or
+                    android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
+            )
+        }.getOrDefault(false)
+        if (!fired) {
+            runCatching {
+                val ctx = view.context
+                val vib = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    (ctx.getSystemService(android.content.Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager)?.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    ctx.getSystemService(android.content.Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+                }
+                if (vib != null && vib.hasVibrator()) {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                        vib.vibrate(android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_HEAVY_CLICK))
+                    } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                        vib.vibrate(android.os.VibrationEffect.createOneShot(24L, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        vib.vibrate(24L)
+                    }
+                }
+            }
+        }
+    }
 }

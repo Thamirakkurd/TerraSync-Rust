@@ -973,7 +973,10 @@ class MainActivity : AppCompatActivity() {
             }
 
             m.addOnMapLongClickListener { latLng ->
-                if (activeNavRoute == null && !isRulerMode && !isLassoMode) placeDialogController.showAddPinDialog(latLng)
+                if (activeNavRoute == null && !isRulerMode && !isLassoMode) {
+                    UiAnimations.hapticLongPress(mapView)
+                    placeDialogController.showAddPinDialog(latLng)
+                }
                 true
             }
 
@@ -1712,7 +1715,7 @@ class MainActivity : AppCompatActivity() {
         mapToolsController.onDispatchLassoTeams = { selPins ->
             supervisorOpsController.showLassoTeamDispatchDialog(selPins)
         }
-        btnLassoMarkSent.setOnLongClickListener {
+        btnLassoMarkSent.setOnLongClickListener { UiAnimations.hapticLongPress(it);
             mapToolsController.showLassoLongPressActions()
             true
         }

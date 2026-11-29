@@ -227,7 +227,7 @@ class PinCardSheetController(
             text = pin.name
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-            setOnLongClickListener { v ->
+            setOnLongClickListener { v -> UiAnimations.hapticLongPress(v);
                 UiAnimations.hapticTick(v)
                 copyToClipboard("Pin Name", pin.name)
                 true
@@ -252,7 +252,7 @@ class PinCardSheetController(
             ellipsize = null
             setPadding(0, dp(3), 0, 0)
             DesignSystem.applyTabularNumerals(this)
-            setOnLongClickListener { v ->
+            setOnLongClickListener { v -> UiAnimations.hapticLongPress(v);
                 UiAnimations.hapticTick(v)
                 copyToClipboard("Folder", layerName)
                 true
@@ -568,7 +568,7 @@ class PinCardSheetController(
                 text = pin.description
                 textDirection = View.TEXT_DIRECTION_FIRST_STRONG
                 textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-                setOnLongClickListener { v ->
+                setOnLongClickListener { v -> UiAnimations.hapticLongPress(v);
                     UiAnimations.hapticTick(v)
                     copyToClipboard("Description", pin.description)
                     true

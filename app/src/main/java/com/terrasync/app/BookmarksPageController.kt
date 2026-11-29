@@ -725,7 +725,7 @@ class BookmarksPageController(
                     setOnClickListener {
                         if (isSelectionMode) toggleFolderSelection(layer.id)
                     }
-                    setOnLongClickListener { v ->
+                    setOnLongClickListener { v -> UiAnimations.hapticLongPress(v);
                         UiAnimations.hapticTick(v)
                         toggleFolderSelection(layer.id)
                         true
@@ -780,7 +780,7 @@ class BookmarksPageController(
                             }
                         }
                     }
-                    setOnLongClickListener { v ->
+                    setOnLongClickListener { v -> UiAnimations.hapticLongPress(v);
                         UiAnimations.hapticTick(v)
                         toggleFolderSelection(layer.id)
                         true

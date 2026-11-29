@@ -687,7 +687,7 @@ class PinsListController(
                                 selectPinAndOpenCard(pin, true)
                             }
                         }
-                        vh.clickRow.setOnLongClickListener {
+                        vh.clickRow.setOnLongClickListener { UiAnimations.hapticLongPress(it);
                             if (!selectionMode) {
                                 selectionMode = true
                                 selectedPinIds.add(pin.id)

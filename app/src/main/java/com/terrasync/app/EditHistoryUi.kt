@@ -183,7 +183,7 @@ internal fun MainActivity.showWorkingHoursDialog(onSaved: () -> Unit) {
                         onSaved()
                         dialogRef?.dismiss()
                     }
-                    setOnLongClickListener {
+                    setOnLongClickListener { UiAnimations.hapticLongPress(it);
                         if (presets.size <= 1) {
                             Toast.makeText(this@showWorkingHoursDialog, "Keep at least 1 preset", Toast.LENGTH_SHORT).show()
                         } else {

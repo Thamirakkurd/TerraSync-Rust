@@ -30,7 +30,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.io.BufferedOutputStream
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -190,6 +193,10 @@ class SheetImportController(
         var filterSelectedValues = linkedSetOf<String>()
         var filterKeyword = ""
         var skipDuplicates = false
+        var dispatchEnabled = false
+        var dispatchTeamNames = listOf("Team 1")
+        var dispatchSplitFolders = false
+        var dispatchExportZip = false
 
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -329,6 +336,20 @@ class SheetImportController(
             btnMapRows["name"]?.text = if (nameCols.isEmpty()) "Auto (Pin #)" else nameCols.joinToString(" + ") { colLabel(it) }
             btnMapRows["desc"]?.text = if (descCols.isEmpty()) "None" else descCols.joinToString(", ") { colLabel(it) }
             btnMapRows["extra"]?.text = "Group: ${colLabel(groupByCol)} • Team: ${colLabel(teamCol)} • Status: ${colLabel(statusCol)}"
+            btnMapRows["dispatch"]?.apply {
+                if (!dispatchEnabled || dispatchTeamNames.isEmpty()) {
+                    text = "Off (tap to split & assign pins into teams)"
+                    setTextColor(p.textPrimary)
+                } else {
+                    val namesSummary = if (dispatchTeamNames.size <= 3) dispatchTeamNames.joinToString(", ") else "${dispatchTeamNames.size} teams (${dispatchTeamNames.take(2).joinToString(", ")}…)"
+                    val extras = buildList {
+                        if (dispatchSplitFolders) add("separate folders")
+                        if (dispatchExportZip) add("+ ZIP")
+                    }.joinToString(" • ")
+                    text = if (extras.isNotEmpty()) "$namesSummary • $extras" else namesSummary
+                    setTextColor(p.accentPrimary)
+                }
+            }
 
             var matched = 0
             var valid = 0
@@ -631,6 +652,122 @@ class SheetImportController(
             )
         }
 
+        // 6. Dispatch / Split Into Teams during sheet import
+        addMappingRow("dispatch", "Dispatch / Split Into Teams (Optional)") {
+            val dBox = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(20), dp(10), dp(20), dp(4))
+            }
+            dBox.addView(TextView(activity).apply {
+                text = AppStrings.dispatchQuickCount(activity)
+                textSize = 12f
+                setTextColor(p.textSecondary)
+                setPadding(0, 0, 0, dp(4))
+            })
+            val etTeams = EditText(activity).apply {
+                hint = "e.g. Ali, Barzan, Team 3"
+                setText(dispatchTeamNames.ifEmpty { listOf("Team 1") }.joinToString(", "))
+                textSize = 14f
+                setTextColor(p.textPrimary)
+                setHintTextColor(p.textSecondary)
+                setPadding(dp(12), dp(9), dp(12), dp(9))
+                background = DesignSystem.buildOpaqueDrawable(
+                    ctx = activity,
+                    fillColor = p.surfaceTonal,
+                    radiusDp = 12f,
+                    strokeColor = p.borderSubtle,
+                    strokeDp = 1f
+                )
+            }
+            val quickRow = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, 0, 0, dp(8))
+            }
+            for (n in listOf(1, 2, 4, 6, 8, 10)) {
+                quickRow.addView(TextView(activity).apply {
+                    text = AppStrings.dispatchTeamChip(activity, n)
+                    textSize = 12f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(p.textPrimary)
+                    setPadding(dp(11), dp(6), dp(11), dp(6))
+                    background = DesignSystem.buildOpaqueDrawable(
+                        ctx = activity,
+                        fillColor = p.surfaceTonal,
+                        radiusDp = 14f,
+                        strokeColor = p.borderSubtle,
+                        strokeDp = 1f
+                    )
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { marginEnd = dp(6) }
+                    setOnClickListener {
+                        etTeams.setText((1..n).joinToString(", ") { "Team $it" })
+                        etTeams.setSelection(etTeams.text.length)
+                    }
+                })
+            }
+            dBox.addView(HorizontalScrollView(activity).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(quickRow)
+            })
+            dBox.addView(TextView(activity).apply {
+                text = AppStrings.dispatchTeamNamesLabel(activity)
+                textSize = 12f
+                setTextColor(p.textSecondary)
+                setPadding(0, 0, 0, dp(4))
+            })
+            dBox.addView(etTeams)
+
+            val cbSplitFolders = CheckBox(activity).apply {
+                text = "Create separate folder per team"
+                isChecked = dispatchSplitFolders
+                textSize = 13f
+                setTextColor(p.textPrimary)
+                setPadding(dp(4), dp(8), 0, dp(2))
+            }
+            dBox.addView(cbSplitFolders)
+
+            val cbZip = CheckBox(activity).apply {
+                text = AppStrings.dispatchExportZip(activity)
+                isChecked = dispatchExportZip
+                textSize = 13f
+                setTextColor(p.textPrimary)
+                setPadding(dp(4), dp(4), 0, dp(2))
+            }
+            dBox.addView(cbZip)
+
+            showThemedDialog(
+                themedDialogBuilder("Dispatch / Split Into Teams")
+                    .setView(ScrollView(activity).apply { addView(dBox) })
+                    .setPositiveButton("Apply") { _, _ ->
+                        val parsed = etTeams.text.toString()
+                            .split(",")
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                            .distinctBy { it.lowercase(Locale.ROOT) }
+                        if (parsed.isEmpty()) {
+                            Toast.makeText(activity, "Enter at least one team name", Toast.LENGTH_SHORT).show()
+                            return@setPositiveButton
+                        }
+                        dispatchTeamNames = parsed
+                        dispatchSplitFolders = cbSplitFolders.isChecked
+                        dispatchExportZip = cbZip.isChecked
+                        dispatchEnabled = true
+                        refreshUi()
+                    }
+                    .setNeutralButton("Off") { _, _ ->
+                        dispatchEnabled = false
+                        dispatchSplitFolders = false
+                        dispatchExportZip = false
+                        refreshUi()
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .create(),
+                false
+            )
+        }
+
         val cbDedup = CheckBox(activity).apply {
             text = "Skip duplicate pins (same coords within ~2m)"
             isChecked = skipDuplicates
@@ -698,15 +835,85 @@ class SheetImportController(
                         Toast.makeText(activity, "No valid pins to import", Toast.LENGTH_SHORT).show()
                         return@setPositiveButton
                     }
-                    val batches = groups.map { (gTitle, gPins) ->
-                        val localId = LocalFolderStore.newLocalLayerId()
-                        ParsedKml(
-                            pins = gPins.map { it.copy(layerId = localId) },
-                            tracks = emptyList(),
-                            documentName = gTitle
-                        ) to gTitle
+                    if (!dispatchEnabled || dispatchTeamNames.isEmpty()) {
+                        val batches = groups.map { (gTitle, gPins) ->
+                            val localId = LocalFolderStore.newLocalLayerId()
+                            ParsedKml(
+                                pins = gPins.map { it.copy(layerId = localId) },
+                                tracks = emptyList(),
+                                documentName = gTitle
+                            ) to gTitle
+                        }
+                        onImportParsedKml(batches)
+                        return@setPositiveButton
                     }
-                    onImportParsedKml(batches)
+                    val teamsCopy = dispatchTeamNames.toList()
+                    val splitFoldersCopy = dispatchSplitFolders
+                    val exportZipCopy = dispatchExportZip
+                    val allPins = groups.flatMap { it.second }
+                    val teamCount = minOf(teamsCopy.size, allPins.size)
+                    val activeTeams = teamsCopy.take(teamCount)
+                    Toast.makeText(activity, "Dispatching ${allPins.size} pins across $teamCount team(s)...", Toast.LENGTH_SHORT).show()
+                    AppExecutors.batchIoExecutor.execute {
+                        val assign = if (teamCount <= 1) {
+                            IntArray(allPins.size) { 0 }
+                        } else {
+                            RustCoreBridge.splitPinsIntoTeams(allPins, teamCount)
+                                ?: IntArray(allPins.size) { i -> i % teamCount }
+                        }
+                        val teamByPinId = HashMap<String, String>(allPins.size * 2)
+                        val buckets = Array(teamCount) { ArrayList<PinItem>() }
+                        for (i in allPins.indices) {
+                            val t = assign.getOrElse(i) { 0 }.coerceIn(0, teamCount - 1)
+                            val label = activeTeams[t]
+                            teamByPinId[allPins[i].id] = label
+                            buckets[t].add(allPins[i].copy(assignedTeam = label))
+                        }
+                        val batches = if (splitFoldersCopy) {
+                            (0 until teamCount).mapNotNull { t ->
+                                val grp = buckets[t]
+                                if (grp.isEmpty()) null else {
+                                    val gTitle = "$title - ${activeTeams[t]}"
+                                    val localId = LocalFolderStore.newLocalLayerId()
+                                    ParsedKml(
+                                        pins = grp.map { it.copy(layerId = localId) },
+                                        tracks = emptyList(),
+                                        documentName = gTitle
+                                    ) to gTitle
+                                }
+                            }
+                        } else {
+                            groups.map { (gTitle, gPins) ->
+                                val localId = LocalFolderStore.newLocalLayerId()
+                                ParsedKml(
+                                    pins = gPins.map {
+                                        it.copy(
+                                            layerId = localId,
+                                            assignedTeam = teamByPinId[it.id] ?: it.assignedTeam
+                                        )
+                                    },
+                                    tracks = emptyList(),
+                                    documentName = gTitle
+                                ) to gTitle
+                            }
+                        }
+                        val summaryLines = (0 until teamCount)
+                            .filter { buckets[it].isNotEmpty() }
+                            .map { "${activeTeams[it]}: ${buckets[it].size} pins" }
+                        val zipFile = if (exportZipCopy) writeTeamZipFile(title, activeTeams, buckets) else null
+                        AppExecutors.postMain {
+                            if (activity.isFinishing || activity.isDestroyed) return@postMain
+                            onImportParsedKml(batches)
+                            Toast.makeText(
+                                activity,
+                                "Dispatched ${allPins.size} pins → ${summaryLines.joinToString(" • ")}",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            if (zipFile != null) {
+                                shareTeamZipFile(title, allPins.size, summaryLines, zipFile)
+                            }
+                        }
+                    }
                 }
                 .setNeutralButton("Export .KML") { _, _ ->
                     val title = if (filterCol >= 0 && filterSelectedValues.size == 1) {
@@ -717,12 +924,91 @@ class SheetImportController(
                         Toast.makeText(activity, "No valid pins to export", Toast.LENGTH_SHORT).show()
                         return@setNeutralButton
                     }
-                    exportPinsAsKml(title, pins)
+                    if (!dispatchEnabled || dispatchTeamNames.isEmpty()) {
+                        exportPinsAsKml(title, pins)
+                        return@setNeutralButton
+                    }
+                    val teamsCopy = dispatchTeamNames.toList()
+                    val teamCount = minOf(teamsCopy.size, pins.size)
+                    val activeTeams = teamsCopy.take(teamCount)
+                    Toast.makeText(activity, "Splitting ${pins.size} pins across $teamCount team(s)...", Toast.LENGTH_SHORT).show()
+                    AppExecutors.batchIoExecutor.execute {
+                        val assign = if (teamCount <= 1) {
+                            IntArray(pins.size) { 0 }
+                        } else {
+                            RustCoreBridge.splitPinsIntoTeams(pins, teamCount)
+                                ?: IntArray(pins.size) { i -> i % teamCount }
+                        }
+                        val buckets = Array(teamCount) { ArrayList<PinItem>() }
+                        for (i in pins.indices) {
+                            val t = assign.getOrElse(i) { 0 }.coerceIn(0, teamCount - 1)
+                            buckets[t].add(pins[i].copy(assignedTeam = activeTeams[t]))
+                        }
+                        if (teamCount <= 1) {
+                            AppExecutors.postMain {
+                                if (activity.isFinishing || activity.isDestroyed) return@postMain
+                                exportPinsAsKml("$title - ${activeTeams[0]}", buckets[0])
+                            }
+                        } else {
+                            val summaryLines = (0 until teamCount)
+                                .filter { buckets[it].isNotEmpty() }
+                                .map { "${activeTeams[it]}: ${buckets[it].size} pins" }
+                            val zipFile = writeTeamZipFile(title, activeTeams, buckets)
+                            AppExecutors.postMain {
+                                if (activity.isFinishing || activity.isDestroyed) return@postMain
+                                shareTeamZipFile(title, pins.size, summaryLines, zipFile)
+                            }
+                        }
+                    }
                 }
                 .setNegativeButton("Cancel", null)
                 .create(),
             false
         )
+    }
+
+    private fun writeTeamZipFile(
+        scopeTitle: String,
+        activeTeams: List<String>,
+        buckets: Array<ArrayList<PinItem>>
+    ): File {
+        val outDir = File(activity.cacheDir, "exports").apply { mkdirs() }
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+        val cleanBase = scopeTitle.replace(Regex("""[^\w\u0600-\u06FF-]+"""), "_").take(32).ifBlank { "SheetTeamSplit" }
+        val zf = File(outDir, "${cleanBase}_${activeTeams.size}Teams_$stamp.zip")
+        ZipOutputStream(BufferedOutputStream(FileOutputStream(zf), 32 * 1024)).use { zos ->
+            for (t in activeTeams.indices) {
+                val grp = buckets[t]
+                if (grp.isEmpty()) continue
+                val tName = activeTeams[t]
+                val safeTeam = tName.replace(Regex("""[^\w\u0600-\u06FF-]+"""), "_").take(24).ifBlank { "Team${t + 1}" }
+                val kmlXml = KmlCsvExporter.buildKmlXml("$scopeTitle - $tName", grp, emptyList())
+                zos.putNextEntry(ZipEntry("${cleanBase}_${safeTeam}_${grp.size}pins.kml"))
+                zos.write(kmlXml.toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+            }
+            zos.flush()
+        }
+        return zf
+    }
+
+    private fun shareTeamZipFile(
+        scopeTitle: String,
+        pinCount: Int,
+        summaryLines: List<String>,
+        zipFile: File
+    ) {
+        val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", zipFile)
+        val share = Intent(Intent.ACTION_SEND).apply {
+            type = "application/zip"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(
+                Intent.EXTRA_TEXT,
+                "$scopeTitle dispatch ($pinCount pins):\n${summaryLines.joinToString("\n")}"
+            )
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        safeStartActivity(Intent.createChooser(share, "Share Team KML Bundle"), "No app available to share ZIP")
     }
 
     private fun exportPinsAsKml(title: String, pins: List<PinItem>) {
