@@ -945,6 +945,7 @@ class MainActivity : AppCompatActivity() {
                     android.widget.FrameLayout.LayoutParams.MATCH_PARENT
                 ))
                 glPinsOverlay = ov
+                mapRenderer.onGlPinsVersionChanged = { glPinsOverlay?.requestRender() }
                 mapRenderer.onGlPinsSynced = { active ->
                     ov.visibility = if (active) View.VISIBLE else View.GONE
                     if (active) {

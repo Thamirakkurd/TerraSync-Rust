@@ -151,6 +151,7 @@ class MapLayerRenderer(
     var map: MapLibreMap? = null
     var lastPinsRenderKey: String? = null
     internal var onGlPinsSynced: ((Boolean) -> Unit)? = null
+    internal var onGlPinsVersionChanged: (() -> Unit)? = null
     private var lastTracksRenderKey: String? = null
     private var lastRoutePillKey: String? = null
     @Volatile private var pinRenderSeq: Long = 0L
@@ -880,6 +881,7 @@ class MapLayerRenderer(
                             style.getSourceAs<GeoJsonSource>(PINS_SOURCE)?.setGeoJson(emptyFc)
                             style.getSourceAs<GeoJsonSource>(PINS_CLUSTER_SOURCE)?.setGeoJson(emptyFc)
                             onGlPinsSynced?.invoke(true)
+                            onGlPinsVersionChanged?.invoke()
                         }
                     }
                     return@execute

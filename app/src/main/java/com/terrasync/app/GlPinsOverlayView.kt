@@ -107,7 +107,7 @@ class GlPinsOverlayView(context: Context) : GLSurfaceView(context) {
 
     private fun uploadCurrentAtlas() {
         val style = DevicePrefs.getMapPinStyle(context)
-        val hexes = arrayOf(PinStatus.DONE.colorHex, PinStatus.ISSUE.colorHex, PinStatus.PENDING.colorHex)
+        val hexes = arrayOf("#18794E", "#7E22CE", "#DC2626")
         val bmps = hexes.map { hex ->
             when (style) {
                 MapPinStyle.CONCEPT -> MapBitmaps.createConceptDropletPin(context, hex, 1.0f)
