@@ -10,8 +10,10 @@ use std::ffi::c_void;
 
 #[derive(Default)]
 struct GlPinBuffer {
-    /// Packed [mx: f32, my: f32, icon_idx: f32] per visible pin (12 bytes/pin)
+    /// Packed [dx: f32, dy: f32, icon_idx: f32] relative to (origin_mx, origin_my)
     instances: Vec<f32>,
+    origin_mx: f64,
+    origin_my: f64,
     count: i32,
     generation: u64,
 }
@@ -68,9 +70,9 @@ pub fn sync_visible_instances(filter_payload: &[u8]) -> i32 {
         sent.insert(s);
     }
 
-    let mut done_pts: Vec<(f32, f32)> = Vec::new();
-    let mut issue_pts: Vec<(f32, f32)> = Vec::new();
-    let mut pending_pts: Vec<(f32, f32)> = Vec::new();
+    let mut done_pts: Vec<(f64, f64)> = Vec::new();
+    let mut issue_pts: Vec<(f64, f64)> = Vec::new();
+    let mut pending_pts: Vec<(f64, f64)> = Vec::new();
 
     if status_mask != 0 {
         crate::geojson::for_each_cached_pin(|id, layer_id, status_code, mx, my| {
@@ -81,34 +83,43 @@ pub fn sync_visible_instances(filter_payload: &[u8]) -> i32 {
                 return;
             }
             match status_code {
-                0 if (status_mask & 1) != 0 => done_pts.push((mx as f32, my as f32)),
-                1 if (status_mask & 2) != 0 => issue_pts.push((mx as f32, my as f32)),
-                2 if (status_mask & 4) != 0 => pending_pts.push((mx as f32, my as f32)),
+                0 if (status_mask & 1) != 0 => done_pts.push((mx, my)),
+                1 if (status_mask & 2) != 0 => issue_pts.push((mx, my)),
+                2 if (status_mask & 4) != 0 => pending_pts.push((mx, my)),
                 _ => {}
             }
         });
     }
 
+    let origin = done_pts
+        .first()
+        .or_else(|| issue_pts.first())
+        .or_else(|| pending_pts.first())
+        .copied()
+        .unwrap_or((0.0, 0.0));
+
     let total = done_pts.len() + issue_pts.len() + pending_pts.len();
     let mut flat = Vec::with_capacity(total * 3);
     for (mx, my) in done_pts {
-        flat.push(mx);
-        flat.push(my);
+        flat.push((mx - origin.0) as f32);
+        flat.push((my - origin.1) as f32);
         flat.push(0.0);
     }
     for (mx, my) in issue_pts {
-        flat.push(mx);
-        flat.push(my);
+        flat.push((mx - origin.0) as f32);
+        flat.push((my - origin.1) as f32);
         flat.push(1.0);
     }
     for (mx, my) in pending_pts {
-        flat.push(mx);
-        flat.push(my);
+        flat.push((mx - origin.0) as f32);
+        flat.push((my - origin.1) as f32);
         flat.push(2.0);
     }
 
     if let Ok(mut buf) = pin_buffer().lock() {
         buf.instances = flat;
+        buf.origin_mx = origin.0;
+        buf.origin_my = origin.1;
         buf.count = total as i32;
         buf.generation = buf.generation.wrapping_add(1);
     }
@@ -212,33 +223,31 @@ uniform vec2 uCamMerc;
 uniform float uWorldPx;
 uniform vec2 uBearingCS; // (cos(bearing), sin(bearing))
 uniform vec2 uViewport;  // (width, height) in px
+uniform vec2 uCenterPx;  // screen pixel of camera target
 uniform vec2 uPinSizePx; // (pinW, pinH) in px
 
 out vec2 vUv;
 
 void main() {
-    // 4-vertex triangle strip quad anchored at bottom-center (0.5, 1.0)
     int vid = gl_VertexID;
     vec2 corner = vec2((vid & 1) != 0 ? 1.0 : 0.0, (vid & 2) != 0 ? 1.0 : 0.0);
 
-    // Shortest world-wrap delta in Mercator [0..1]
+    // Relative-to-origin delta (sub-millimeter precision even at z22)
     float dx = aPinMerc.x - uCamMerc.x;
     if (dx > 0.5) dx -= 1.0;
     if (dx < -0.5) dx += 1.0;
     float dy = aPinMerc.y - uCamMerc.y;
 
     vec2 p = vec2(dx, dy) * uWorldPx;
-    // Rotate by -bearing (MapLibre clockwise bearing)
     float rx = p.x * uBearingCS.x + p.y * uBearingCS.y;
     float ry = -p.x * uBearingCS.y + p.y * uBearingCS.x;
 
-    // Offset quad from bottom-center pin tip
     vec2 offsetPx = vec2((corner.x - 0.5) * uPinSizePx.x, (corner.y - 1.0) * uPinSizePx.y);
-    vec2 screenPx = vec2(rx, ry) + offsetPx;
+    vec2 screenPx = uCenterPx + vec2(rx, ry) + offsetPx;
 
     vec2 ndc = vec2(
-        (screenPx.x / (uViewport.x * 0.5)),
-        -(screenPx.y / (uViewport.y * 0.5))
+        (screenPx.x / (uViewport.x * 0.5)) - 1.0,
+        1.0 - (screenPx.y / (uViewport.y * 0.5))
     );
     gl_Position = vec4(ndc, 0.0, 1.0);
 
@@ -268,10 +277,13 @@ void main() {
         atlas_tex: GLuint,
         uploaded_gen: u64,
         uploaded_count: i32,
+        origin_mx: f64,
+        origin_my: f64,
         u_cam_merc: GLint,
         u_world_px: GLint,
         u_bearing_cs: GLint,
         u_viewport: GLint,
+        u_center_px: GLint,
         u_pin_size: GLint,
         u_atlas: GLint,
     }
@@ -344,10 +356,13 @@ void main() {
                 atlas_tex: tex,
                 uploaded_gen: 0,
                 uploaded_count: 0,
+                origin_mx: 0.0,
+                origin_my: 0.0,
                 u_cam_merc: glGetUniformLocation(prog, b"uCamMerc\0".as_ptr()),
                 u_world_px: glGetUniformLocation(prog, b"uWorldPx\0".as_ptr()),
                 u_bearing_cs: glGetUniformLocation(prog, b"uBearingCS\0".as_ptr()),
-                u_viewport: glGetUniformLocation(prog, b"uViewport\0".as_ptr()),
+                u_viewport: glGetUniformLocation(prog, b"uViewport ".as_ptr()),
+                u_center_px: glGetUniformLocation(prog, b"uCenterPx ".as_ptr()),
                 u_pin_size: glGetUniformLocation(prog, b"uPinSizePx\0".as_ptr()),
                 u_atlas: glGetUniformLocation(prog, b"uAtlas\0".as_ptr()),
             };
@@ -393,6 +408,8 @@ void main() {
         bearing_deg: f64,
         viewport_w: i32,
         viewport_h: i32,
+        center_x: f32,
+        center_y: f32,
         density: f32,
         pin_w_px: f32,
         pin_h_px: f32,
@@ -424,6 +441,8 @@ void main() {
                 }
                 st.uploaded_gen = buf.generation;
                 st.uploaded_count = buf.count;
+                st.origin_mx = buf.origin_mx;
+                st.origin_my = buf.origin_my;
             }
         }
 
@@ -431,9 +450,11 @@ void main() {
             return;
         }
 
-        let cam_mx = ((cam_lng + 180.0) / 360.0) as f32;
+        let cam_mx_f64 = (cam_lng + 180.0) / 360.0;
         let lat_rad = cam_lat.clamp(-85.05112878, 85.05112878).to_radians();
-        let cam_my = ((1.0 - (lat_rad.tan() + 1.0 / lat_rad.cos()).ln() / std::f64::consts::PI) * 0.5) as f32;
+        let cam_my_f64 = (1.0 - (lat_rad.tan() + 1.0 / lat_rad.cos()).ln() / std::f64::consts::PI) * 0.5;
+        let cam_mx = (cam_mx_f64 - st.origin_mx) as f32;
+        let cam_my = (cam_my_f64 - st.origin_my) as f32;
         // MapLibre uses 512dp world size at z=0
         let world_px = (512.0 * 2.0_f64.powf(zoom) * density as f64) as f32;
         let b_rad = bearing_deg.to_radians();
@@ -446,6 +467,7 @@ void main() {
             glUniform1f(st.u_world_px, world_px);
             glUniform2f(st.u_bearing_cs, b_rad.cos() as f32, b_rad.sin() as f32);
             glUniform2f(st.u_viewport, viewport_w as f32, viewport_h as f32);
+            glUniform2f(st.u_center_px, center_x, center_y);
             glUniform2f(st.u_pin_size, pin_w_px, pin_h_px);
             glActiveTexture(GL_TEXTURE0);
             glBindTexture(GL_TEXTURE_2D, st.atlas_tex);
@@ -474,7 +496,7 @@ void main() {
 mod gles {
     pub fn init() -> bool { false }
     pub fn upload_atlas(_rgba: &[u8], _w: i32, _h: i32) -> bool { false }
-    pub fn render(_lat: f64, _lng: f64, _z: f64, _b: f64, _vw: i32, _vh: i32, _d: f32, _pw: f32, _ph: f32) {}
+    pub fn render(_lat: f64, _lng: f64, _z: f64, _b: f64, _vw: i32, _vh: i32, _cx: f32, _cy: f32, _d: f32, _pw: f32, _ph: f32) {}
     pub fn release() {}
 }
 

@@ -60,7 +60,7 @@ object RustCoreBridge {
     @JvmStatic private external fun nativeGlPinsInit(): Boolean
     @JvmStatic private external fun nativeGlPinsUploadAtlas(rgba: ByteArray, width: Int, height: Int): Boolean
     @JvmStatic private external fun nativeGlPinsSync(filterPayload: ByteArray): Int
-    @JvmStatic private external fun nativeGlPinsRender(camLat: Double, camLng: Double, zoom: Double, bearingDeg: Double, viewportW: Int, viewportH: Int, density: Float, pinWPx: Float, pinHPx: Float)
+    @JvmStatic private external fun nativeGlPinsRender(camLat: Double, camLng: Double, zoom: Double, bearingDeg: Double, viewportW: Int, viewportH: Int, centerX: Float, centerY: Float, density: Float, pinWPx: Float, pinHPx: Float)
     @JvmStatic private external fun nativeGlPinsRelease()
     @JvmStatic private external fun nativeBuildPinsGeoJsonAll(version: Long, expectedLen: Int, filterPayload: ByteArray): ByteArray?
     @JvmStatic private external fun nativeIsGeoPinsSynced(version: Long, expectedLen: Int): Boolean
@@ -411,13 +411,15 @@ object RustCoreBridge {
         bearingDeg: Double,
         viewportW: Int,
         viewportH: Int,
+        centerX: Float,
+        centerY: Float,
         density: Float,
         pinWPx: Float,
         pinHPx: Float
     ) {
         if (!loaded) return
         runCatching {
-            nativeGlPinsRender(camLat, camLng, zoom, bearingDeg, viewportW, viewportH, density, pinWPx, pinHPx)
+            nativeGlPinsRender(camLat, camLng, zoom, bearingDeg, viewportW, viewportH, centerX, centerY, density, pinWPx, pinHPx)
         }
     }
 

@@ -491,8 +491,35 @@ class MapToolsController(
                 val dy = (pt.y - dp(12)) - screenPt.y
                 dx * dx + dy * dy
             }
-        if (pin != null) {
-            selectPinAndOpenCard(pin, zoomIfFar = false)
+        val glFallbackPin = if (pin == null && !clustered) {
+            val tl = m.projection.fromScreenLocation(android.graphics.PointF(hitBox.left, hitBox.top))
+            val br = m.projection.fromScreenLocation(android.graphics.PointF(hitBox.right, hitBox.bottom))
+            val minLat = minOf(tl.latitude, br.latitude) - 0.0005
+            val maxLat = maxOf(tl.latitude, br.latitude) + 0.0005
+            val minLng = minOf(tl.longitude, br.longitude) - 0.0005
+            val maxLng = maxOf(tl.longitude, br.longitude) + 0.0005
+            val hidden = viewModel.hiddenLayerIds
+            val statuses = viewModel.visibleStatuses
+            val sent = if (viewModel.hideSentPins) viewModel.sentPinIds else emptySet()
+            val maxDistSq = (dp(24).toFloat()).let { it * it }
+            var best: PinItem? = null
+            var bestDist = maxDistSq
+            for (cand in viewModel.folderSnapshot.pins) {
+                if (cand.lat < minLat || cand.lat > maxLat || cand.lng < minLng || cand.lng > maxLng) continue
+                if (cand.status.key !in statuses) continue
+                if (hidden.isNotEmpty() && cand.layerId in hidden) continue
+                if (sent.isNotEmpty() && cand.id in sent) continue
+                val pt = m.projection.toScreenLocation(LatLng(cand.lat, cand.lng))
+                val dx = pt.x - screenPt.x
+                val dy = (pt.y - dp(12)) - screenPt.y
+                val d2 = dx * dx + dy * dy
+                if (d2 <= bestDist) { bestDist = d2; best = cand }
+            }
+            best
+        } else null
+        val resolvedPin = pin ?: glFallbackPin
+        if (resolvedPin != null) {
+            selectPinAndOpenCard(resolvedPin, zoomIfFar = false)
             return
         }
 

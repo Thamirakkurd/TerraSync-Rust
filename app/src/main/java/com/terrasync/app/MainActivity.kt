@@ -947,13 +947,17 @@ class MainActivity : AppCompatActivity() {
                 glPinsOverlay = ov
                 mapRenderer.onGlPinsSynced = { active ->
                     ov.visibility = if (active) View.VISIBLE else View.GONE
-                    if (active) ov.updateCamera(map?.cameraPosition)
+                    if (active) {
+            val c = map?.cameraPosition
+            val sp = c?.target?.let { map?.projection?.toScreenLocation(it) }
+            ov.updateCamera(c, sp)
+        }
                 }
-                ov.updateCamera(m.cameraPosition)
+                ov.updateCamera(m.cameraPosition, m.cameraPosition.target?.let { m.projection.toScreenLocation(it) })
             }
             m.addOnCameraMoveListener {
                 val cam = m.cameraPosition
-                glPinsOverlay?.updateCamera(cam)
+                glPinsOverlay?.updateCamera(cam, cam.target?.let { m.projection.toScreenLocation(it) })
                 updateScaleBar(cam)
                 updateCompassForBearing(cam.bearing, animate = true)
                 if (isLassoMode && lassoPendingPinIds.isNotEmpty()) {

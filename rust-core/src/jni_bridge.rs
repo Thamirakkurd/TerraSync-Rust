@@ -920,12 +920,14 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeGlPinsRender<
     bearing_deg: jdouble,
     viewport_w: jint,
     viewport_h: jint,
+    center_x: jni::sys::jfloat,
+    center_y: jni::sys::jfloat,
     density: jni::sys::jfloat,
     pin_w_px: jni::sys::jfloat,
     pin_h_px: jni::sys::jfloat,
 ) {
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        crate::gl_pins::render(cam_lat, cam_lng, zoom, bearing_deg, viewport_w, viewport_h, density, pin_w_px, pin_h_px);
+        crate::gl_pins::render(cam_lat, cam_lng, zoom, bearing_deg, viewport_w, viewport_h, center_x, center_y, density, pin_w_px, pin_h_px);
     }));
 }
 
