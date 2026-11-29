@@ -57,6 +57,7 @@ object RustCoreBridge {
     @JvmStatic private external fun nativeFindNearestPin(version: Long, expectedLen: Int, queryPayload: ByteArray): ByteArray?
     @JvmStatic private external fun nativeCountVisibleStatuses(version: Long, expectedLen: Int, filterPayload: ByteArray): ByteArray?
     @JvmStatic private external fun nativeLoadGeoPins(version: Long, payload: ByteArray): Boolean
+    @JvmStatic private external fun nativeBuildPinsGeoJsonAll(version: Long, expectedLen: Int, filterPayload: ByteArray): ByteArray?
     @JvmStatic private external fun nativeIsGeoPinsSynced(version: Long, expectedLen: Int): Boolean
     @JvmStatic private external fun nativeSetMvtPinsFilter(payload: ByteArray): Boolean
     @JvmStatic private external fun nativeRenderPinsMvtTile(z: Int, x: Int, y: Int): ByteArray?
@@ -126,19 +127,19 @@ object RustCoreBridge {
     fun gunzipAndPatchMvt(rawOrGz: ByteArray): ByteArray? =
         if (!loaded) null else runCatching { nativeGunzipAndPatchMvt(rawOrGz) }.getOrNull()
 
-    fun warmPmTilesArchive(file: File): Boolean =
+    fun warmPmTilesArchive(file: File, lastModified: Long = file.lastModified(), fileSize: Long = file.length()): Boolean =
         if (!loaded || !file.exists()) false else runCatching {
-            nativeWarmPmTiles(file.absolutePath, file.lastModified(), file.length())
+            nativeWarmPmTiles(file.absolutePath, lastModified, fileSize)
         }.getOrDefault(false)
 
-    fun lookupPmTile(file: File, tileId: Long): ByteArray? =
+    fun lookupPmTile(file: File, tileId: Long, lastModified: Long = file.lastModified(), fileSize: Long = file.length()): ByteArray? =
         if (!loaded) null else runCatching {
-            nativeLookupPmTile(file.absolutePath, file.lastModified(), file.length(), tileId)
+            nativeLookupPmTile(file.absolutePath, lastModified, fileSize, tileId)
         }.getOrNull()
 
-    fun lookupAndPatchPmTile(file: File, tileId: Long, tileIsGzipped: Boolean): ByteArray? =
+    fun lookupAndPatchPmTile(file: File, tileId: Long, tileIsGzipped: Boolean, lastModified: Long = file.lastModified(), fileSize: Long = file.length()): ByteArray? =
         if (!loaded) null else runCatching {
-            nativeLookupAndPatchPmTile(file.absolutePath, file.lastModified(), file.length(), tileId, tileIsGzipped)
+            nativeLookupAndPatchPmTile(file.absolutePath, lastModified, fileSize, tileId, tileIsGzipped)
         }.getOrNull()
 
     fun evictPmTilesArchive(path: String) {
@@ -327,6 +328,43 @@ object RustCoreBridge {
         }.getOrDefault(false)
     }
 
+    fun buildPinsGeoJsonAll(
+        version: Long,
+        pins: List<PinItem>,
+        folderNames: Map<String, String>,
+        visibleStatuses: Set<String>,
+        showTitles: Boolean,
+        hiddenLayerIds: Set<String>,
+        sentIds: Set<String>
+    ): String? {
+        if (!loaded) return null
+        if (pins.isEmpty() || visibleStatuses.isEmpty()) {
+            return "{\"type\":\"FeatureCollection\",\"features\":[]}"
+        }
+        return runCatching {
+            val out = ByteArrayOutputStream(32 + hiddenLayerIds.size * 24 + sentIds.size * 24)
+            val nb = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN)
+            fun putInt(v: Int) { nb.clear(); nb.putInt(v); out.write(nb.array(), 0, 4) }
+            fun putStr(s: String) { val b = s.toByteArray(Charsets.UTF_8); putInt(b.size); if (b.isNotEmpty()) out.write(b) }
+            var mask = 0
+            if (PinStatus.DONE.key in visibleStatuses) mask = mask or 1
+            if (PinStatus.ISSUE.key in visibleStatuses) mask = mask or 2
+            if (PinStatus.PENDING.key in visibleStatuses) mask = mask or 4
+            out.write(mask)
+            out.write(if (showTitles) 1 else 0)
+            putInt(hiddenLayerIds.size)
+            for (id in hiddenLayerIds) putStr(id)
+            putInt(sentIds.size)
+            for (id in sentIds) putStr(id)
+            val payload = out.toByteArray()
+            val res = nativeBuildPinsGeoJsonAll(version, pins.size, payload) ?: run {
+                if (!syncGeoPins(version, pins, folderNames)) return@runCatching null
+                nativeBuildPinsGeoJsonAll(version, pins.size, payload) ?: return@runCatching null
+            }
+            String(res, Charsets.UTF_8)
+        }.getOrNull()
+    }
+
     fun clearGeoPinsCache() {
         if (!loaded) return
         runCatching { nativeClearGeoPins(); nativeClearGeoTracks() }
@@ -492,6 +530,8 @@ object RustCoreBridge {
         }
         putInt(tracks.size)
         for (t in tracks) { putStr(t.name); putStr(t.coords); putStr(t.folderPath) }
+        out.write(byteArrayOf('T'.code.toByte(), 'S'.code.toByte(), 'A'.code.toByte(), 'T'.code.toByte()))
+        for (p in pins) putStr(p.assignedTeam)
         return out.toByteArray()
     }
 
@@ -540,6 +580,16 @@ object RustCoreBridge {
                     updatedAt = now, folderPath = readUtf8(buf)
                 )
             )
+        }
+        if (buf.remaining() >= 4) {
+            val m0 = buf.get().toInt().toChar(); val m1 = buf.get().toInt().toChar()
+            val m2 = buf.get().toInt().toChar(); val m3 = buf.get().toInt().toChar()
+            if (m0 == 'T' && m1 == 'S' && m2 == 'A' && m3 == 'T') {
+                for (i in pins.indices) {
+                    val team = readUtf8(buf)
+                    if (team.isNotEmpty()) pins[i] = pins[i].copy(assignedTeam = team)
+                }
+            }
         }
         return ParsedKml(pins = pins, tracks = tracks, documentName = docName)
     }
@@ -781,6 +831,8 @@ object RustCoreBridge {
                 putStr(p.editedBy)
                 putStr(timeStr)
             }
+            out.write(byteArrayOf('T'.code.toByte(), 'S'.code.toByte(), 'A'.code.toByte(), 'T'.code.toByte()))
+            for (p in pins) putStr(p.assignedTeam)
             nativeExportCsvFile(out.toByteArray(), outFile.absolutePath)
         }.getOrDefault(false)
     }
@@ -976,10 +1028,10 @@ object RustCoreBridge {
         }.getOrNull()
     }
 
-    private external fun nativeTsrCompilerCreate(): Long
-    private external fun nativeTsrCompilerIngestChunk(handle: Long, chunkPath: String): String?
-    private external fun nativeTsrCompilerCounts(handle: Long): IntArray?
-    private external fun nativeTsrCompilerWriteTsr(
+    @JvmStatic private external fun nativeTsrCompilerCreate(): Long
+    @JvmStatic private external fun nativeTsrCompilerIngestChunk(handle: Long, chunkPath: String): String?
+    @JvmStatic private external fun nativeTsrCompilerCounts(handle: Long): IntArray?
+    @JvmStatic private external fun nativeTsrCompilerWriteTsr(
         handle: Long,
         partPath: String,
         outPath: String,
@@ -990,17 +1042,17 @@ object RustCoreBridge {
         eLng: Double,
         now: Long
     ): ByteArray?
-    private external fun nativeTsrCompilerDestroy(handle: Long)
-    private external fun nativeTrimNativeMemory(aggressive: Boolean): Int
+    @JvmStatic private external fun nativeTsrCompilerDestroy(handle: Long)
+    @JvmStatic private external fun nativeTrimNativeMemory(aggressive: Boolean): Int
 
-    fun tsrCompilerCreate(): Long = runCatching {
+    fun tsrCompilerCreate(): Long = if (!loaded) -1L else runCatching {
         nativeTsrCompilerCreate()
     }.getOrElse { -1L }
 
     fun tsrCompilerIngestChunk(handle: Long, chunkPath: String): String? =
-        nativeTsrCompilerIngestChunk(handle, chunkPath)
+        if (!loaded) "Rust core not loaded" else runCatching { nativeTsrCompilerIngestChunk(handle, chunkPath) }.getOrElse { it.message ?: "Native ingest failed" }
 
-    fun tsrCompilerCounts(handle: Long): Triple<Int, Int, Int>? = runCatching {
+    fun tsrCompilerCounts(handle: Long): Triple<Int, Int, Int>? = if (!loaded) null else runCatching {
         val arr = nativeTsrCompilerCounts(handle) ?: return@runCatching null
         if (arr.size < 3) return@runCatching null
         Triple(arr[0], arr[1], arr[2])
@@ -1017,6 +1069,7 @@ object RustCoreBridge {
         eLng: Double,
         now: Long
     ): Pair<Long, String?> {
+        if (!loaded) return 0L to "Rust core not loaded"
         val raw = nativeTsrCompilerWriteTsr(
             handle, partPath, outPath, regionName, sLat, wLng, nLat, eLng, now
         ) ?: return 0L to "Native TSR writer returned null"
@@ -1031,17 +1084,18 @@ object RustCoreBridge {
     }
 
     fun tsrCompilerDestroy(handle: Long) {
+        if (!loaded) return
         runCatching { nativeTsrCompilerDestroy(handle) }
     }
 
-    fun trimNativeMemory(aggressive: Boolean = false): Int = runCatching {
+    fun trimNativeMemory(aggressive: Boolean = false): Int = if (!loaded) 0 else runCatching {
         nativeTrimNativeMemory(aggressive)
     }.getOrDefault(0)
 
-    private external fun nativeOptimizeRouteOrder(payload: ByteArray): ByteArray?
-    private external fun nativeSplitPinsIntoTeams(payload: ByteArray): ByteArray?
-    private external fun nativeDetectBulkTapAnomalies(payload: ByteArray): ByteArray?
-    private external fun nativeComputeShiftPace(payload: ByteArray): ByteArray?
+    @JvmStatic private external fun nativeOptimizeRouteOrder(payload: ByteArray): ByteArray?
+    @JvmStatic private external fun nativeSplitPinsIntoTeams(payload: ByteArray): ByteArray?
+    @JvmStatic private external fun nativeDetectBulkTapAnomalies(payload: ByteArray): ByteArray?
+    @JvmStatic private external fun nativeComputeShiftPace(payload: ByteArray): ByteArray?
 
     data class BulkTapAnomaly(
         val kind: Int, // 1=bulk_tap, 2=speed

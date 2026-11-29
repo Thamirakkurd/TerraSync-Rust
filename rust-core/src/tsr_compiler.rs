@@ -271,7 +271,6 @@ impl TsrCompiler {
             return Err(format!("Failed writing TSR graph: {e}"));
         }
 
-        let _ = fs::remove_file(out_path);
         if fs::rename(part_path, out_path).is_err() {
             fs::copy(part_path, out_path)
                 .map_err(|e| format!("Failed finalizing TSR file: {e}"))?;

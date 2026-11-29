@@ -10,12 +10,6 @@ impl<'a> BinReader<'a> {
         Self { buf, pos: 0 }
     }
 
-    fn read_u8(&mut self) -> Option<u8> {
-        let b = *self.buf.get(self.pos)?;
-        self.pos += 1;
-        Some(b)
-    }
-
     fn read_i32(&mut self) -> Option<i32> {
         let slice = self.buf.get(self.pos..self.pos + 4)?;
         self.pos += 4;
@@ -34,11 +28,6 @@ impl<'a> BinReader<'a> {
         Some(f32::from_le_bytes(slice.try_into().ok()?))
     }
 
-    fn read_f64(&mut self) -> Option<f64> {
-        let slice = self.buf.get(self.pos..self.pos + 8)?;
-        self.pos += 8;
-        Some(f64::from_le_bytes(slice.try_into().ok()?))
-    }
 }
 
 /// Decodes Android ARGB_8888 Terrarium PNG pixels into an (n+1)x(n+1) elevation Float grid.
@@ -92,19 +81,8 @@ pub fn build_contours_geojson_batch(payload: &[u8]) -> Option<Vec<u8>> {
         }
 
         let lines = crate::contour::extract_contours(&elev, z, x, y, n as usize, step, major_step);
-        let encoded = crate::contour::encode_contours(&lines);
-        let mut lr = BinReader::new(&encoded);
-        let line_count = lr.read_u32()? as usize;
-
-        for _ in 0..line_count {
-            let is_major = lr.read_u8()? != 0;
-            let level = lr.read_i32()?;
-            let pt_count = lr.read_u32()? as usize;
-            if pt_count < 2 {
-                for _ in 0..pt_count {
-                    let _ = lr.read_f64()?;
-                    let _ = lr.read_f64()?;
-                }
+        for line in &lines {
+            if line.points.len() < 2 {
                 continue;
             }
             if !first_feat {
@@ -112,9 +90,7 @@ pub fn build_contours_geojson_batch(payload: &[u8]) -> Option<Vec<u8>> {
             }
             first_feat = false;
             out.extend_from_slice(br#"{"type":"Feature","geometry":{"type":"LineString","coordinates":["#);
-            for i in 0..pt_count {
-                let lng = lr.read_f64()?;
-                let lat = lr.read_f64()?;
+            for (i, &(lng, lat)) in line.points.iter().enumerate() {
                 if i > 0 {
                     out.push(b',');
                 }
@@ -122,8 +98,9 @@ pub fn build_contours_geojson_batch(payload: &[u8]) -> Option<Vec<u8>> {
             }
             let _ = write!(
                 &mut out,
-                r#"]}},"properties":{{"isMajor":{},"ele":"{level}"}}}}"#,
-                if is_major { "true" } else { "false" }
+                r#"]}},"properties":{{"isMajor":{},"ele":"{}"}}}}"#,
+                if line.is_major { "true" } else { "false" },
+                line.level
             );
         }
     }

@@ -210,7 +210,8 @@ object BackupManager {
 
     private fun restorePrefs(ctx: Context, root: JSONObject) {
         val sp = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val ed = sp.edit()
+        val preservedDeviceId = sp.getString("device_id", null)
+        val ed = sp.edit().clear()
         val keys = root.keys()
         while (keys.hasNext()) {
             val k = keys.next()
@@ -231,6 +232,7 @@ object BackupManager {
                 }
             }
         }
+        if (!preservedDeviceId.isNullOrBlank()) ed.putString("device_id", preservedDeviceId)
         ed.commit()
     }
 }

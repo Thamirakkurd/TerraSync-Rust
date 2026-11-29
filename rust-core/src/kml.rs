@@ -27,6 +27,7 @@ const GENERIC_META_KEYS: &[&str] = &[
     "edited_by",
     "edited_at",
     "edit_history",
+    "assigned_team",
 ];
 
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -42,6 +43,7 @@ pub struct NativePin {
     pub edited_at: i64,
     pub edit_history: String,
     pub folder_path: String,
+    pub assigned_team: String,
 }
 
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -613,6 +615,7 @@ impl ParserState {
             .unwrap_or(false);
 
         let raw_desc_from_meta = self.pm_meta.get("ts_raw_description").cloned();
+        let restored_assigned_team = self.pm_meta.get("ts_assigned_team").or_else(|| self.pm_generic.get("assigned_team")).cloned().unwrap_or_default();
 
         let resolved_folder_path = self
             .pm_meta
@@ -727,6 +730,7 @@ impl ParserState {
                 edited_at: restored_edited_at,
                 edit_history: restored_history.clone(),
                 folder_path: resolved_folder_path.clone(),
+                assigned_team: restored_assigned_team.clone(),
             });
         }
 
@@ -831,6 +835,10 @@ pub fn encode_parsed_kml(parsed: &ParsedKmlData) -> Vec<u8> {
         write_str(&mut out, &tr.name);
         write_str(&mut out, &tr.coords);
         write_str(&mut out, &tr.folder_path);
+    }
+    out.extend_from_slice(b"TSAT");
+    for pin in &parsed.pins {
+        write_str(&mut out, &pin.assigned_team);
     }
     out
 }

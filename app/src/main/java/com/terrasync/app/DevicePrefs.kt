@@ -399,8 +399,10 @@ object DevicePrefs {
     fun setThemeMode(ctx: Context, mode: String) = prefs(ctx).edit().putString(KEY_THEME_MODE, mode).apply()
 
     fun isReducedMotion(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_REDUCED_MOTION, false)
-    fun setReducedMotion(ctx: Context, enabled: Boolean) =
+    fun setReducedMotion(ctx: Context, enabled: Boolean) {
         prefs(ctx).edit().putBoolean(KEY_REDUCED_MOTION, enabled).apply()
+        UiAnimations.invalidateReducedMotionCache()
+    }
 
     fun isShowExtraMapTools(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_SHOW_EXTRA_MAP_TOOLS, false)
     fun setShowExtraMapTools(ctx: Context, show: Boolean) = prefs(ctx).edit().putBoolean(KEY_SHOW_EXTRA_MAP_TOOLS, show).apply()

@@ -251,7 +251,8 @@ class MapToolsController(
             return
         }
         lastLassoAllInsideIds = inside.map { it.id }
-        val unsentInside = inside.filter { !DevicePrefs.isPinLocalSent(activity, it.id) }
+        val localSentSet = if (viewModel.hideSentPins) sentIds else DevicePrefs.getLocalSentPinIds(activity)
+        val unsentInside = inside.filter { it.id !in localSentSet }
         if (unsentInside.isEmpty()) {
             viewModel.clearLassoSelection()
             lassoOverlay.clearLoop()

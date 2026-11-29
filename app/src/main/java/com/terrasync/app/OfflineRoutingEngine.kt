@@ -1089,7 +1089,6 @@ object OfflineRoutingEngine {
             }
 
             checkCancelled()
-            if (outFile.exists()) outFile.delete()
             if (!partFile.renameTo(outFile)) {
                 partFile.copyTo(outFile, overwrite = true)
                 partFile.delete()
@@ -1276,7 +1275,6 @@ object OfflineRoutingEngine {
                                     readTsrHeaderFromStream(fileName, partFile.length(), fis)
                                 }
                                 if (validated != null && validated.nodeCount > 0 && validated.edgeCount > 0) {
-                                    if (outFile.exists()) outFile.delete()
                                     if (!partFile.renameTo(outFile)) {
                                         partFile.copyTo(outFile, overwrite = true)
                                         partFile.delete()
@@ -1290,7 +1288,7 @@ object OfflineRoutingEngine {
                                 } else {
                                     partFile.delete()
                                 }
-                            } else {
+                            } else if (ParallelFileDownloader.readPartialProgress(partFile) == null) {
                                 partFile.delete()
                             }
                         } catch (_: ParallelFileDownloader.CancelledException) {
@@ -1300,7 +1298,7 @@ object OfflineRoutingEngine {
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: Exception) {
-                            partFile.delete()
+                            if (ParallelFileDownloader.readPartialProgress(partFile) == null) partFile.delete()
                             if (job.cancelled.get()) throw CancelledSignal()
                             // Fall back to Overpass below
                         } finally {
@@ -1400,7 +1398,6 @@ object OfflineRoutingEngine {
                                         }
                                         checkCancelled()
                                         if (bytesWritten > 64L) {
-                                            outFile.delete()
                                             if (!partFile.renameTo(outFile)) {
                                                 partFile.copyTo(outFile, overwrite = true)
                                                 partFile.delete()
@@ -1632,7 +1629,7 @@ object OfflineRoutingEngine {
         if (startNode == endNode) {
             val geom = listOf(startLng to startLat, endLng to endLat)
             val d = RoutingEngine.haversineMeters(startLat, startLng, endLat, endLng)
-            val steps = listOf(NavStep("Arrive at destination", "🏁", d, endLat, endLng, d))
+            val steps = listOf(NavStep("Arrive at destination", "\uD83C\uDFC1", d, endLat, endLng, d))
             return NavRoute(geom, d, d / 5.0, steps, mode, "Offline") to null
         }
 
@@ -1879,7 +1876,7 @@ object OfflineRoutingEngine {
     ): List<NavStep> {
         val steps = ArrayList<NavStep>()
         if (edges.isEmpty()) {
-            steps.add(NavStep("Arrive at destination", "🏁", totalDist, endLat, endLng, totalDist))
+            steps.add(NavStep("Arrive at destination", "\uD83C\uDFC1", totalDist, endLat, endLng, totalDist))
             return steps
         }
         val firstRoad = g.names.getOrElse(g.edgeNameIdx[edges.first()]) { "" }
@@ -1923,7 +1920,7 @@ object OfflineRoutingEngine {
                 lastStepDist = distHere
             }
         }
-        steps.add(NavStep("Arrive at destination", "🏁", (totalDist - lastStepDist).coerceAtLeast(0.0), endLat, endLng, totalDist))
+        steps.add(NavStep("Arrive at destination", "\uD83C\uDFC1", (totalDist - lastStepDist).coerceAtLeast(0.0), endLat, endLng, totalDist))
         return steps
     }
 }

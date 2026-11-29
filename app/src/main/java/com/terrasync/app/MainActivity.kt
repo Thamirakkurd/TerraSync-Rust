@@ -61,6 +61,14 @@ class MainActivity : AppCompatActivity() {
             20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2640.0, 5280.0, 10560.0,
             26400.0, 52800.0, 105600.0, 264000.0
         )
+        private val SCALE_LABELS_METRIC = arrayOf(
+            "5 m", "10 m", "20 m", "50 m", "100 m", "200 m", "500 m", "1 km", "2 km", "5 km",
+            "10 km", "20 km", "50 km", "100 km", "200 km"
+        )
+        private val SCALE_LABELS_IMPERIAL = arrayOf(
+            "20 ft", "50 ft", "100 ft", "200 ft", "500 ft", "1000 ft", "0.5 mi", "1 mi", "2 mi",
+            "5 mi", "10 mi", "20 mi", "50 mi"
+        )
     }
 
     private lateinit var mapView: MapView
@@ -191,6 +199,8 @@ class MainActivity : AppCompatActivity() {
     internal var cachedSpeedUnit: SpeedUnit = SpeedUnit.METRIC
     internal var lastScaleLabel: String = ""
     internal var lastScaleWidthPx: Int = -1
+    private var lastScaleZoom: Double = Double.NaN
+    private var lastScaleLat: Double = Double.NaN
     private var isFollowingGps: Boolean
         get() = viewModel.isFollowingGps
         set(value) { viewModel.isFollowingGps = value }
@@ -288,6 +298,24 @@ class MainActivity : AppCompatActivity() {
                                     AppExecutors.postMain {
                                         if (isFinishing || isDestroyed) return@postMain
                                         res.onSuccess { restored ->
+                                            visibleStatuses = DevicePrefs.getVisibleStatuses(this).toMutableSet()
+                                            hideSentPins = DevicePrefs.isHideSentPins(this)
+                                            selectedTeamFilter = DevicePrefs.getSelectedTeamFilter(this)
+                                            mapStyleMode = DevicePrefs.getMapStyleMode(this)
+                                            travelMode = DevicePrefs.getTravelMode(this)
+                                            cachedScaleBarEnabled = DevicePrefs.isScaleBarEnabled(this)
+                                            cachedSpeedUnit = DevicePrefs.getSpeedUnit(this)
+                                            lastScaleLabel = ""
+                                            lastScaleWidthPx = -1
+                                            UiAnimations.invalidateReducedMotionCache()
+                                            RustCoreBridge.clearGeoPinsCache()
+                                            lastPinsRenderKey = null
+                                            applyMapChromeTheme()
+                                            refreshLocalizedChrome()
+                                            applyKeepAwakeFlag()
+                                            applyExtraMapToolsVisibility()
+                                            applyZoomButtonsVisibility()
+                                            loadMapStyle()
                                             repository.refreshJoinedSync()
                                             repository.applyMergedFolders()
                                             renderMapData()
@@ -408,6 +436,11 @@ class MainActivity : AppCompatActivity() {
                 if (!isFinishing && !isDestroyed) {
                     onRepositorySnapshotUpdated(snap)
                 }
+            }
+        }
+        LocalFolderStore.onWriteError = { err ->
+            AppExecutors.postMain {
+                if (!isFinishing && !isDestroyed) Toast.makeText(this, "Local save failed: $err", Toast.LENGTH_LONG).show()
             }
         }
         LocalFolderStore.preloadAsync(applicationContext) {
@@ -905,8 +938,9 @@ class MainActivity : AppCompatActivity() {
             updateCompassForBearing(m.cameraPosition.bearing, animate = false)
 
             m.addOnCameraMoveListener {
-                updateScaleBar()
-                updateCompassForBearing(m.cameraPosition.bearing, animate = true)
+                val cam = m.cameraPosition
+                updateScaleBar(cam)
+                updateCompassForBearing(cam.bearing, animate = true)
                 if (isLassoMode && lassoPendingPinIds.isNotEmpty()) {
                     mapToolsController.clearLassoSelection()
                 }
@@ -1972,6 +2006,10 @@ class MainActivity : AppCompatActivity() {
         expandToFit: Boolean = false
     ) {
         activeSheetPeekDp = peekDp
+        val sheetDir = if (AppStrings.isRtl(this)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        inScreenSheet.layoutDirection = sheetDir
+        sheetContent.layoutDirection = sheetDir
+        if (::sheetStickyHeader.isInitialized) sheetStickyHeader.layoutDirection = sheetDir
         val bottomClearance = maxOf(navBarInsetBottom, imeInsetBottom)
         val screenH = resources.displayMetrics.heightPixels
         val maxSheetH = (screenH - statusBarInsetTop - dp(12)).coerceAtLeast(dp(240))
@@ -2099,7 +2137,7 @@ class MainActivity : AppCompatActivity() {
         btnStatusFilter.setColorFilter(color)
     }
 
-    internal fun updateScaleBar() {
+    internal fun updateScaleBar(camArg: CameraPosition? = null) {
         if (::scaleBarContainer.isInitialized) {
             if (!cachedScaleBarEnabled) {
                 if (scaleBarContainer.visibility != View.GONE) scaleBarContainer.visibility = View.GONE
@@ -2109,7 +2147,14 @@ class MainActivity : AppCompatActivity() {
             }
         }
         val m = map ?: return
-        val center = m.cameraPosition.target ?: return
+        val cam = camArg ?: m.cameraPosition
+        val center = cam.target ?: return
+        if (lastScaleWidthPx >= 0 && lastScaleZoom.isFinite() && lastScaleLat.isFinite() &&
+            kotlin.math.abs(cam.zoom - lastScaleZoom) < 0.005 &&
+            kotlin.math.abs(center.latitude - lastScaleLat) < 0.05
+        ) return
+        lastScaleZoom = cam.zoom
+        lastScaleLat = center.latitude
         val mpp = m.projection.getMetersPerPixelAtLatitude(center.latitude)
         if (mpp <= 0.0 || !mpp.isFinite()) return
         val density = resources.displayMetrics.density
@@ -2120,24 +2165,20 @@ class MainActivity : AppCompatActivity() {
         val widthPx: Int
         if (cachedSpeedUnit == SpeedUnit.IMPERIAL) {
             val maxFt = maxMeters * 3.28084
-            var chosenFt = SCALE_STEPS_IMPERIAL[0]
-            for (s in SCALE_STEPS_IMPERIAL) {
-                if (s <= maxFt) chosenFt = s else break
+            var chosenIdx = 0
+            for (i in SCALE_STEPS_IMPERIAL.indices) {
+                if (SCALE_STEPS_IMPERIAL[i] <= maxFt) chosenIdx = i else break
             }
-            val chosenMeters = chosenFt / 3.28084
+            val chosenMeters = SCALE_STEPS_IMPERIAL[chosenIdx] / 3.28084
             widthPx = (chosenMeters / mpp).toInt().coerceIn(dp(32), dp(120))
-            label = when {
-                chosenFt >= 5280.0 -> "${(chosenFt / 5280.0).toInt()} mi"
-                chosenFt == 2640.0 -> "0.5 mi"
-                else -> "${chosenFt.toInt()} ft"
-            }
+            label = SCALE_LABELS_IMPERIAL[chosenIdx]
         } else {
-            var chosen = SCALE_STEPS_METRIC[0]
-            for (s in SCALE_STEPS_METRIC) {
-                if (s <= maxMeters) chosen = s else break
+            var chosenIdx = 0
+            for (i in SCALE_STEPS_METRIC.indices) {
+                if (SCALE_STEPS_METRIC[i] <= maxMeters) chosenIdx = i else break
             }
-            widthPx = (chosen / mpp).toInt().coerceIn(dp(32), dp(120))
-            label = if (chosen >= 1000.0) "${(chosen / 1000.0).toInt()} km" else "${chosen.toInt()} m"
+            widthPx = (SCALE_STEPS_METRIC[chosenIdx] / mpp).toInt().coerceIn(dp(32), dp(120))
+            label = SCALE_LABELS_METRIC[chosenIdx]
         }
 
         if (label != lastScaleLabel) {
@@ -2199,7 +2240,6 @@ class MainActivity : AppCompatActivity() {
         livePinListRefresh = null
         liveEditHistoryRefresh = null
         offlineMaps.setStateListener(null)
-        offlineMaps.setOnMapPackInstalledListener(null)
         hideSoftKeyboard()
         pageOverlayContainer.setBackgroundColor(currentPalette().pageBackdrop)
         val backView = builder()
@@ -2434,6 +2474,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         isActivityResumed = true
+        UiAnimations.refreshReducedMotionCache(this)
         backCallback?.isEnabled = true
         mapView.onResume()
         MapLibre.setConnected(true)
@@ -2482,6 +2523,7 @@ class MainActivity : AppCompatActivity() {
         if (::undoController.isInitialized) undoController.dismiss(animate = false)
         contourManager.destroy()
         offlineMaps.setStateListener(null)
+        offlineMaps.setOnMapPackInstalledListener(null)
         if (::searchController.isInitialized) searchController.destroy()
         if (::mapToolsController.isInitialized) mapToolsController.destroy()
         if (::navigationController.isInitialized) navigationController.destroy()

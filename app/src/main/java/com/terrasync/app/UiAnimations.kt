@@ -39,16 +39,29 @@ object UiAnimations {
     private const val TAG_EXITING = "terrasync_exiting_view"
     private val pressAttached = java.util.Collections.newSetFromMap(java.util.WeakHashMap<View, Boolean>())
 
-    fun isReducedMotion(ctx: Context): Boolean {
-        if (DevicePrefs.isReducedMotion(ctx)) return true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ValueAnimator.areAnimatorsEnabled()) {
-            return true
-        }
-        val scale = runCatching {
-            Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-        }.getOrDefault(1f)
-        return scale == 0f
+    @Volatile private var cachedReducedMotion: Boolean? = null
+
+    fun invalidateReducedMotionCache() {
+        cachedReducedMotion = null
     }
+
+    fun refreshReducedMotionCache(ctx: Context): Boolean {
+        val reduced = if (DevicePrefs.isReducedMotion(ctx)) {
+            true
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ValueAnimator.areAnimatorsEnabled()) {
+            true
+        } else {
+            val scale = runCatching {
+                Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+            }.getOrDefault(1f)
+            scale == 0f
+        }
+        cachedReducedMotion = reduced
+        return reduced
+    }
+
+    fun isReducedMotion(ctx: Context): Boolean =
+        cachedReducedMotion ?: refreshReducedMotionCache(ctx)
 
     /** Crisp tactile haptic confirmation on high-value field actions (respects OS touch feedback settings). */
     fun hapticConfirm(view: View?) {

@@ -130,6 +130,7 @@ class SheetImportController(
                                 loadSheetAndShowMapper(wb, which)
                             }
                             .setNegativeButton("Cancel") { _, _ -> tempFile.delete() }
+                            .setOnCancelListener { tempFile.delete() }
                             .create(),
                         false
                     )
@@ -625,7 +626,7 @@ class SheetImportController(
         }
 
         val cbDedup = CheckBox(activity).apply {
-            text = "Skip duplicate pins (same name or within ~2m)"
+            text = "Skip duplicate pins (same coords within ~2m)"
             isChecked = skipDuplicates
             textSize = 13f
             setTextColor(p.textPrimary)
@@ -637,7 +638,6 @@ class SheetImportController(
         fun buildGroupedPinSets(baseTitle: String): List<Pair<String, List<PinItem>>> {
             val now = System.currentTimeMillis()
             val buckets = LinkedHashMap<String, ArrayList<PinItem>>()
-            val seenNames = HashSet<String>()
             val seenCoordKeys = HashSet<Long>()
             for (i in table.rows.indices) {
                 val r = table.rows[i]
@@ -645,11 +645,8 @@ class SheetImportController(
                 val ll = extractLatLng(r) ?: continue
                 val name = buildPinName(r, i)
                 if (skipDuplicates) {
-                    val normName = name.lowercase(Locale.ROOT)
                     val coordKey = (Math.round(ll.first * 50_000.0) shl 28) xor (Math.round(ll.second * 50_000.0) and 0x0FFFFFFFL)
-                    if (normName in seenNames || coordKey in seenCoordKeys) continue
-                    seenNames.add(normName)
-                    seenCoordKeys.add(coordKey)
+                    if (!seenCoordKeys.add(coordKey)) continue
                 }
                 val desc = buildPinDesc(r)
                 val grpVal = if (groupByCol >= 0) r.getOrElse(groupByCol) { "" }.trim() else ""
@@ -852,21 +849,21 @@ class SheetImportController(
                     parser.setInput(stream, "UTF-8")
                     var ev = parser.eventType
                     var inSi = false
+                    var inPhonetic = false
                     val sb = StringBuilder()
                     while (ev != XmlPullParser.END_DOCUMENT) {
                         when (ev) {
                             XmlPullParser.START_TAG -> {
-                                if (parser.name == "si") {
-                                    inSi = true
-                                    sb.setLength(0)
-                                } else if (inSi && parser.name == "t") {
-                                    sb.append(parser.nextText())
+                                when (parser.name) {
+                                    "si" -> { inSi = true; inPhonetic = false; sb.setLength(0) }
+                                    "rPh" -> inPhonetic = true
+                                    "t" -> if (inSi && !inPhonetic) sb.append(parser.nextText())
                                 }
                             }
                             XmlPullParser.END_TAG -> {
-                                if (parser.name == "si") {
-                                    sharedStrings.add(sb.toString())
-                                    inSi = false
+                                when (parser.name) {
+                                    "rPh" -> inPhonetic = false
+                                    "si" -> { sharedStrings.add(sb.toString()); inSi = false; inPhonetic = false }
                                 }
                             }
                         }
@@ -875,7 +872,9 @@ class SheetImportController(
                 }
             }
 
-            val sheetEntry = zip.getEntry("xl/worksheets/sheet${sheetIdx + 1}.xml")
+            val resolvedSheetPath = resolveXlsxSheetEntryPath(zip, sheetIdx)
+            val sheetEntry = resolvedSheetPath?.let { zip.getEntry(it) }
+                ?: zip.getEntry("xl/worksheets/sheet${sheetIdx + 1}.xml")
                 ?: zip.entries().asSequence().firstOrNull { it.name.startsWith("xl/worksheets/sheet") && it.name.endsWith(".xml") }
                 ?: return SheetTable(sheetName, emptyList(), emptyList())
 
@@ -886,6 +885,8 @@ class SheetImportController(
                 var curRow = ArrayList<String>()
                 var cellType = ""
                 var cellColIdx = -1
+                val cellBuf = StringBuilder()
+                var cellHasVal = false
 
                 while (ev != XmlPullParser.END_DOCUMENT) {
                     when (ev) {
@@ -895,18 +896,26 @@ class SheetImportController(
                                 cellType = parser.getAttributeValue(null, "t") ?: ""
                                 val ref = parser.getAttributeValue(null, "r") ?: ""
                                 cellColIdx = parseColIndex(ref)
+                                cellBuf.setLength(0)
+                                cellHasVal = false
                             }
                             "v", "t" -> {
                                 val rawVal = parser.nextText()
                                 val decoded = if (cellType == "s") {
                                     rawVal.toIntOrNull()?.let { sharedStrings.getOrNull(it) } ?: rawVal
                                 } else rawVal
-                                val targetIdx = if (cellColIdx >= 0) cellColIdx else curRow.size
-                                while (curRow.size <= targetIdx) curRow.add("")
-                                curRow[targetIdx] = decoded
+                                cellBuf.append(decoded)
+                                cellHasVal = true
                             }
                         }
-                        XmlPullParser.END_TAG -> if (parser.name == "row") {
+                        XmlPullParser.END_TAG -> when (parser.name) {
+                            "c" -> if (cellHasVal) {
+                                val targetIdx = if (cellColIdx >= 0) cellColIdx else curRow.size
+                                while (curRow.size <= targetIdx) curRow.add("")
+                                curRow[targetIdx] = cellBuf.toString()
+                                cellHasVal = false
+                            }
+                            "row" -> {
                             if (curRow.any { it.isNotBlank() }) {
                                 if (headers.isEmpty()) {
                                     headers = curRow.mapIndexed { i, h -> h.trim().ifBlank { "Col ${i + 1}" } }
@@ -915,12 +924,57 @@ class SheetImportController(
                                 }
                             }
                         }
+                        }
                     }
                     ev = parser.next()
                 }
             }
         }
         return SheetTable(sheetName, headers, rows)
+    }
+
+    private fun resolveXlsxSheetEntryPath(zip: ZipFile, sheetIdx: Int): String? {
+        val wbEntry = zip.getEntry("xl/workbook.xml") ?: return null
+        var targetRid: String? = null
+        zip.getInputStream(wbEntry).use { stream ->
+            val parser = Xml.newPullParser()
+            parser.setInput(stream, "UTF-8")
+            var ev = parser.eventType
+            var idx = 0
+            while (ev != XmlPullParser.END_DOCUMENT) {
+                if (ev == XmlPullParser.START_TAG && parser.name == "sheet") {
+                    if (idx == sheetIdx) {
+                        for (a in 0 until parser.attributeCount) {
+                            val local = parser.getAttributeName(a)?.substringAfterLast(':')
+                            if (local == "id") {
+                                targetRid = parser.getAttributeValue(a)
+                                break
+                            }
+                        }
+                        break
+                    }
+                    idx++
+                }
+                ev = parser.next()
+            }
+        }
+        val rid = targetRid?.takeIf { it.isNotBlank() } ?: return null
+        val relsEntry = zip.getEntry("xl/_rels/workbook.xml.rels") ?: return null
+        zip.getInputStream(relsEntry).use { stream ->
+            val parser = Xml.newPullParser()
+            parser.setInput(stream, "UTF-8")
+            var ev = parser.eventType
+            while (ev != XmlPullParser.END_DOCUMENT) {
+                if (ev == XmlPullParser.START_TAG && parser.name == "Relationship") {
+                    if (parser.getAttributeValue(null, "Id") == rid) {
+                        val rawTarget = parser.getAttributeValue(null, "Target")?.trimStart('/') ?: return null
+                        return if (rawTarget.startsWith("xl/")) rawTarget else "xl/$rawTarget"
+                    }
+                }
+                ev = parser.next()
+            }
+        }
+        return null
     }
 
     private fun parseColIndex(cellRef: String): Int {
@@ -947,11 +1001,20 @@ class SheetImportController(
                 else -> ','
             }
             headers = splitCsvLine(cleanFirst, sep).mapIndexed { i, h -> h.trim().ifBlank { "Col ${i + 1}" } }
+            val recordBuf = StringBuilder()
+            var inQuotedRecord = false
             var line = br.readLine()
             while (line != null) {
-                if (line.isNotBlank()) rows.add(splitCsvLine(line, sep))
+                if (inQuotedRecord) recordBuf.append('\n') else recordBuf.setLength(0)
+                recordBuf.append(line)
+                for (ch in line) if (ch == '"') inQuotedRecord = !inQuotedRecord
+                if (!inQuotedRecord) {
+                    val fullRec = recordBuf.toString()
+                    if (fullRec.isNotBlank()) rows.add(splitCsvLine(fullRec, sep))
+                }
                 line = br.readLine()
             }
+            if (inQuotedRecord && recordBuf.isNotBlank()) rows.add(splitCsvLine(recordBuf.toString(), sep))
         }
         return SheetTable(sheetName, headers, rows)
     }

@@ -123,17 +123,25 @@ object ParallelFileDownloader {
         totalBytes: Long,
         numParts: Int,
         partDone: LongArray,
-        lock: Any
+        stateLock: Any,
+        ioLock: Any,
+        etag: String = "",
+        lastModified: String = ""
     ) {
-        synchronized(lock) {
+        val snap = synchronized(stateLock) { partDone.clone() }
+        synchronized(ioLock) {
             runCatching {
                 val arr = JSONArray()
-                for (v in partDone) arr.put(v)
+                for (v in snap) arr.put(v)
                 val obj = JSONObject()
                     .put("mode", "parallel")
                     .put("totalBytes", totalBytes)
                     .put("numParts", numParts)
                     .put("partDone", arr)
+                    .apply {
+                        if (etag.isNotBlank()) put("etag", etag)
+                        if (lastModified.isNotBlank()) put("lastModified", lastModified)
+                    }
                 val tmp = File(metaFile.parentFile, "${metaFile.name}.tmp")
                 tmp.writeText(obj.toString(), Charsets.UTF_8)
                 if (!tmp.renameTo(metaFile)) {
@@ -144,12 +152,16 @@ object ParallelFileDownloader {
         }
     }
 
-    private fun writeSingleMeta(metaFile: File, totalBytes: Long, downloaded: Long) {
+    private fun writeSingleMeta(metaFile: File, totalBytes: Long, downloaded: Long, etag: String = "", lastModified: String = "") {
         runCatching {
             val obj = JSONObject()
                 .put("mode", "single")
                 .put("totalBytes", totalBytes)
                 .put("downloaded", downloaded)
+                .apply {
+                    if (etag.isNotBlank()) put("etag", etag)
+                    if (lastModified.isNotBlank()) put("lastModified", lastModified)
+                }
             val tmp = File(metaFile.parentFile, "${metaFile.name}.tmp")
             tmp.writeText(obj.toString(), Charsets.UTF_8)
             if (!tmp.renameTo(metaFile)) {
@@ -200,13 +212,22 @@ object ParallelFileDownloader {
             }
         }
 
-        fun loadExistingParallelPartDone(totalBytes: Long, numParts: Int, chunkSize: Long): LongArray? {
+        fun validatorMatches(obj: JSONObject, etag: String, lastMod: String): Boolean {
+            val savedEtag = obj.optString("etag", "")
+            val savedLm = obj.optString("lastModified", "")
+            if (etag.isNotBlank() && savedEtag.isNotBlank() && savedEtag != etag) return false
+            if (lastMod.isNotBlank() && savedLm.isNotBlank() && savedLm != lastMod) return false
+            return true
+        }
+
+        fun loadExistingParallelPartDone(totalBytes: Long, numParts: Int, chunkSize: Long, etag: String, lastMod: String): LongArray? {
             if (!partFile.exists() || partFile.length() != totalBytes || !metaFile.exists()) return null
             return runCatching {
                 val obj = JSONObject(metaFile.readText(Charsets.UTF_8))
                 if (obj.optString("mode") != "parallel") return null
                 if (obj.optLong("totalBytes", -1L) != totalBytes) return null
                 if (obj.optInt("numParts", -1) != numParts) return null
+                if (!validatorMatches(obj, etag, lastMod)) return null
                 val arr = obj.optJSONArray("partDone") ?: return null
                 if (arr.length() != numParts) return null
                 LongArray(numParts) { idx ->
@@ -218,19 +239,20 @@ object ParallelFileDownloader {
             }.getOrNull()
         }
 
-        fun downloadParallelRanges(finalUrl: String, totalBytes: Long): Boolean {
+        fun downloadParallelRanges(finalUrl: String, totalBytes: Long, etag: String, lastMod: String): Boolean {
             val numParts = 4
             val chunkSize = totalBytes / numParts
-            val existingDone = loadExistingParallelPartDone(totalBytes, numParts, chunkSize)
+            val existingDone = loadExistingParallelPartDone(totalBytes, numParts, chunkSize, etag, lastMod)
             val partDone = existingDone ?: LongArray(numParts)
             val metaLock = Any()
+            val metaIoLock = Any()
 
             if (existingDone == null) {
                 clearPartialFiles(partFile)
                 RandomAccessFile(partFile, "rw").use { raf ->
                     raf.setLength(totalBytes)
                 }
-                writeParallelMeta(metaFile, totalBytes, numParts, partDone, metaLock)
+                writeParallelMeta(metaFile, totalBytes, numParts, partDone, metaLock, metaIoLock, etag, lastMod)
             }
 
             val initialBytes = partDone.sum()
@@ -262,58 +284,87 @@ object ParallelFileDownloader {
                     continue
                 }
 
-                val resumeStart = rangeStart + alreadyDone
                 val worker = Thread({
                     var partCall: Call? = null
                     var writtenPart = alreadyDone
                     try {
-                        checkCancelled()
-                        val req = Request.Builder()
-                            .url(finalUrl)
-                            .header("Range", "bytes=$resumeStart-$rangeEnd")
-                            .get()
-                            .build()
-                        val activeCall = client.newCall(req)
-                        partCall = activeCall
-                        handle.registerCall(activeCall)
-                        checkCancelled()
-                        activeCall.execute().use { resp ->
-                            val body = resp.body
-                            if (resp.code != 206 || body == null) {
-                                throw IOException("Range HTTP ${resp.code}")
-                            }
-                            val buf = ByteArray(64 * 1024)
-                            BufferedInputStream(body.byteStream(), 64 * 1024).use { input ->
-                                RandomAccessFile(partFile, "rw").use { raf ->
-                                    raf.seek(resumeStart)
-                                    while (true) {
-                                        checkCancelled()
-                                        if (firstFailure.get() != null) return@use
-                                        val n = input.read(buf)
-                                        if (n <= 0) break
-                                        raf.write(buf, 0, n)
-                                        writtenPart += n
-                                        synchronized(metaLock) { partDone[partIdx] = writtenPart }
-                                        val totalDone = downloaded.addAndGet(n.toLong())
-                                        val now = SystemClock.elapsedRealtime()
-                                        val prevFlush = lastMetaFlushMs.get()
-                                        if (now - prevFlush >= 500L && lastMetaFlushMs.compareAndSet(prevFlush, now)) {
-                                            writeParallelMeta(metaFile, totalBytes, numParts, partDone, metaLock)
+                        var lastPartErr: Throwable? = null
+                        for (attempt in 0..2) {
+                            checkCancelled()
+                            if (firstFailure.get() != null) break
+                            val reqStart = rangeStart + writtenPart
+                            if (reqStart > rangeEnd) break
+                            val reqUrl = if (attempt == 0) finalUrl else url
+                            try {
+                                val req = Request.Builder()
+                                        .url(reqUrl)
+                                        .header("Range", "bytes=$reqStart-$rangeEnd")
+                                        .get()
+                                        .build()
+                                val activeCall = client.newCall(req)
+                                partCall = activeCall
+                                handle.registerCall(activeCall)
+                                checkCancelled()
+                                activeCall.execute().use { resp ->
+                                        val body = resp.body
+                                        if (resp.code != 206 || body == null) {
+                                                throw IOException("Range HTTP ${resp.code}")
                                         }
-                                        val pct = ((totalDone * 98L) / totalBytes).toInt().coerceIn(0, 98)
-                                        onProgress(
-                                            totalDone,
-                                            totalBytes,
-                                            pct,
-                                            "Downloading $label (${formatSize(totalDone)} / ${formatSize(totalBytes)} • ${formatSpeed(totalDone - initialBytes)})",
-                                            false
-                                        )
-                                    }
+                                        val buf = ByteArray(64 * 1024)
+                                        BufferedInputStream(body.byteStream(), 64 * 1024).use { input ->
+                                                RandomAccessFile(partFile, "rw").use { raf ->
+                                                        raf.seek(reqStart)
+                                                        try {
+                                                            while (true) {
+                                                                    checkCancelled()
+                                                                    if (firstFailure.get() != null) return@use
+                                                                    val n = input.read(buf)
+                                                                    if (n <= 0) break
+                                                                    raf.write(buf, 0, n)
+                                                                    writtenPart += n
+                                                                    synchronized(metaLock) { partDone[partIdx] = writtenPart }
+                                                                    val totalDone = downloaded.addAndGet(n.toLong())
+                                                                    val now = SystemClock.elapsedRealtime()
+                                                                    val prevFlush = lastMetaFlushMs.get()
+                                                                    if (now - prevFlush >= 500L && lastMetaFlushMs.compareAndSet(prevFlush, now)) {
+                                                                            writeParallelMeta(metaFile, totalBytes, numParts, partDone, metaLock, metaIoLock, etag, lastMod)
+                                                                    }
+                                                                    val pct = ((totalDone * 98L) / totalBytes).toInt().coerceIn(0, 98)
+                                                                    onProgress(
+                                                                            totalDone,
+                                                                            totalBytes,
+                                                                            pct,
+                                                                            "Downloading $label (${formatSize(totalDone)} / ${formatSize(totalBytes)} • ${formatSpeed(totalDone - initialBytes)})",
+                                                                            false
+                                                                    )
+                                                            }
+                                                        } finally {
+                                                            runCatching { raf.fd.sync() }
+                                                        }
+                                                }
+                                        }
                                 }
+                                partCall?.let { handle.unregisterCall(it) }
+                                partCall = null
+                                if (firstFailure.get() != null || writtenPart == expectedPart) {
+                                    lastPartErr = null
+                                    break
+                                }
+                                lastPartErr = IOException("Truncated range ($writtenPart/$expectedPart)")
+                            } catch (ce: CancelledException) {
+                                throw ce
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (ioe: Throwable) {
+                                partCall?.let { handle.unregisterCall(it) }
+                                partCall = null
+                                if (handle.cancelled.get()) throw CancelledException()
+                                lastPartErr = ioe
+                                if (attempt < 2) runCatching { Thread.sleep(600L * (attempt + 1)) }
                             }
                         }
                         if (firstFailure.get() == null && writtenPart != expectedPart) {
-                            throw IOException("Truncated range ($writtenPart/$expectedPart)")
+                                throw (lastPartErr ?: IOException("Truncated range ($writtenPart/$expectedPart)"))
                         }
                     } catch (tErr: Throwable) {
                         synchronized(metaLock) { partDone[partIdx] = writtenPart }
@@ -323,7 +374,7 @@ object ParallelFileDownloader {
                         }
                     } finally {
                         synchronized(metaLock) { partDone[partIdx] = writtenPart }
-                        writeParallelMeta(metaFile, totalBytes, numParts, partDone, metaLock)
+                        writeParallelMeta(metaFile, totalBytes, numParts, partDone, metaLock, metaIoLock, etag, lastMod)
                         partCall?.let { handle.unregisterCall(it) }
                         latch.countDown()
                     }
@@ -339,11 +390,11 @@ object ParallelFileDownloader {
                     handle.cancelAll()
                     workers.forEach { it.interrupt() }
                     latch.await(1500L, TimeUnit.MILLISECONDS)
-                    writeParallelMeta(metaFile, totalBytes, numParts, partDone, metaLock)
+                    writeParallelMeta(metaFile, totalBytes, numParts, partDone, metaLock, metaIoLock, etag, lastMod)
                     throw CancelledException()
                 }
             }
-            writeParallelMeta(metaFile, totalBytes, numParts, partDone, metaLock)
+            writeParallelMeta(metaFile, totalBytes, numParts, partDone, metaLock, metaIoLock, etag, lastMod)
             checkCancelled()
             val err = firstFailure.get()
             if (err != null) {
@@ -357,12 +408,13 @@ object ParallelFileDownloader {
             return complete
         }
 
-        fun downloadSingleStream(targetUrl: String, knownTotalBytes: Long, supportsRanges: Boolean): Boolean {
+        fun downloadSingleStream(targetUrl: String, knownTotalBytes: Long, supportsRanges: Boolean, etag: String, lastMod: String): Boolean {
             val canResume = supportsRanges && partFile.exists() && partFile.length() > 0L &&
                 metaFile.exists() && runCatching {
                     val obj = JSONObject(metaFile.readText(Charsets.UTF_8))
                     obj.optString("mode") == "single" &&
-                        (knownTotalBytes <= 0L || obj.optLong("totalBytes", -1L) == knownTotalBytes)
+                        (knownTotalBytes <= 0L || obj.optLong("totalBytes", -1L) == knownTotalBytes) &&
+                        validatorMatches(obj, etag, lastMod)
                 }.getOrDefault(false)
 
             val existingBytes = if (canResume) partFile.length() else 0L
@@ -405,7 +457,7 @@ object ParallelFileDownloader {
                                     if (now - lastFlushMs >= 500L) {
                                         lastFlushMs = now
                                         output.flush()
-                                        writeSingleMeta(metaFile, totalBytes, bytesWritten)
+                                        writeSingleMeta(metaFile, totalBytes, bytesWritten, etag, lastMod)
                                     }
                                     if (totalBytes > 0L) {
                                         val pct = ((bytesWritten * 98L) / totalBytes).toInt().coerceIn(0, 98)
@@ -438,7 +490,7 @@ object ParallelFileDownloader {
                 }
             } finally {
                 if (bytesWritten > 0L && (totalBytes <= 0L || bytesWritten < totalBytes)) {
-                    writeSingleMeta(metaFile, totalBytes, bytesWritten)
+                    writeSingleMeta(metaFile, totalBytes, bytesWritten, etag, lastMod)
                 }
                 handle.unregisterCall(activeCall)
             }
@@ -461,6 +513,8 @@ object ParallelFileDownloader {
             var finalUrl = url
             var contentLength = -1L
             var supportsRanges = false
+            var remoteEtag = ""
+            var remoteLastMod = ""
             var headNotFound = false
 
             val headCall = client.newCall(Request.Builder().url(url).head().build())
@@ -475,6 +529,8 @@ object ParallelFileDownloader {
                         contentLength = headResp.header("Content-Length")?.toLongOrNull() ?: -1L
                         supportsRanges = headResp.header("Accept-Ranges")
                             ?.equals("bytes", ignoreCase = true) == true
+                        remoteEtag = headResp.header("ETag").orEmpty().trim()
+                        remoteLastMod = headResp.header("Last-Modified").orEmpty().trim()
                     }
                 }
             } finally {
@@ -485,12 +541,14 @@ object ParallelFileDownloader {
             checkCancelled()
 
             val ok = if (supportsRanges && contentLength >= 2L * 1024L * 1024L) {
-                downloadParallelRanges(finalUrl, contentLength) || run {
+                downloadParallelRanges(finalUrl, contentLength, remoteEtag, remoteLastMod) || run {
                     if (handle.cancelled.get()) throw CancelledException()
-                    downloadSingleStream(finalUrl, contentLength, supportsRanges = true)
+                    // Preserve resumable parallel progress if bytes were already saved
+                    if (readPartialProgress(partFile) != null) return@run false
+                    downloadSingleStream(url, contentLength, supportsRanges = true, etag = remoteEtag, lastMod = remoteLastMod)
                 }
             } else {
-                downloadSingleStream(finalUrl, contentLength, supportsRanges)
+                downloadSingleStream(url, contentLength, supportsRanges, etag = remoteEtag, lastMod = remoteLastMod)
             }
             return ok
         } catch (ce: CancelledException) {

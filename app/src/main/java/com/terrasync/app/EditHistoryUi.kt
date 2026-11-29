@@ -319,7 +319,11 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem): View {
             val tvPinTitle: TextView,
             val tvAfterBadge: TextView,
             val tvAction: TextView,
-            val btnDel: TextView
+            val btnDel: TextView,
+            val cardBg: GradientDrawable,
+            val dotBg: GradientDrawable,
+            val delBg: GradientDrawable,
+            val defaultRowBg: android.graphics.drawable.Drawable?
         ) : RecyclerView.ViewHolder(cardWrap)
 
         override fun getItemViewType(position: Int): Int = when (getItem(position)) {
@@ -453,9 +457,17 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem): View {
                         UiAnimations.attachSnappyPress(this)
                     }
                     row.addView(btnDel)
+                    val cardBg = GradientDrawable().apply { setColor(p.cardSurface) }
+                    cardWrap.background = cardBg
+                    val dotBg = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+                    railDot.background = dotBg
+                    val delBg = GradientDrawable().apply { cornerRadius = dp(10).toFloat() }
+                    btnDel.background = delBg
+                    UiAnimations.applyRowRipple(ctx, row, night)
+                    val defaultRowBg = row.background
                     cardWrap.addView(divider)
                     cardWrap.addView(row)
-                    EntryVH(cardWrap, divider, row, tvClock, railTop, railDot, railBot, tvPinTitle, tvAfterBadge, tvAction, btnDel)
+                    EntryVH(cardWrap, divider, row, tvClock, railTop, railDot, railBot, tvPinTitle, tvAfterBadge, tvAction, btnDel, cardBg, dotBg, delBg, defaultRowBg)
                 }
             }
         }
@@ -473,17 +485,14 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem): View {
                     val vh = holder as EntryVH
                     val entry = item.entry
                     vh.divider.visibility = if (item.isFirstInDay) View.GONE else View.VISIBLE
-                    vh.cardWrap.background = DesignSystem.createGroupedRowBackground(
-                        ctx = ctx,
-                        palette = p,
-                        isFirst = item.isFirstInDay,
-                        isLast = item.isLastInDay,
-                        radiusDp = 16f
-                    )
+                    val rPx = dp(16).toFloat()
+                    val topR = if (item.isFirstInDay) rPx else 0f
+                    val botR = if (item.isLastInDay) rPx else 0f
+                    vh.cardBg.cornerRadii = floatArrayOf(topR, topR, topR, topR, botR, botR, botR, botR)
                     if (entry.isOutsideWorkHours) {
                         vh.clickRow.setBackgroundColor(p.redSoft)
                     } else {
-                        UiAnimations.applyRowRipple(ctx, vh.clickRow, night)
+                        vh.clickRow.background = vh.defaultRowBg
                     }
                     vh.clickRow.setOnClickListener {
                         ensurePinVisibleOnMap(entry.pin)
@@ -500,10 +509,7 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem): View {
                     }
                     vh.railTop.setBackgroundColor(if (!item.isFirstInDay) p.borderSubtle else Color.TRANSPARENT)
                     vh.railBot.setBackgroundColor(if (!item.isLastInDay) p.borderSubtle else Color.TRANSPARENT)
-                    vh.railDot.background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(dotColor)
-                    }
+                    vh.dotBg.setColor(dotColor)
                     vh.tvPinTitle.text = DesignSystem.isolateBidi(entry.pin.name)
                     vh.tvAfterBadge.visibility = if (entry.isOutsideWorkHours) View.VISIBLE else View.GONE
                     vh.tvAction.text = DesignSystem.joinBidi(entry.operatorShort, entry.actionSummary)
@@ -516,10 +522,7 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem): View {
                     )
                     if (isOwner && entry.historyLineIndex >= 0) {
                         vh.btnDel.visibility = View.VISIBLE
-                        vh.btnDel.background = GradientDrawable().apply {
-                            setColor(if (entry.isOutsideWorkHours) Color.parseColor(if (night) "#452328" else "#FCE3E1") else p.chipSurface)
-                            cornerRadius = dp(10).toFloat()
-                        }
+                        vh.delBg.setColor(if (entry.isOutsideWorkHours) Color.parseColor(if (night) "#452328" else "#FCE3E1") else p.chipSurface)
                         vh.btnDel.setOnClickListener {
                             showThemedDialog(
                                 themedDialogBuilder("Remove this submission?")

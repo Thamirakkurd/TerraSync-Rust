@@ -317,6 +317,7 @@ internal fun MainActivity.showDailyWhatsAppReportDialog(
     var activeReportText = ""
     var activeScopedPins = layerPinsSnapshot
     var genSeq = 0
+    var reportActionBtns: List<MaterialButton> = emptyList()
 
     fun applyProgressWeights(doneW: Float, issueW: Float, pendingW: Float) {
         (segDone.layoutParams as LinearLayout.LayoutParams).weight = doneW
@@ -327,6 +328,7 @@ internal fun MainActivity.showDailyWhatsAppReportDialog(
 
     fun computeAndDisplay(useMapFiltered: Boolean) {
         val mySeq = ++genSeq
+        reportActionBtns.forEach { it.isEnabled = false; it.alpha = 0.45f }
         activeScopedPins = if (useMapFiltered) mapFilteredPins else layerPinsSnapshot
         if (mapFilterHidesSome) {
             DesignSystem.styleSegmentedButton(btnScopeFull, !useMapFiltered, p)
@@ -353,6 +355,7 @@ internal fun MainActivity.showDailyWhatsAppReportDialog(
             runOnUiThread {
                 if (isFinishing || isDestroyed || mySeq != genSeq) return@runOnUiThread
                 activeReportText = report.whatsappText
+                reportActionBtns.forEach { it.isEnabled = true; it.alpha = 1f }
                 tvReport.text = formatWhatsAppReportPreview(report.whatsappText, p)
 
                 val visited = report.doneCount + report.issueCount
@@ -391,7 +394,6 @@ internal fun MainActivity.showDailyWhatsAppReportDialog(
 
     btnScopeFull.setOnClickListener { computeAndDisplay(false) }
     btnScopeVisible.setOnClickListener { computeAndDisplay(true) }
-    computeAndDisplay(false)
 
     var reportDialog: AlertDialog? = null
     val ctaRow = LinearLayout(this).apply {
@@ -484,6 +486,8 @@ internal fun MainActivity.showDailyWhatsAppReportDialog(
     ctaRow.addView(btnKml)
     ctaRow.addView(btnShare)
     container.addView(ctaRow)
+    reportActionBtns = listOf(btnCopy, btnKml, btnShare)
+    computeAndDisplay(false)
 
     reportDialog = showThemedDialog(
         themedDialogBuilder(AppStrings.dailyFieldReport(this))

@@ -299,7 +299,7 @@ class BookmarkSearchAdapter(
                 val vh = holder as WebPlaceVH
                 vh.topDivider.visibility = if (item.isFirst) View.GONE else View.VISIBLE
                 vh.cardWrap.background = DesignSystem.createGroupedRowBackground(ctx, palette, item.isFirst, item.isLast, 18f)
-                vh.tvTitle.text = "🌐 ${DesignSystem.isolateBidi(item.place.title)}"
+                vh.tvTitle.text = "\uD83C\uDF10 ${DesignSystem.isolateBidi(item.place.title)}"
                 if (item.place.subtitle.isNotBlank()) {
                     vh.tvSub.text = DesignSystem.isolateBidi(item.place.subtitle)
                     vh.tvSub.visibility = View.VISIBLE
@@ -314,7 +314,7 @@ class BookmarkSearchAdapter(
             }
             is SearchRowItem.CoordJump -> {
                 val tv = (holder as SimpleVH).view.findViewWithTag<TextView>("coord") ?: return
-                tv.text = "📍 ${AppStrings.goToCoordinates(ctx)}: ${"%.6f".format(Locale.US, item.lat)}, ${"%.6f".format(Locale.US, item.lng)}"
+                tv.text = "\uD83D\uDCCD ${AppStrings.goToCoordinates(ctx)}: ${"%.6f".format(Locale.US, item.lat)}, ${"%.6f".format(Locale.US, item.lng)}"
                 tv.setOnClickListener {
                     closeFullPage()
                     selectCoordinateOnMap(LatLng(item.lat, item.lng), "Coordinates", "", 16.5)
@@ -765,7 +765,15 @@ class SearchController(
             val loc = gpsController.currentLocation
             val unit = getCachedSpeedUnit()
             AppExecutors.uiQueryExecutor.execute {
-                val coordParts = trimmed.split(",").map { it.trim().toDoubleOrNull() }
+                val asciiCoords = buildString(trimmed.length) {
+                    for (ch in trimmed) append(when (ch) {
+                        in '\u0660'..'\u0669' -> ('0'.code + (ch.code - 0x0660)).toChar()
+                        in '\u06F0'..'\u06F9' -> ('0'.code + (ch.code - 0x06F0)).toChar()
+                        '\u060C' -> ','
+                        else -> ch
+                    })
+                }
+                val coordParts = asciiCoords.split(",").map { it.trim().toDoubleOrNull() }
                 val parsedCoord: Pair<Double, Double>? = if (coordParts.size == 2 && coordParts[0] != null && coordParts[1] != null) {
                     val lat = coordParts[0]!!
                     val lng = coordParts[1]!!

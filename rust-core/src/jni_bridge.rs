@@ -313,6 +313,23 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeLoadGeoPins<'
 
 
 #[no_mangle]
+pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeBuildPinsGeoJsonAll<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    version: jlong,
+    expected_len: jint,
+    filter_payload: JByteArray<'local>,
+) -> jbyteArray {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        if expected_len < 0 { return None; }
+        let bytes = env.convert_byte_array(&filter_payload).ok()?;
+        let out = crate::geojson::build_pins_geojson_all(version, expected_len as usize, &bytes)?;
+        env.byte_array_from_slice(&out).ok().map(|arr| arr.into_raw())
+    }));
+    match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeClearGeoPins(
     _env: JNIEnv,
     _class: JClass,

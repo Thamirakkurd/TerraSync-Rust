@@ -320,7 +320,8 @@ class NavigationController(
         })
         titleCol.addView(metaRow)
         titleCol.addView(TextView(activity).apply {
-            text = "$startLabel → $destTitle"
+            val routeArrow = if (AppStrings.isRtl(activity)) " ← " else " → "
+            text = "${DesignSystem.isolateBidi(startLabel)}$routeArrow${DesignSystem.isolateBidi(destTitle)}"
             textSize = 13f
             setTextColor(txtSub)
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG

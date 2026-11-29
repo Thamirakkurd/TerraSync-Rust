@@ -61,19 +61,7 @@ pub fn export_csv_file(payload: &[u8], out_path: &str) -> bool {
     let Some(count) = r.read_u32().map(|v| v as usize) else {
         return false;
     };
-    let Ok(file) = File::create(out_path) else {
-        return false;
-    };
-    let mut w = BufWriter::with_capacity(64 * 1024, file);
-    if w.write_all(&[0xEF, 0xBB, 0xBF]).is_err() {
-        return false;
-    }
-    if w.write_all(b"Name,Status,StatusNote,Description,Latitude,Longitude,EditedBy,EditedAt\n")
-        .is_err()
-    {
-        return false;
-    }
-
+    let mut rows = Vec::with_capacity(count.min(250_000));
     for _ in 0..count {
         let (
             Some(name),
@@ -97,8 +85,39 @@ pub fn export_csv_file(payload: &[u8], out_path: &str) -> bool {
         else {
             return false;
         };
+        rows.push((name, status_lbl, reason, desc, lat, lng, edited_by, time_str));
+    }
+    let has_team = r.buf.get(r.pos..r.pos + 4) == Some(b"TSAT".as_slice());
+    let mut teams: Vec<&str> = Vec::new();
+    if has_team {
+        r.pos += 4;
+        teams.reserve(count.min(250_000));
+        for _ in 0..count {
+            let Some(t) = r.read_str() else {
+                return false;
+            };
+            teams.push(t);
+        }
+    }
 
-        let ok = write_csv_escaped(&mut w, name).is_ok()
+    let Ok(file) = File::create(out_path) else {
+        return false;
+    };
+    let mut w = BufWriter::with_capacity(64 * 1024, file);
+    if w.write_all(&[0xEF, 0xBB, 0xBF]).is_err() {
+        return false;
+    }
+    let header: &[u8] = if has_team {
+        b"Name,Status,StatusNote,Description,Latitude,Longitude,EditedBy,EditedAt,AssignedTeam\n"
+    } else {
+        b"Name,Status,StatusNote,Description,Latitude,Longitude,EditedBy,EditedAt\n"
+    };
+    if w.write_all(header).is_err() {
+        return false;
+    }
+
+    for (i, (name, status_lbl, reason, desc, lat, lng, edited_by, time_str)) in rows.into_iter().enumerate() {
+        let mut ok = write_csv_escaped(&mut w, name).is_ok()
             && w.write_all(b",").is_ok()
             && write_csv_escaped(&mut w, status_lbl).is_ok()
             && w.write_all(b",").is_ok()
@@ -108,9 +127,11 @@ pub fn export_csv_file(payload: &[u8], out_path: &str) -> bool {
             && write!(&mut w, ",{lat},{lng},").is_ok()
             && write_csv_escaped(&mut w, edited_by).is_ok()
             && w.write_all(b",").is_ok()
-            && write_csv_escaped(&mut w, time_str).is_ok()
-            && w.write_all(b"\n").is_ok();
-        if !ok {
+            && write_csv_escaped(&mut w, time_str).is_ok();
+        if ok && has_team {
+            ok = w.write_all(b",").is_ok() && write_csv_escaped(&mut w, teams[i]).is_ok();
+        }
+        if !ok || w.write_all(b"\n").is_err() {
             return false;
         }
     }

@@ -16,7 +16,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Cache Patched Kurdish SDF Glyph PBFs
+        id: cache-kurdish-glyphs
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/assets/fonts
+          key: kurdish-glyphs-${{ hashFiles('scripts/build_kurdish_glyph_pbf.py') }}
       - name: Generate Patched Kurdish SDF Glyph PBFs (64256-64511 & 8192-8447)
+        if: steps.cache-kurdish-glyphs.outputs.cache-hit != 'true'
         run: |
           pip install --no-cache-dir uharfbuzz freetype-py
           python3 scripts/build_kurdish_glyph_pbf.py --out-dir app/src/main/assets/fonts
@@ -31,8 +38,8 @@ jobs:
           workspaces: rust-core
       - name: Run Rust Core Unit Tests
         run: cargo test --manifest-path rust-core/Cargo.toml
-      - name: Install cargo-ndk
-        run: cargo install cargo-ndk --locked
+      - name: Install cargo-ndk (prebuilt)
+        uses: taiki-e/install-action@cargo-ndk
       - name: Build Rust Android JNI Library (arm64-v8a)
         run: |
           NDK_DIR="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
@@ -72,10 +79,10 @@ jobs:
           restore-keys: |
             robolectric-sdk-${{ runner.os }}-
 
-      - name: Run Unit Tests (-Xmx128m Stress + Robolectric SQLite)
+      - name: Run Unit Tests (-Xmx128m Stress + Pipeline + Robolectric SQLite)
         run: |
-          gradle testDebugUnitTest --tests "*TerraSyncCoreStressTest" -PunitTestMaxHeap=128m --no-daemon
-          gradle testDebugUnitTest --tests "*OfflineRoutingAndStoreRobolectricTest" -PunitTestMaxHeap=512m --no-daemon
+          gradle testDebugUnitTest --tests "*TerraSyncCoreStressTest" --tests "*OfflineMapPipelineTest" -PunitTestMaxHeap=128m
+          gradle testDebugUnitTest --tests "*OfflineRoutingAndStoreRobolectricTest" -PunitTestMaxHeap=512m
 
       - name: Build Signed Release APK
         env:
@@ -84,7 +91,7 @@ jobs:
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: gradle assembleRelease --no-daemon
+        run: gradle assembleRelease
 
       - name: Rename APK
         run: |

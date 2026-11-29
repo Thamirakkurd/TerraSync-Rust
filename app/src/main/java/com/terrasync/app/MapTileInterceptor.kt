@@ -195,6 +195,9 @@ class MapTileInterceptor(
             LocalPmTilesStore.TileLookup.EmptyInBounds -> {
                 if (!online) return buildEmptyResponse(req, PROTOBUF_MEDIA)
             }
+            LocalPmTilesStore.TileLookup.OverzoomUnavailable -> {
+                if (!online) return buildOverzoomUnavailableResponse(req, PROTOBUF_MEDIA)
+            }
             LocalPmTilesStore.TileLookup.Miss -> {
                 // Fall through to network if online
             }

@@ -692,6 +692,7 @@ object DesignSystem {
 
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
+            layoutDirection = if (AppStrings.isRtl(ctx)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
             background = buildOpaqueDrawable(
                 ctx = ctx,
                 fillColor = palette.surfaceCanvas,

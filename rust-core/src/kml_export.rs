@@ -57,6 +57,7 @@ struct ExportPin<'a> {
     edited_at: i64,
     edit_history: &'a str,
     folder_path: &'a str,
+    assigned_team: &'a str,
 }
 
 struct ExportTrack<'a> {
@@ -168,6 +169,12 @@ fn write_pin<W: Write>(w: &mut W, p: &ExportPin<'_>, indent: &str) -> std::io::R
         w.write_all(b"</value></Data>\n")?;
     }
 
+    if !p.assigned_team.trim().is_empty() {
+        write!(w, "{}    <Data name=\"ts_assigned_team\"><value>", indent)?;
+        write_xml_escaped(w, p.assigned_team)?;
+        w.write_all(b"</value></Data>\n")?;
+    }
+
     write!(w, "{}  </ExtendedData>\n", indent)?;
     write!(w, "{}  <Point><coordinates>{},{},0</coordinates></Point>\n", indent, p.lng, p.lat)?;
     write!(w, "{}</Placemark>\n", indent)?;
@@ -240,6 +247,7 @@ fn write_kml_from_payload<W: Write>(payload: &[u8], w: &mut W) -> Option<()> {
             edited_at,
             edit_history,
             folder_path,
+            assigned_team: "",
         });
     }
 
@@ -254,6 +262,13 @@ fn write_kml_from_payload<W: Write>(payload: &[u8], w: &mut W) -> Option<()> {
             coords,
             folder_path,
         });
+    }
+
+    if r.buf.get(r.pos..r.pos + 4) == Some(b"TSAT".as_slice()) {
+        r.pos += 4;
+        for p in &mut pins {
+            p.assigned_team = r.read_str()?;
+        }
     }
 
     w.write_all(b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n").ok()?;

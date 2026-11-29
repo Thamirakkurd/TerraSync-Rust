@@ -125,7 +125,6 @@ fn zigzag_i32(v: i32) -> u32 {
     ((v << 1) ^ (v >> 31)) as u32
 }
 
-#[derive(Hash, Eq, PartialEq)]
 enum MvtVal {
     Str(String),
     UInt(u64),
@@ -135,7 +134,8 @@ struct MvtLayerBuilder {
     keys: Vec<String>,
     key_map: HashMap<String, u32>,
     values: Vec<MvtVal>,
-    val_map: HashMap<MvtVal, u32>,
+    str_map: HashMap<String, u32>,
+    uint_map: HashMap<u64, u32>,
     features_buf: Vec<u8>,
     scratch_feat: Vec<u8>,
     scratch_tags: Vec<u8>,
@@ -148,7 +148,8 @@ impl MvtLayerBuilder {
             keys: Vec::with_capacity(8),
             key_map: HashMap::with_capacity(8),
             values: Vec::with_capacity(feat_est.min(4096) * 2),
-            val_map: HashMap::with_capacity(feat_est.min(4096) * 2),
+            str_map: HashMap::with_capacity(feat_est.min(4096) * 2),
+            uint_map: HashMap::with_capacity(32),
             features_buf: Vec::with_capacity(feat_est.min(4096) * 28),
             scratch_feat: Vec::with_capacity(64),
             scratch_tags: Vec::with_capacity(24),
@@ -161,30 +162,30 @@ impl MvtLayerBuilder {
             return idx;
         }
         let idx = self.keys.len() as u32;
-        self.keys.push(k.to_owned());
-        self.key_map.insert(k.to_owned(), idx);
+        let owned = k.to_owned();
+        self.keys.push(owned.clone());
+        self.key_map.insert(owned, idx);
         idx
     }
 
     fn intern_str(&mut self, s: &str) -> u32 {
-        let key = MvtVal::Str(s.to_owned());
-        if let Some(&idx) = self.val_map.get(&key) {
+        if let Some(&idx) = self.str_map.get(s) {
             return idx;
         }
         let idx = self.values.len() as u32;
-        self.values.push(MvtVal::Str(s.to_owned()));
-        self.val_map.insert(key, idx);
+        let owned = s.to_owned();
+        self.values.push(MvtVal::Str(owned.clone()));
+        self.str_map.insert(owned, idx);
         idx
     }
 
     fn intern_uint(&mut self, v: u64) -> u32 {
-        let key = MvtVal::UInt(v);
-        if let Some(&idx) = self.val_map.get(&key) {
+        if let Some(&idx) = self.uint_map.get(&v) {
             return idx;
         }
         let idx = self.values.len() as u32;
         self.values.push(MvtVal::UInt(v));
-        self.val_map.insert(key, idx);
+        self.uint_map.insert(v, idx);
         idx
     }
 
@@ -441,10 +442,12 @@ fn render_pins_layer_only(z: i32, x: i32, y: i32, flt: &ActiveMvtFilter) -> Vec<
         // Power-of-2 cell sizes + deterministic lowest-idx winner:
         // guarantees every pin visible at zoom z stays anchored at z+1 (zero flicker/swapping)
         let cell_shift = if z >= 10 { 5 } else { 6 }; // 32 or 64 MVT units
-        let mut cells: HashMap<(i32, i32), (usize, i32, i32)> = HashMap::with_capacity(1500);
+        let cells_per_world = n_f * ((MVT_EXTENT >> cell_shift) as f64);
+        let mut cells: HashMap<(i64, i64), (usize, i32, i32)> = HashMap::with_capacity(1500);
         for &(idx, tx, ty) in &hits {
-            let gx = tx >> cell_shift;
-            let gy = ty >> cell_shift;
+            let p = &cached.pins[idx];
+            let gx = (p.mx * cells_per_world).floor() as i64;
+            let gy = (p.my * cells_per_world).floor() as i64;
             cells
                 .entry((gx, gy))
                 .and_modify(|e| {

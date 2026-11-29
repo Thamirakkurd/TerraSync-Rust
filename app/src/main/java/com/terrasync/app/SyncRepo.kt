@@ -57,6 +57,15 @@ class SyncRepo(context: Context? = null) {
     @Volatile private var listenerCallback: ((List<LayerItem>, List<PinItem>, List<TrackItem>, Boolean) -> Unit)? = null
     @Volatile private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var pendingEmitRunnable: Runnable? = null
+    private val pendingModifiedPins = LinkedHashMap<String, PinItem>()
+    private var pendingStructuralChange = true
+    @Volatile private var lastEmitDeltaPins: List<PinItem>? = null
+
+    fun consumeLastEmitDeltaPins(): List<PinItem>? {
+        val out = lastEmitDeltaPins
+        lastEmitDeltaPins = null
+        return out
+    }
 
     fun isLayerLive(layerId: String): Boolean {
         if (!isOnline()) return false
@@ -257,6 +266,10 @@ class SyncRepo(context: Context? = null) {
 
         val removed = synchronized(stateLock) {
             val drop = layerRegs.keys - joinedLayerIds
+            if (drop.isNotEmpty()) {
+                pendingStructuralChange = true
+                pendingModifiedPins.clear()
+            }
             drop.forEach { layerId ->
                 layerRegs.remove(layerId)?.forEach { it.remove() }
                 layerMap.remove(layerId)
@@ -296,6 +309,8 @@ class SyncRepo(context: Context? = null) {
                     }
                     updateConnectedFlag("layer:$layerId", doc?.metadata?.isFromCache != true)
                     synchronized(stateLock) {
+                        pendingStructuralChange = true
+                        pendingModifiedPins.clear()
                         if (doc != null && doc.exists()) {
                             layerMap[layerId] = LayerItem(
                                 id = doc.id,
@@ -326,18 +341,22 @@ class SyncRepo(context: Context? = null) {
                     updateConnectedFlag("pins:$layerId", snap?.metadata?.isFromCache != true)
                     if (snap != null) {
                         synchronized(stateLock) {
+                            val hadLayerBefore = pinDocsByLayer.containsKey(layerId)
                             val pinMap = pinDocsByLayer.getOrPut(layerId) { LinkedHashMap() }
                             val pendingSet = pendingPinIdsByLayer.getOrPut(layerId) { HashSet() }
+                            var structural = !hadLayerBefore
                             for (change in snap.documentChanges) {
                                 val d = change.document
                                 if (change.type == DocumentChange.Type.REMOVED) {
                                     pinMap.remove(d.id)
                                     pendingSet.remove(d.id)
+                                    structural = true
                                 } else {
                                     val lat = d.getDouble("lat")
                                     val lng = d.getDouble("lng")
                                     if (lat != null && lng != null) {
-                                        pinMap[d.id] = PinItem(
+                                        val existed = pinMap.containsKey(d.id)
+                                        val nextPin = PinItem(
                                             id = d.id,
                                             layerId = d.getString("layerId") ?: layerId,
                                             name = d.getString("name") ?: "Pin",
@@ -354,12 +373,22 @@ class SyncRepo(context: Context? = null) {
                                             folderPath = d.getString("folderPath") ?: "",
                                             assignedTeam = d.getString("assignedTeam") ?: ""
                                         )
+                                        pinMap[d.id] = nextPin
+                                        if (!existed || change.type == DocumentChange.Type.ADDED) {
+                                            structural = true
+                                        } else if (!pendingStructuralChange) {
+                                            pendingModifiedPins[d.id] = nextPin
+                                        }
                                         if (d.metadata.hasPendingWrites()) pendingSet.add(d.id) else pendingSet.remove(d.id)
                                     } else {
-                                        pinMap.remove(d.id)
+                                        if (pinMap.remove(d.id) != null) structural = true
                                         pendingSet.remove(d.id)
                                     }
                                 }
+                            }
+                            if (structural) {
+                                pendingStructuralChange = true
+                                pendingModifiedPins.clear()
                             }
                             pendingWritesByLayer[layerId] = pendingSet.size
                         }
@@ -377,6 +406,8 @@ class SyncRepo(context: Context? = null) {
                     updateConnectedFlag("tracks:$layerId", snap?.metadata?.isFromCache != true)
                     if (snap != null) {
                         synchronized(stateLock) {
+                            pendingStructuralChange = true
+                            pendingModifiedPins.clear()
                             val trackMap = trackDocsByLayer.getOrPut(layerId) { LinkedHashMap() }
                             for (change in snap.documentChanges) {
                                 val d = change.document
@@ -429,12 +460,19 @@ class SyncRepo(context: Context? = null) {
         val cb = listenerCallback ?: return
         pendingEmitRunnable?.let { mainHandler.removeCallbacks(it) }
         pendingEmitRunnable = null
+        var emitDelta: List<PinItem>? = null
         val (sortedLayers, allPins, allTracks) = synchronized(stateLock) {
+            if (!pendingStructuralChange && pendingModifiedPins.isNotEmpty()) {
+                emitDelta = pendingModifiedPins.values.toList()
+            }
+            pendingModifiedPins.clear()
+            pendingStructuralChange = false
             val l = layerMap.values.sortedByDescending { it.updatedAt }
             val p = pinDocsByLayer.values.flatMap { it.values }
             val t = trackDocsByLayer.values.flatMap { it.values }
             Triple(l, p, t)
         }
+        lastEmitDeltaPins = emitDelta
         cb.invoke(sortedLayers, allPins, allTracks, connected)
     }
 
@@ -446,6 +484,9 @@ class SyncRepo(context: Context? = null) {
             pinDocsByLayer.clear()
             pendingPinIdsByLayer.clear()
             trackDocsByLayer.clear()
+            pendingModifiedPins.clear()
+            pendingStructuralChange = true
+            lastEmitDeltaPins = null
             copy
         }
         regsToRemove.forEach { it.remove() }
@@ -852,8 +893,9 @@ class SyncRepo(context: Context? = null) {
                     Triple(pin, ref, tx.get(ref))
                 }
                 refsAndSnaps.forEach { (pin, ref, snap) ->
+                    if (!snap.exists()) return@forEach
                     val liveHistory = snap.getString("editHistory") ?: pin.editHistory
-                    tx.update(ref, baseFields + ("editHistory" to buildHistory(line, liveHistory)))
+                    tx.update(ref, baseFields + ("editHistory" to mergeHistoryUnion(line, liveHistory, pin.editHistory)))
                 }
                 null
             }.addOnFailureListener { e ->

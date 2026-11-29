@@ -119,6 +119,9 @@ object KmlCsvExporter {
             if (p.folderPath.isNotBlank()) {
                 sb.append("$indent    <Data name=\"ts_folder_path\"><value>${xmlEscape(p.folderPath)}</value></Data>\n")
             }
+            if (p.assignedTeam.isNotBlank()) {
+                sb.append("$indent    <Data name=\"ts_assigned_team\"><value>${xmlEscape(p.assignedTeam)}</value></Data>\n")
+            }
             sb.append("$indent  </ExtendedData>\n")
             sb.append("$indent  <Point><coordinates>${p.lng},${p.lat},0</coordinates></Point>\n")
             sb.append("$indent</Placemark>\n")
@@ -222,7 +225,7 @@ object KmlCsvExporter {
                     val sb = StringBuilder((pinsCopy.size * 140 + 256).coerceAtMost(4 * 1024 * 1024))
                     // UTF-8 BOM ensures Excel opens Kurdish / Arabic pin names cleanly
                     sb.append('\uFEFF')
-                    sb.append("Name,Status,StatusNote,Description,Latitude,Longitude,EditedBy,EditedAt\n")
+                    sb.append("Name,Status,StatusNote,Description,Latitude,Longitude,EditedBy,EditedAt,AssignedTeam\n")
                     pinsCopy.forEach { p ->
                         val timeStr = if (p.editedAt > 0L) TimeFormatters.csvTimestamp(p.editedAt) else ""
                         sb.append(csvEscape(p.name)).append(',')
@@ -232,7 +235,8 @@ object KmlCsvExporter {
                             .append(p.lat).append(',')
                             .append(p.lng).append(',')
                             .append(csvEscape(p.editedBy)).append(',')
-                            .append(csvEscape(timeStr)).append('\n')
+                            .append(csvEscape(timeStr)).append(',')
+                            .append(csvEscape(p.assignedTeam)).append('\n')
                     }
                                     file.writeText(sb.toString(), Charsets.UTF_8)
                 }

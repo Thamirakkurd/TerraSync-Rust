@@ -300,7 +300,6 @@ class ContourOverlayManager {
                     fos.write(bytes)
                     fos.flush()
                 }
-                if (dst.exists()) dst.delete()
                 if (!tmp.renameTo(dst)) {
                     tmp.copyTo(dst, overwrite = true)
                     tmp.delete()

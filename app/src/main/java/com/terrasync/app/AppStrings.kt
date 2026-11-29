@@ -321,7 +321,7 @@ object AppStrings {
     fun nearestPendingSub(ctx: Context) = tr(ctx, "Jump to closest unvisited location", "چوون بۆ نزیکترین شوێنی سەردان نەکراو", "چوون بو نێزیکترین جهێ سەرەدان نەکری", "الانتقال لأقرب موقع غير مكتمل")
     fun searchAllFoldersHint(ctx: Context) = tr(ctx, "Search across all folders...", "گەڕان لە هەموو فۆڵدەرەکاندا...", "گەڕیان د هەمی فۆڵدەران دا...", "ابحث في جميع المجلدات...")
     fun localBadge(ctx: Context) = tr(ctx, "LOCAL", "ناوخۆیی", "ناڤخۆیی", "محلي")
-    fun pinnedBadge(ctx: Context) = tr(ctx, "📌 PINNED", "📌 پارێزراو", "📌 پاراستی", "📌 مثبت")
+    fun pinnedBadge(ctx: Context) = tr(ctx, "\uD83D\uDCCC PINNED", "\uD83D\uDCCC پارێزراو", "\uD83D\uDCCC پاراستی", "\uD83D\uDCCC مثبت")
     fun pinsWord(ctx: Context) = tr(ctx, "pins", "نیشانە", "نیشان", "نقطة")
     fun bookmarksWord(ctx: Context) = tr(ctx, "bookmarks", "نیشانە", "نیشان", "علامة")
     fun foldersWord(ctx: Context) = tr(ctx, "folders", "فۆڵدەر", "فۆڵدەر", "مجلدات")

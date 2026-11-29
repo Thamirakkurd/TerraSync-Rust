@@ -320,7 +320,7 @@ class TerraSyncRepository(
             cloudPins = newPins
             cloudTracks = newTracks
             liveConnected = connected
-            applyMergedFolders(onIndexed)
+            applyMergedFolders(onIndexed, deltaUpdatedPins = syncRepo.consumeLastEmitDeltaPins())
         }
     }
 

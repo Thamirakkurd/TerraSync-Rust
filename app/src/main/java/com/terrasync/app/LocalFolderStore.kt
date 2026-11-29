@@ -48,6 +48,7 @@ object LocalFolderStore {
 
     @Volatile private var cachedSnapshot: LocalStoreSnapshot? = null
     @Volatile private var dbHelper: LocalFolderDbHelper? = null
+    @Volatile var onWriteError: ((String) -> Unit)? = null
 
     private fun drainPendingWritesIfNotOnIoThread() {
         if (Thread.currentThread() === ioThread) return
@@ -79,6 +80,7 @@ object LocalFolderStore {
                 Log.i(TAG, "WAL_METRIC op=$opName count=$count ms=${"%.2f".format(Locale.US, elapsedMs)}")
             }.onFailure { err ->
                 Log.e(TAG, "WAL_WRITE_ERROR op=$opName", err)
+                onWriteError?.invoke(err.message ?: "Local storage write failed ($opName)")
             }
         }
     }
@@ -230,8 +232,16 @@ object LocalFolderStore {
             }
             if (String(hdr, 0, 15, Charsets.US_ASCII) != "SQLite format 3") return@runCatching false
             SQLiteDatabase.openDatabase(srcFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { checkDb ->
+                val quickOk = checkDb.rawQuery("PRAGMA quick_check", null).use { c ->
+                    c.moveToFirst() && c.getString(0).equals("ok", ignoreCase = true)
+                }
+                if (!quickOk) return@use false
+                val dbVer = checkDb.rawQuery("PRAGMA user_version", null).use { c ->
+                    if (c.moveToFirst()) c.getInt(0) else 0
+                }
+                if (dbVer > DB_VERSION) return@use false
                 val tables = HashSet<String>()
-                checkDb.rawQuery("SELECT name FROM sqlite_master WHERE type='table'", null).use { c ->
+                checkDb.rawQuery("SELECT name FROM sqlite_master WHERE type=\'table\'", null).use { c ->
                     while (c.moveToNext()) tables.add(c.getString(0))
                 }
                 "local_layers" in tables && "local_pins" in tables && "local_tracks" in tables
@@ -254,8 +264,13 @@ object LocalFolderStore {
                         File(dbFile.path + "-journal")
                     ).forEach { runCatching { if (it.exists()) it.delete() } }
                     val tmp = File(dbFile.parentFile, "${DB_NAME}.restore.tmp")
-                    srcFile.copyTo(tmp, overwrite = true)
-                    if (dbFile.exists()) dbFile.delete()
+                    FileInputStream(srcFile).use { fis ->
+                        java.io.FileOutputStream(tmp).use { fos ->
+                            fis.copyTo(fos, 32 * 1024)
+                            fos.flush()
+                            runCatching { fos.fd.sync() }
+                        }
+                    }
                     if (!tmp.renameTo(dbFile)) {
                         tmp.copyTo(dbFile, overwrite = true)
                         tmp.delete()
@@ -490,7 +505,6 @@ object LocalFolderStore {
     private fun archiveLegacyJson(filesDir: File, legacyFile: File) {
         val bakFile = File(filesDir, "$LEGACY_FILE_NAME.migrated.bak")
         runCatching {
-            if (bakFile.exists()) bakFile.delete()
             if (!legacyFile.renameTo(bakFile)) {
                 legacyFile.copyTo(bakFile, overwrite = true)
                 if (bakFile.length() == legacyFile.length()) {

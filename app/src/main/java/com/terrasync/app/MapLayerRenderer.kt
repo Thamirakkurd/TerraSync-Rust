@@ -93,6 +93,7 @@ class MapLayerRenderer(
         const val USER_LOC_LAYER = "terrasync-userloc-layer"
 
         private const val STYLE_CACHE_MAX_AGE_MS = 24L * 3600L * 1000L
+        private const val USE_RUST_MVT_PINS = false
 
         /**
          * Strips root-level "font-faces" from cached or fetched style JSON.
@@ -155,10 +156,10 @@ class MapLayerRenderer(
     @Volatile private var styleLoadSeq: Long = 0L
     private val trackPointCache = HashMap<String, Pair<Long, List<Point>>>()
     private var pulseAnimator: ValueAnimator? = null
-    private var cameraIdleMap: MapLibreMap? = null
     private val mvtTileScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val requestedMvtTiles = ConcurrentHashMap.newKeySet<Long>()
     private val mvtFilterGen = java.util.concurrent.atomic.AtomicLong(0L)
+    private val inFlightMvtFetches = java.util.concurrent.atomic.AtomicInteger(0)
     private var lastMvtFilterSignature: String? = null
     @Volatile private var mvtFullInvalidationPending: Boolean = false
 
@@ -168,20 +169,27 @@ class MapLayerRenderer(
         requestedMvtTiles.clear()
         val provider = object : CustomVectorTileProvider {
             override suspend fun fetchTile(z: Int, x: Int, y: Int): TileData {
-                val key = packTileKey(z, x, y)
-                if (requestedMvtTiles.size < 16384) {
-                    requestedMvtTiles.add(key)
+                inFlightMvtFetches.incrementAndGet()
+                try {
+                    val key = packTileKey(z, x, y)
+                    if (requestedMvtTiles.size < 16384) {
+                            requestedMvtTiles.add(key)
+                    }
+                    var genBefore = mvtFilterGen.get()
+                    var bytes = RustCoreBridge.renderPinsMvtTile(z, x, y)
+                    var retries = 0
+                    while (mvtFilterGen.get() != genBefore && retries < 2) {
+                            genBefore = mvtFilterGen.get()
+                            bytes = RustCoreBridge.renderPinsMvtTile(z, x, y)
+                            retries++
+                    }
+                    if (requestedMvtTiles.size < 16384) {
+                            requestedMvtTiles.add(key)
+                    }
+                    return TileData.Mvt(bytes)
+                } finally {
+                    inFlightMvtFetches.decrementAndGet()
                 }
-                val genBefore = mvtFilterGen.get()
-                var bytes = RustCoreBridge.renderPinsMvtTile(z, x, y)
-                // If visibility/filter changed mid-render, re-render once so MapLibre never caches a stale tile
-                if (mvtFilterGen.get() != genBefore) {
-                    bytes = RustCoreBridge.renderPinsMvtTile(z, x, y)
-                }
-                if (requestedMvtTiles.size < 16384) {
-                    requestedMvtTiles.add(key)
-                }
-                return TileData.Mvt(bytes)
             }
         }
         style.addSource(
@@ -215,6 +223,8 @@ class MapLayerRenderer(
         if (toInvalidate === allTracked) {
             mvtFullInvalidationPending = false
         }
+        val genNow = mvtFilterGen.get()
+        val hadInFlight = inFlightMvtFetches.get() > 0
         for (k in toInvalidate) {
             requestedMvtTiles.remove(k)
             val z = ((k ushr 48) and 0x3FL).toInt()
@@ -222,48 +232,16 @@ class MapLayerRenderer(
             val y = (k and 0xFFFFFFL).toInt()
             mvtSrc.invalidateTile(z, x, y)
         }
-    }
-    private var hasViewportCull: Boolean = false
-    private var lastVpSouth: Double = -90.0
-    private var lastVpNorth: Double = 90.0
-    private var lastVpWest: Double = -180.0
-    private var lastVpEast: Double = 180.0
-    private var lastVpZoom: Double = 0.0
-    private val viewportIdleListener = MapLibreMap.OnCameraIdleListener {
-        onMapCameraIdleForViewport()
-    }
-
-    private fun ensureCameraIdleListener(m: MapLibreMap) {
-        if (cameraIdleMap === m) return
-        cameraIdleMap?.removeOnCameraIdleListener(viewportIdleListener)
-        cameraIdleMap = m
-        m.addOnCameraIdleListener(viewportIdleListener)
-    }
-
-    private fun onMapCameraIdleForViewport() {
-        if (!isActivityAlive() || !RustCoreBridge.isAvailable()) return
-        val snap = viewModel.folderSnapshot
-        val m = map ?: return
-        val style = m.style ?: return
-        if (!style.isFullyLoaded) return
-        val usingMvt = style.getSource(PINS_MVT_SOURCE) != null
-        if (usingMvt) return
-        if (!usingMvt && snap.pins.size <= 1500) return
-        val bounds = runCatching { m.projection.visibleRegion.latLngBounds }.getOrNull() ?: return
-        val zoom = m.cameraPosition.zoom
-        if (hasViewportCull &&
-            bounds.latitudeSouth >= lastVpSouth &&
-            bounds.latitudeNorth <= lastVpNorth &&
-            bounds.longitudeWest >= lastVpWest &&
-            bounds.longitudeEast <= lastVpEast &&
-            kotlin.math.abs(zoom - lastVpZoom) < 0.55
-        ) {
-            return
+        if (hadInFlight) {
+            AppExecutors.mainHandler.postDelayed({
+                if (isActivityAlive() && genNow == mvtFilterGen.get() && map?.style === style && style.isFullyLoaded) {
+                    val srcNow = style.getSourceAs<CustomVectorSource>(PINS_MVT_SOURCE) ?: return@postDelayed
+                    for (k in toInvalidate) {
+                        srcNow.invalidateTile(((k ushr 48) and 0x3FL).toInt(), ((k ushr 24) and 0xFFFFFFL).toInt(), (k and 0xFFFFFFL).toInt())
+                    }
+                }
+            }, 65L)
         }
-        if (!usingMvt) lastPinsRenderKey = null
-        lastTracksRenderKey = null
-            lastMvtFilterSignature = null
-        renderPinsAndTracks(style)
     }
 
     fun retainTrackPointCache(activeTrackIds: Set<String>) {
@@ -283,8 +261,6 @@ class MapLayerRenderer(
         styleLoadSeq++
         pulseAnimator?.cancel()
         pulseAnimator = null
-        cameraIdleMap?.removeOnCameraIdleListener(viewportIdleListener)
-        cameraIdleMap = null
         mvtTileScope.cancel()
         requestedMvtTiles.clear()
         synchronized(trackPointCache) {
@@ -320,7 +296,6 @@ class MapLayerRenderer(
 
     private fun applyMapStyleBuilder(m: MapLibreMap, builder: Style.Builder, night: Boolean, seq: Long) {
         if (!isActivityAlive() || seq != styleLoadSeq || map !== m) return
-        ensureCameraIdleListener(m)
         m.setStyle(builder) { style ->
             if (!isActivityAlive() || seq != styleLoadSeq || map !== m) return@setStyle
             lastRoutePillKey = null
@@ -651,7 +626,7 @@ class MapLayerRenderer(
     }
 
     private fun attachPinsSourceAndLayers(style: Style) {
-        val useRustMvt = false // Organic Maps mode: continuous in-memory GeoJsonSource (zero tile-reload flicker)
+        val useRustMvt = USE_RUST_MVT_PINS
         if (style.getLayer(PINS_LAYER) != null) return
         val darkLabels = isDarkMapUi() || viewModel.mapStyleMode == MapStyleMode.SATELLITE
         val labelColor = if (darkLabels) "#F8FAFC" else "#0F172A"
@@ -826,8 +801,6 @@ class MapLayerRenderer(
     }
 
     private fun renderPinsAndTracks(style: Style) {
-        val curMap = map
-        if (curMap != null) ensureCameraIdleListener(curMap)
         val snap = viewModel.folderSnapshot
         val hiddenLayerIds = DevicePrefs.getHiddenLayerIds(context)
         val sentIds = if (viewModel.hideSentPins) DevicePrefs.getLocalSentPinIds(context) else emptySet()
@@ -837,36 +810,9 @@ class MapLayerRenderer(
 
         applyPinClusterModeVisibility(style, clustered, showTitles)
 
-        val useViewport = RustCoreBridge.isAvailable() && snap.pins.size > 1500
-        var vpS = -90.0
-        var vpW = -180.0
-        var vpN = 90.0
-        var vpE = 180.0
-        var vpZoom = 14.0
-        var validVp = false
-        if (useViewport && curMap != null) {
-            val bounds = runCatching { curMap.projection.visibleRegion.latLngBounds }.getOrNull()
-            vpZoom = curMap.cameraPosition.zoom
-            if (bounds != null) {
-                val latSpan = (bounds.latitudeNorth - bounds.latitudeSouth).coerceAtLeast(0.002)
-                val lngSpan = (bounds.longitudeEast - bounds.longitudeWest).coerceAtLeast(0.002)
-                vpS = (bounds.latitudeSouth - latSpan * 0.35).coerceAtLeast(-90.0)
-                vpN = (bounds.latitudeNorth + latSpan * 0.35).coerceAtMost(90.0)
-                vpW = (bounds.longitudeWest - lngSpan * 0.35).coerceAtLeast(-180.0)
-                vpE = (bounds.longitudeEast + lngSpan * 0.35).coerceAtMost(180.0)
-                validVp = vpN > vpS && vpE > vpW
-            }
-        }
-        hasViewportCull = validVp
-        if (validVp) {
-            lastVpSouth = vpS
-            lastVpNorth = vpN
-            lastVpWest = vpW
-            lastVpEast = vpE
-            lastVpZoom = vpZoom
-        }
 
-        val useMvtPins = RustCoreBridge.isAvailable() && style.getSource(PINS_MVT_SOURCE) != null
+        val useMvtTracks = RustCoreBridge.isAvailable() && style.getSource(PINS_MVT_SOURCE) != null
+        val useMvtPins = USE_RUST_MVT_PINS && useMvtTracks
         val teamFilter = viewModel.selectedTeamFilter
         val hiddenKey = if (hiddenLayerIds.isEmpty()) "" else hiddenLayerIds.sorted().joinToString(",")
         val pinsKey = "${snap.dataVersion}|$clustered|$showTitles|${statusesSnap.hashCode()}|${statusesSnap.size}|$hiddenKey|${viewModel.hideSentPins}|${sentIds.hashCode()}|${sentIds.size}|$teamFilter"
@@ -906,7 +852,42 @@ class MapLayerRenderer(
                 }
             } else {
             AppExecutors.batchIoExecutor.execute {
-
+                val folderNamesSnap = snap.layers.associate { it.id to it.name }
+                val excludedIds = if (teamFilter.isBlank()) {
+                    sentIds
+                } else {
+                    val ex = HashSet<String>(sentIds.size + pinsSnap.size / 2)
+                    ex.addAll(sentIds)
+                    for (p in pinsSnap) {
+                        if (!p.matchesTeamFilter(teamFilter)) ex.add(p.id)
+                    }
+                    ex
+                }
+                val nativeGeoJson = RustCoreBridge.buildPinsGeoJsonAll(
+                    version = snap.dataVersion,
+                    pins = pinsSnap,
+                    folderNames = folderNamesSnap,
+                    visibleStatuses = statusesSnap,
+                    showTitles = showTitles,
+                    hiddenLayerIds = hiddenLayerIds,
+                    sentIds = excludedIds
+                )
+                if (nativeGeoJson != null) {
+                    val emptyFc = FeatureCollection.fromFeatures(emptyList<Feature>())
+                    AppExecutors.postMain {
+                        if (isActivityAlive() && seq == pinRenderSeq && map?.style === style && style.isFullyLoaded) {
+                            applyPinClusterModeVisibility(style, clustered, showTitles)
+                            if (clustered) {
+                                style.getSourceAs<GeoJsonSource>(PINS_CLUSTER_SOURCE)?.setGeoJson(nativeGeoJson)
+                                style.getSourceAs<GeoJsonSource>(PINS_SOURCE)?.setGeoJson(emptyFc)
+                            } else {
+                                style.getSourceAs<GeoJsonSource>(PINS_SOURCE)?.setGeoJson(nativeGeoJson)
+                                style.getSourceAs<GeoJsonSource>(PINS_CLUSTER_SOURCE)?.setGeoJson(emptyFc)
+                            }
+                        }
+                    }
+                    return@execute
+                }
                 val doneFeatures = ArrayList<Feature>(pinsSnap.size / 2)
                 val issueFeatures = ArrayList<Feature>(pinsSnap.size / 4)
                 val pendingFeatures = ArrayList<Feature>(pinsSnap.size / 4)
@@ -952,12 +933,23 @@ class MapLayerRenderer(
             }
                     }
         }
-        val tracksKey = "${snap.dataVersion}|${hiddenLayerIds.hashCode()}|${hiddenLayerIds.size}"
+        val tracksKey = "${snap.dataVersion}|$hiddenKey"
         if (!useMvtPins && tracksKey != lastTracksRenderKey) {
             lastTracksRenderKey = tracksKey
             val seqT = ++trackRenderSeq
             val tracksSnap = snap.tracks
             AppExecutors.batchIoExecutor.execute {
+                if (useMvtTracks) {
+                    RustCoreBridge.ensureGeoTracksSynced(snap.dataVersion, tracksSnap)
+                    RustCoreBridge.setMvtPinsFilter(emptySet(), false, false, hiddenLayerIds, emptySet())
+                    mvtFilterGen.incrementAndGet()
+                    AppExecutors.postMain {
+                        if (isActivityAlive() && seqT == trackRenderSeq && map?.style === style && style.isFullyLoaded) {
+                            invalidateTrackedMvtTiles(style, snap.dataVersion, allowDelta = false)
+                        }
+                    }
+                    return@execute
+                }
                 val trackFeatures = ArrayList<Feature>(tracksSnap.size)
                 for (t in tracksSnap) {
                     if (t.layerId in hiddenLayerIds) continue

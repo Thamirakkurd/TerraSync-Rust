@@ -152,8 +152,8 @@
 
             <ImageButton
                 android:id="@+id/btnClearRouteFrom"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
                 android:layout_marginStart="4dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Clear Route From"
@@ -471,7 +471,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                android:minHeight="34dp"
+                android:minHeight="44dp"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
                 android:text="Undo"
@@ -531,7 +531,7 @@
                 android:layout_gravity="center_vertical"
                 android:layout_marginEnd="4dp"
                 android:gravity="center"
-                android:minHeight="36dp"
+                android:minHeight="44dp"
                 android:paddingStart="8dp"
                 android:paddingEnd="8dp"
                 android:text="Clear"
@@ -611,7 +611,7 @@
                 <TextView
                     android:id="@+id/btnLassoModeToggle"
                     android:layout_width="wrap_content"
-                    android:layout_height="36dp"
+                    android:layout_height="42dp"
                     android:layout_marginEnd="4dp"
                     android:gravity="center"
                     android:maxLines="1"
@@ -633,82 +633,93 @@
                     android:src="@drawable/ic_close" />
             </LinearLayout>
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/btnLassoMarkSent"
-                    android:layout_width="0dp"
-                    android:layout_height="42dp"
-                    android:layout_marginEnd="5dp"
-                    android:layout_weight="1.25"
-                    android:gravity="center"
-                    android:maxLines="1"
-                    android:ellipsize="end"
-                    android:text="Mark Sent"
-                    android:textColor="#FFFFFF"
-                    android:textSize="11.5sp"
-                    android:textStyle="bold" />
+            <TextView
+                android:id="@+id/btnLassoMarkSent"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1.15"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:maxLines="1"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:text="Mark Sent"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/btnLassoDispatch"
-                    android:layout_width="0dp"
-                    android:layout_height="42dp"
-                    android:layout_marginEnd="5dp"
-                    android:layout_weight="1.05"
-                    android:gravity="center"
-                    android:maxLines="1"
-                    android:ellipsize="end"
-                    android:text="Teams"
-                    android:textColor="#18794E"
-                    android:textSize="11.5sp"
-                    android:textStyle="bold" />
+            <TextView
+                android:id="@+id/btnLassoDispatch"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:maxLines="1"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:text="Teams"
+                android:textColor="#18794E"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
-                <TextView
-                    android:id="@+id/btnLassoRedraw"
-                    android:layout_width="0dp"
-                    android:layout_height="42dp"
-                    android:layout_marginEnd="5dp"
-                    android:layout_weight="0.85"
-                    android:gravity="center"
-                    android:maxLines="1"
-                    android:ellipsize="end"
-                    android:text="Redraw"
-                    android:textColor="#1C1E1B"
-                    android:textSize="11.5sp"
-                    android:textStyle="bold" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/btnLassoUndo"
-                    android:layout_width="0dp"
-                    android:layout_height="42dp"
-                    android:layout_marginEnd="5dp"
-                    android:layout_weight="0.75"
-                    android:gravity="center"
-                    android:maxLines="1"
-                    android:ellipsize="end"
-                    android:text="Undo"
-                    android:textColor="#1C1E1B"
-                    android:textSize="11.5sp"
-                    android:textStyle="bold" />
+            <TextView
+                android:id="@+id/btnLassoRedraw"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:maxLines="1"
+                android:text="Redraw"
+                android:textColor="#1C1E1B"
+                android:textSize="12sp"
+                android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/btnLassoReset"
-                    android:layout_width="0dp"
-                    android:layout_height="42dp"
-                    android:layout_weight="0.82"
-                    android:gravity="center"
-                    android:maxLines="1"
-                    android:ellipsize="end"
-                    android:text="Reset"
-                    android:textColor="#D93025"
-                    android:textSize="11.5sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
+            <TextView
+                android:id="@+id/btnLassoUndo"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:maxLines="1"
+                android:text="Undo"
+                android:textColor="#1C1E1B"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnLassoReset"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:maxLines="1"
+                android:text="Reset"
+                android:textColor="#D93025"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
         </LinearLayout>
 
         <!-- Active Turn-by-Turn Bottom Trip Bar (One-Handed ETA + Voice + Stop) -->

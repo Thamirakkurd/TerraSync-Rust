@@ -367,7 +367,7 @@ fn is_raw_device_string(raw: &str) -> bool {
 
 fn is_team_signature_line(line: &str) -> bool {
     let mut s = line.trim();
-    if s.len() >= 3 && s[..3].eq_ignore_ascii_case("by ") {
+    if s.as_bytes().get(..3).map_or(false, |b| b.eq_ignore_ascii_case(b"by ")) {
         s = s[3..].trim_start();
     }
     if match_team_number(s).is_some() { return true; }
@@ -399,7 +399,7 @@ fn strip_trailing_team_sig(line: &str) -> Option<(String, String)> {
         while sep_start > 0 && matches!(without_paren.as_bytes()[sep_start - 1], b' ' | b'\t' | b'_' | b'-') {
             sep_start -= 1;
         }
-        if sep_start < 4 || !without_paren[sep_start - 4..sep_start].eq_ignore_ascii_case("team") {
+        if sep_start < 4 || !without_paren.as_bytes()[sep_start - 4..sep_start].eq_ignore_ascii_case(b"team") {
             return None;
         }
         sep_start - 4
@@ -474,7 +474,7 @@ fn parse_status_note(raw_reason: &str, status_code: u8) -> (String, String, Opti
         if line.is_empty() { continue; }
         if is_team_signature_line(&line) {
             if extracted_team.is_none() {
-                let s = if line.len() >= 3 && line[..3].eq_ignore_ascii_case("by ") { line[3..].trim() } else { line.as_str() };
+                let s = if line.as_bytes().get(..3).map_or(false, |b| b.eq_ignore_ascii_case(b"by ")) { line[3..].trim() } else { line.as_str() };
                 extracted_team = Some(normalize_team_display_name(s));
             }
             continue;
@@ -523,7 +523,7 @@ fn latest_operator_from_history(edit_history: &str) -> String {
     let ab = after_bullet.trim();
     if let Some((op, _)) = ab.split_once('→') {
         op.trim().to_string()
-    } else if ab.len() >= 11 && ab[ab.len() - 11..].eq_ignore_ascii_case("edited text") {
+    } else if ab.as_bytes().len() >= 11 && ab.as_bytes()[ab.len() - 11..].eq_ignore_ascii_case(b"edited text") {
         ab[..ab.len() - 11].trim().to_string()
     } else {
         String::new()
@@ -627,7 +627,7 @@ fn resolve_operator(
     }
     if let Some(dev_id) = find_device_hex_id(&clean) {
         let mapped = device_to_team.get(&dev_id).or_else(|| {
-            if dev_id.len() > 4 { device_to_team.get(&dev_id[dev_id.len() - 4..]) } else { None }
+            if dev_id.len() > 4 && dev_id.is_char_boundary(dev_id.len() - 4) { device_to_team.get(&dev_id[dev_id.len() - 4..]) } else { None }
         });
         if let Some(m) = mapped {
             if !m.trim().is_empty() {
@@ -673,7 +673,7 @@ pub fn build_daily_report(payload: &[u8]) -> Option<Vec<u8>> {
         let id = raw_id.trim().trim_start_matches('#').to_ascii_uppercase();
         let name = normalize_team_display_name(raw_name);
         if !id.is_empty() && !name.is_empty() && !is_raw_device_string(&name) {
-            if id.len() > 4 {
+            if id.len() > 4 && id.is_char_boundary(id.len() - 4) {
                 let short_id = id[id.len() - 4..].to_string();
                 device_to_team.entry(short_id).or_insert_with(|| name.clone());
             }
@@ -688,7 +688,7 @@ pub fn build_daily_report(payload: &[u8]) -> Option<Vec<u8>> {
         let Some(dev_id) = find_device_hex_id(inside) else { return; };
         let norm = normalize_team_display_name(raw_name);
         if !norm.is_empty() {
-            if dev_id.len() > 4 {
+            if dev_id.len() > 4 && dev_id.is_char_boundary(dev_id.len() - 4) {
                 let short_id = dev_id[dev_id.len() - 4..].to_string();
                 map.entry(short_id).or_insert_with(|| norm.clone());
             }
@@ -709,7 +709,7 @@ pub fn build_daily_report(payload: &[u8]) -> Option<Vec<u8>> {
                     let ab = after_bullet.trim();
                     let op = if let Some((l, _)) = ab.split_once('→') {
                         l.trim()
-                    } else if ab.len() >= 11 && ab[ab.len() - 11..].eq_ignore_ascii_case("edited text") {
+                    } else if ab.as_bytes().len() >= 11 && ab.as_bytes()[ab.len() - 11..].eq_ignore_ascii_case(b"edited text") {
                         ab[..ab.len() - 11].trim()
                     } else {
                         ""
@@ -993,5 +993,27 @@ mod tests {
         assert!(txt.contains("Need Electricity: *1*"));
         assert!(txt.contains("*Team 3*: 2 worked (1 Done • 1 Issue)"));
         assert!(txt.contains("pole broken"));
+    }
+    #[test]
+    fn handles_kurdish_and_arabic_utf8_without_panicking() {
+        assert!(!is_team_signature_line("گەرەکا سەرهلدان"));
+        assert!(!is_team_signature_line("ئاکرێ"));
+        assert!(is_team_signature_line("by Team 4"));
+        assert!(strip_trailing_team_sig("گەرەکا 123").is_none());
+        assert_eq!(
+            strip_trailing_team_sig("پێوەر بەستراوە - Team 7"),
+            Some(("پێوەر بەستراوە".to_string(), "Team 7".to_string()))
+        );
+        assert_eq!(
+            latest_operator_from_history("27 Nov 10:15 • تیمی کوردستان"),
+            ""
+        );
+        assert_eq!(
+            latest_operator_from_history("27 Nov 10:15 • تیمی کوردستان edited text"),
+            "تیمی کوردستان"
+        );
+        let (cat, note, _) = parse_status_note("پێتڤی ب کارەبێ هەیە", 1);
+        assert_eq!(cat, OTHER_CUSTOM_NOTE_BUCKET);
+        assert_eq!(note, "پێتڤی ب کارەبێ هەیە");
     }
 }

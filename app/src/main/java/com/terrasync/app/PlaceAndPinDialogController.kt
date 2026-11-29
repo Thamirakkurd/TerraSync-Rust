@@ -186,7 +186,7 @@ class PlaceAndPinDialogController(
                     if (subTv != null) {
                         subTv.maxWidth = subMaxW
                         val latestSub = viewModel.tappedLocation?.subtitle ?: tappedResolvedSub
-                        val fitted = fitCleanSubtitle(latestSub, subTv, subMaxW)
+                        val fitted = DesignSystem.isolateBidi(fitCleanSubtitle(latestSub, subTv, subMaxW))
                         if (subTv.text.toString() != fitted) subTv.text = fitted
                     }
                 }

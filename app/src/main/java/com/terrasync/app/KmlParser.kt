@@ -51,7 +51,8 @@ object KmlParser {
         "status_note",
         "edited_by",
         "edited_at",
-        "edit_history"
+        "edit_history",
+        "assigned_team"
     )
 
     private class BoundedPayload(
@@ -525,6 +526,7 @@ object KmlParser {
                                     val rawDescFromMeta = pmMeta["ts_raw_description"]
                                     val resolvedFolderPath = pmMeta["ts_folder_path"]?.takeIf { it.isNotBlank() }
                                         ?: folderStack.filter { it.isNotBlank() }.joinToString(" / ")
+                                    val restoredAssignedTeam = pmMeta["ts_assigned_team"] ?: pmGeneric["assigned_team"] ?: ""
 
                                     val cleanedDescLines = mutableListOf<String>()
                                     if (rawDescFromMeta != null) {
@@ -608,7 +610,8 @@ object KmlParser {
                                                 editedBy = restoredEditedBy,
                                                 editedAt = restoredEditedAt,
                                                 editHistory = restoredHistory,
-                                                folderPath = resolvedFolderPath
+                                                folderPath = resolvedFolderPath,
+                                                assignedTeam = restoredAssignedTeam
                                             )
                                         )
                                     }

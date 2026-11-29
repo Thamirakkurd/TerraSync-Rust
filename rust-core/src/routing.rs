@@ -1,5 +1,4 @@
 use flate2::read::GzDecoder;
-use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use std::fs::File;
@@ -131,13 +130,21 @@ pub fn evict_graph(path: &str) {
 }
 
 pub fn trim_graph_cache(_aggressive: bool) -> usize {
+    let mut trimmed = 0usize;
     if let Ok(mut cache) = graph_cache().lock() {
-        let n = cache.len();
+        trimmed += cache.len();
         cache.clear();
         cache.shrink_to_fit();
-        return n;
     }
-    0
+    if let Some(m) = ASTAR_SCRATCH.get() {
+        if let Ok(mut scratch) = m.lock() {
+            if !scratch.seen_epoch.is_empty() {
+                scratch.clear_and_shrink();
+                trimmed += 1;
+            }
+        }
+    }
+    trimmed
 }
 
 #[derive(Default)]
@@ -171,10 +178,21 @@ impl AStarScratch {
         }
         self.epoch
     }
+
+    fn clear_and_shrink(&mut self) {
+        self.epoch = 0;
+        self.seen_epoch = Vec::new();
+        self.closed_epoch = Vec::new();
+        self.g_score = Vec::new();
+        self.prev_node = Vec::new();
+        self.prev_edge = Vec::new();
+    }
 }
 
-thread_local! {
-    static ASTAR_SCRATCH: RefCell<AStarScratch> = RefCell::new(AStarScratch::default());
+static ASTAR_SCRATCH: OnceLock<Mutex<AStarScratch>> = OnceLock::new();
+
+fn astar_scratch() -> &'static Mutex<AStarScratch> {
+    ASTAR_SCRATCH.get_or_init(|| Mutex::new(AStarScratch::default()))
 }
 
 #[derive(Copy, Clone)]
@@ -656,7 +674,7 @@ fn build_offline_steps(
     if edges.is_empty() {
         steps.push(NativeNavStep {
             instruction: "Arrive at destination".to_string(),
-            arrow: "🏁".to_string(),
+            arrow: "\u{1F3C1}".to_string(),
             dist_m: total_dist,
             lat: end_lat,
             lng: end_lng,
@@ -754,7 +772,7 @@ fn build_offline_steps(
 
     steps.push(NativeNavStep {
         instruction: "Arrive at destination".to_string(),
-        arrow: "🏁".to_string(),
+        arrow: "\u{1F3C1}".to_string(),
         dist_m: (total_dist - last_step_dist).max(0.0),
         lat: end_lat,
         lng: end_lng,
@@ -778,7 +796,7 @@ fn run_a_star_between_nodes(
         let d = haversine_meters(start_lat, start_lng, end_lat, end_lng);
         let steps = vec![NativeNavStep {
             instruction: "Arrive at destination".to_string(),
-            arrow: "🏁".to_string(),
+            arrow: "\u{1F3C1}".to_string(),
             dist_m: d,
             lat: end_lat,
             lng: end_lng,
@@ -806,8 +824,8 @@ fn run_a_star_between_nodes(
         (dx * dx + dy * dy).sqrt() * inv_max_speed
     };
 
-    let (path_nodes, path_edges) = ASTAR_SCRATCH.with(|cell| {
-        let mut scratch = cell.borrow_mut();
+    let (path_nodes, path_edges) = (|| -> Result<(Vec<usize>, Vec<usize>), &'static str> {
+        let mut scratch = astar_scratch().lock().unwrap_or_else(|e| e.into_inner());
         let ep = scratch.prepare(n);
         let AStarScratch {
             seen_epoch,
@@ -888,7 +906,7 @@ fn run_a_star_between_nodes(
         p_nodes.reverse();
         p_edges.reverse();
         Ok((p_nodes, p_edges))
-    })?;
+    })()?;
 
     let mut geom = Vec::with_capacity(path_nodes.len() + 2);
     geom.push((start_lng, start_lat));

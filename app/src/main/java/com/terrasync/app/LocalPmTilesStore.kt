@@ -64,6 +64,7 @@ object LocalPmTilesStore {
     sealed class TileLookup {
         class Found(val bytes: ByteArray, val isGzipped: Boolean, val alreadyPatched: Boolean = false) : TileLookup()
         object EmptyInBounds : TileLookup()
+        object OverzoomUnavailable : TileLookup()
         object Miss : TileLookup()
     }
 
@@ -71,9 +72,11 @@ object LocalPmTilesStore {
         val packId: String,
         val file: File,
         val header: Header,
-        val raf: RandomAccessFile,
-        val channel: FileChannel,
-        val rootEntries: List<DirEntry>
+        val raf: RandomAccessFile?,
+        val channel: FileChannel?,
+        val rootEntries: List<DirEntry>,
+        val fileLastModified: Long,
+        val fileSize: Long
     ) {
         private val leafLock = Any()
         private val leafCache = object : LinkedHashMap<Long, List<DirEntry>>(MAX_LEAF_CACHE, 0.75f, true) {
@@ -83,12 +86,13 @@ object LocalPmTilesStore {
         }
 
         fun readSlice(offset: Long, length: Int): ByteArray? {
+            val ch = channel ?: return null
             if (offset < 0L || length <= 0 || length > 32 * 1024 * 1024) return null
             return runCatching {
                 val buf = ByteBuffer.allocate(length)
                 var pos = offset
                 while (buf.hasRemaining()) {
-                    val n = channel.read(buf, pos)
+                    val n = ch.read(buf, pos)
                     if (n <= 0) return@runCatching null
                     pos += n
                 }
@@ -109,7 +113,7 @@ object LocalPmTilesStore {
         }
 
         fun lookupTile(tileId: Long): ByteArray? {
-            RustCoreBridge.lookupPmTile(file, tileId)?.let { return if (it.isEmpty()) null else it }
+            RustCoreBridge.lookupPmTile(file, tileId, fileLastModified, fileSize)?.let { return if (it.isEmpty()) null else it }
             var entries = rootEntries
             for (depth in 0..3) {
                 val entry = binarySearchEntry(entries, tileId) ?: return null
@@ -126,8 +130,8 @@ object LocalPmTilesStore {
 
         fun closeQuietly() {
             RustCoreBridge.evictPmTilesArchive(file.absolutePath)
-            runCatching { channel.close() }
-            runCatching { raf.close() }
+            runCatching { channel?.close() }
+            runCatching { raf?.close() }
         }
     }
 
@@ -183,7 +187,7 @@ object LocalPmTilesStore {
             val packId = f.name.removePrefix("pack_").removeSuffix(".pmtiles")
             foundIds.add(packId)
             val cur = openArchives[packId]
-            if (cur == null || cur.file.length() != f.length() || cur.file.lastModified() != f.lastModified()) {
+            if (cur == null || cur.fileSize != f.length() || cur.fileLastModified != f.lastModified()) {
                 openPackInternal(packId, f)?.let { opened ->
                     openArchives.put(packId, opened)?.closeQuietly()
                 }
@@ -306,13 +310,15 @@ object LocalPmTilesStore {
 
     private fun openPackInternal(packId: String, file: File): OpenArchive? {
         val header = validateHeader(file) ?: return null
+        val lm = file.lastModified()
+        val sz = file.length()
+        if (RustCoreBridge.warmPmTilesArchive(file, lm, sz)) {
+            return OpenArchive(packId, file, header, null, null, emptyList(), lm, sz)
+        }
         var raf: RandomAccessFile? = null
         return try {
             raf = RandomAccessFile(file, "r")
             val ch = raf.channel
-            if (RustCoreBridge.warmPmTilesArchive(file)) {
-                return OpenArchive(packId, file, header, raf, ch, emptyList())
-            }
             val rootLen = header.rootDirLength.toInt()
             if (rootLen <= 0 || rootLen > 16 * 1024 * 1024) {
                 raf.close()
@@ -334,7 +340,7 @@ object LocalPmTilesStore {
                 raf.close()
                 return null
             }
-            OpenArchive(packId, file, header, raf, ch, rootEntries)
+            OpenArchive(packId, file, header, raf, ch, rootEntries, lm, sz)
         } catch (_: Exception) {
             runCatching { raf?.close() }
             null
@@ -446,15 +452,20 @@ object LocalPmTilesStore {
 
         val tileId = zxyToTileId(z, x, y)
         var strictlyInsideAny = false
+        var overzoomedInPack = false
 
         // Prefer smaller (higher-detail) packs first (pre-sorted on pack load/change)
         val archives = sortedArchives
         for (arc in archives) {
             val h = arc.header
-            if (z < h.minZoom || z > h.maxZoom) continue
             val overlaps = tEast >= h.minLng && tWest <= h.maxLng && tNorth >= h.minLat && tSouth <= h.maxLat
             if (!overlaps) continue
-            val prepared = RustCoreBridge.lookupAndPatchPmTile(arc.file, tileId, h.tileCompression == COMPRESSION_GZIP)
+            if (z > h.maxZoom) {
+                overzoomedInPack = true
+                continue
+            }
+            if (z < h.minZoom) continue
+            val prepared = RustCoreBridge.lookupAndPatchPmTile(arc.file, tileId, h.tileCompression == COMPRESSION_GZIP, arc.fileLastModified, arc.fileSize)
             if (prepared != null) {
                 if (prepared.isNotEmpty()) {
                     return TileLookup.Found(prepared, isGzipped = false, alreadyPatched = true)
@@ -469,6 +480,10 @@ object LocalPmTilesStore {
                 strictlyInsideAny = true
             }
         }
-        return if (strictlyInsideAny) TileLookup.EmptyInBounds else TileLookup.Miss
+        return when {
+            strictlyInsideAny -> TileLookup.EmptyInBounds
+            overzoomedInPack -> TileLookup.OverzoomUnavailable
+            else -> TileLookup.Miss
+        }
     }
 }

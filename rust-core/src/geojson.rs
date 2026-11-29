@@ -1,5 +1,4 @@
 use std::collections::{HashMap, HashSet};
-#[cfg(test)]
 use std::io::Write;
 use std::sync::{OnceLock, RwLock};
 
@@ -187,7 +186,6 @@ fn truncate_and_shape_label(name: &str) -> String {
     }
 }
 
-#[cfg(test)]
 #[inline]
 fn push_json_str(out: &mut Vec<u8>, s: &str) {
     out.push(b'"');
@@ -324,6 +322,96 @@ pub fn load_geo_pins(version: i64, payload: &[u8]) -> bool {
         has_folder_names,
     });
     true
+}
+
+/// Zero-GC full filtered GeoJSON builder over resident `GEO_PINS_CACHE` (Organic Maps mode).
+/// Wire: [u8 status_mask][u8 emit_labels][u32 hidden_cnt][hidden...][u32 sent_cnt][sent...]
+pub fn build_pins_geojson_all(
+    version: i64,
+    expected_len: usize,
+    filter_payload: &[u8],
+) -> Option<Vec<u8>> {
+    let guard = cache_lock().read().ok()?;
+    let cached = guard.as_ref()?;
+    if cached.version != version || cached.pins.len() != expected_len {
+        return None;
+    }
+
+    let mut r = BinReader::new(filter_payload);
+    let status_mask = r.read_u8()?;
+    let emit_labels = r.read_u8()? != 0;
+    let hidden_count = r.read_u32()? as usize;
+    let mut hidden_layers: HashSet<&str> = HashSet::with_capacity(hidden_count.min(4096));
+    for _ in 0..hidden_count {
+        hidden_layers.insert(r.read_str()?);
+    }
+    let sent_count = r.read_u32()? as usize;
+    let mut sent_ids: HashSet<&str> = HashSet::with_capacity(sent_count.min(250_000));
+    for _ in 0..sent_count {
+        sent_ids.insert(r.read_str()?);
+    }
+
+    if status_mask == 0 || cached.pins.is_empty() {
+        return Some(br#"{"type":"FeatureCollection","features":[]}"#.to_vec());
+    }
+
+    let has_hidden = !hidden_layers.is_empty();
+    let has_sent = !sent_ids.is_empty();
+    let mut done_idx = Vec::with_capacity(cached.pins.len() / 2);
+    let mut issue_idx = Vec::with_capacity(cached.pins.len() / 4);
+    let mut pending_idx = Vec::with_capacity(cached.pins.len() / 4);
+
+    for (i, p) in cached.pins.iter().enumerate() {
+        if !p.lng.is_finite() || !p.lat.is_finite() {
+            continue;
+        }
+        if has_hidden && hidden_layers.contains(p.layer_id.as_str()) {
+            continue;
+        }
+        if has_sent && sent_ids.contains(p.id.as_str()) {
+            continue;
+        }
+        match p.status_code {
+            0 if (status_mask & 1) != 0 => done_idx.push(i),
+            1 if (status_mask & 2) != 0 => issue_idx.push(i),
+            2 if (status_mask & 4) != 0 => pending_idx.push(i),
+            _ => {}
+        }
+    }
+
+    let total = done_idx.len() + issue_idx.len() + pending_idx.len();
+    let per_pin = if emit_labels { 140 } else { 108 };
+    let mut out = Vec::with_capacity(64 + total * per_pin);
+    out.extend_from_slice(br#"{"type":"FeatureCollection","features":["#);
+
+    let mut first = true;
+    let groups: [(&[usize], &str); 3] = [
+        (&done_idx, cached.done_icon.as_str()),
+        (&issue_idx, cached.issue_icon.as_str()),
+        (&pending_idx, cached.pending_icon.as_str()),
+    ];
+    for (indices, icon_id) in groups {
+        for &idx in indices {
+            let p = &cached.pins[idx];
+            if !first {
+                out.push(b',');
+            }
+            first = false;
+            out.extend_from_slice(br#"{"type":"Feature","geometry":{"type":"Point","coordinates":["#);
+            let _ = write!(&mut out, "{},{}", p.lng, p.lat);
+            out.extend_from_slice(br#"]},"properties":{"id":"#);
+            push_json_str(&mut out, &p.id);
+            if emit_labels {
+                out.extend_from_slice(br#","label":"#);
+                push_json_str(&mut out, &p.label_shaped);
+            }
+            out.extend_from_slice(br#","icon":"#);
+            push_json_str(&mut out, icon_id);
+            out.extend_from_slice(b"}}");
+        }
+    }
+    out.extend_from_slice(b"]}");
+    Some(out)
 }
 
 /// Viewport-culled, Earth-locked Web Mercator pixel-deduped GeoJSON builder.
@@ -766,7 +854,12 @@ pub fn filter_pins_in_polygon(version: i64, expected_len: usize, payload: &[u8])
     let has_sent = !sent_ids.is_empty();
     let mut matched: Vec<u32> = Vec::new();
 
-    for (i, p) in cached.pins.iter().enumerate() {
+    let min_mx = ((min_lng + 180.0) / 360.0).clamp(0.0, 1.0);
+    let max_mx = ((max_lng + 180.0) / 360.0).clamp(0.0, 1.0);
+    let start_pos = cached.x_index.partition_point(|&(mx, _)| mx < min_mx);
+    let end_pos = cached.x_index.partition_point(|&(mx, _)| mx <= max_mx);
+    for &(_, i) in &cached.x_index[start_pos..end_pos] {
+        let p = &cached.pins[i];
         if p.lng < min_lng || p.lng > max_lng || p.lat < min_lat || p.lat > max_lat { continue; }
         if has_hidden && hidden_layers.contains(p.layer_id.as_str()) { continue; }
         if has_sent && sent_ids.contains(p.id.as_str()) { continue; }
@@ -781,6 +874,7 @@ pub fn filter_pins_in_polygon(version: i64, expected_len: usize, payload: &[u8])
             matched.push(i as u32);
         }
     }
+    matched.sort_unstable();
 
     let mut out = Vec::with_capacity(4 + matched.len() * 4);
     out.extend_from_slice(&(matched.len() as u32).to_le_bytes());
@@ -817,7 +911,18 @@ pub fn find_exact_stacked_pins(version: i64, expected_len: usize, payload: &[u8]
     let mut stack: Vec<usize> = Vec::with_capacity(4);
     let mut contains_target = false;
 
-    for (i, p) in cached.pins.iter().enumerate() {
+    let (start_pos, end_pos) = if target_lng - cell_size >= -180.0 && target_lng + cell_size <= 180.0 {
+        let min_mx = ((target_lng - cell_size + 180.0) / 360.0).clamp(0.0, 1.0);
+        let max_mx = ((target_lng + cell_size + 180.0) / 360.0).clamp(0.0, 1.0);
+        (
+            cached.x_index.partition_point(|&(mx, _)| mx < min_mx),
+            cached.x_index.partition_point(|&(mx, _)| mx <= max_mx),
+        )
+    } else {
+        (0, cached.x_index.len())
+    };
+    for &(_, i) in &cached.x_index[start_pos..end_pos] {
+        let p = &cached.pins[i];
         if (p.lat - target_lat).abs() > cell_size || (p.lng - target_lng).abs() > cell_size {
             continue;
         }
@@ -892,27 +997,61 @@ pub fn find_nearest_pin(
     let mut best_idx: i32 = -1;
     let mut best_dist: f64 = f64::INFINITY;
 
-    for (idx, p) in cached.pins.iter().enumerate() {
-        if (status_mask & (1u8 << p.status_code.min(7))) == 0 {
-            continue;
-        }
-        if !p.lat.is_finite() || !p.lng.is_finite() {
-            continue;
-        }
-        if has_hidden && hidden_layers.contains(p.layer_id.as_str()) {
-            continue;
-        }
-        if has_sent && sent_ids.contains(p.id.as_str()) {
-            continue;
-        }
-        // Conservative latitude lower bound (1 deg lat >= 110,574m everywhere on Earth)
-        if best_dist.is_finite() && (p.lat - q_lat).abs() * 110_000.0 >= best_dist {
-            continue;
-        }
+    let q_mx = ((q_lng + 180.0) / 360.0).clamp(0.0, 1.0);
+    let center = cached.x_index.partition_point(|&(mx, _)| mx < q_mx);
+    let can_prune_lng = q_lng.abs() < 130.0;
+    let mut left = center;
+    let mut right = center;
+    let mut left_done = left == 0;
+    let mut right_done = right >= cached.x_index.len();
+    let q_cos = q_lat.to_radians().cos();
+    let check_candidate = |idx: usize, best_dist: &mut f64, best_idx: &mut i32| {
+        let p = &cached.pins[idx];
+        if (status_mask & (1u8 << p.status_code.min(7))) == 0 { return; }
+        if !p.lat.is_finite() || !p.lng.is_finite() { return; }
+        if has_hidden && hidden_layers.contains(p.layer_id.as_str()) { return; }
+        if has_sent && sent_ids.contains(p.id.as_str()) { return; }
+        if best_dist.is_finite() && (p.lat - q_lat).abs() * 110_000.0 >= *best_dist { return; }
         let d = haversine_meters(q_lat, q_lng, p.lat, p.lng);
-        if d < best_dist {
-            best_dist = d;
-            best_idx = idx as i32;
+        if d < *best_dist {
+            *best_dist = d;
+            *best_idx = idx as i32;
+        }
+    };
+    let lng_exceeds_best = |mx: f64, best_dist: f64| -> bool {
+        if !can_prune_lng || !best_dist.is_finite() || best_dist >= 5_000_000.0 { return false; }
+        let d_lon_deg = (mx - q_mx).abs() * 360.0;
+        if d_lon_deg >= 180.0 { return false; }
+        let max_lat_deg = (q_lat.abs() + best_dist / 110_000.0).min(90.0);
+        let s = (q_cos * max_lat_deg.to_radians().cos()).max(0.0).sqrt() * (d_lon_deg.to_radians() * 0.5).sin();
+        let min_d = 2.0 * EARTH_RADIUS_M * s.min(1.0).asin();
+        min_d >= best_dist
+    };
+    while !left_done || !right_done {
+        let take_left = match (left_done, right_done) {
+            (false, true) => true,
+            (true, false) => false,
+            (false, false) => (q_mx - cached.x_index[left - 1].0) <= (cached.x_index[right].0 - q_mx),
+            (true, true) => break,
+        };
+        if take_left {
+            left -= 1;
+            let (mx, idx) = cached.x_index[left];
+            if lng_exceeds_best(mx, best_dist) {
+                left_done = true;
+            } else {
+                check_candidate(idx, &mut best_dist, &mut best_idx);
+                if left == 0 { left_done = true; }
+            }
+        } else {
+            let (mx, idx) = cached.x_index[right];
+            right += 1;
+            if lng_exceeds_best(mx, best_dist) {
+                right_done = true;
+            } else {
+                check_candidate(idx, &mut best_dist, &mut best_idx);
+                if right >= cached.x_index.len() { right_done = true; }
+            }
         }
     }
 

@@ -16,9 +16,9 @@ enum class TravelMode(
     val osrmPrefix: String,
     val routeColorHex: String
 ) {
-    CAR("car", "Car", "🚗", "routed-car", "#1E88E5"),
-    WALKING("walk", "Walk", "🚶", "routed-foot", "#2E8B47"),
-    BICYCLE("bike", "Bicycle", "🚲", "routed-bike", "#0F766E");
+    CAR("car", "Car", "\uD83D\uDE97", "routed-car", "#1E88E5"),
+    WALKING("walk", "Walk", "\uD83D\uDEB6", "routed-foot", "#2E8B47"),
+    BICYCLE("bike", "Bicycle", "\uD83D\uDEB2", "routed-bike", "#0F766E");
 
     companion object {
         fun fromId(id: String?): TravelMode = entries.firstOrNull { it.id == id } ?: CAR

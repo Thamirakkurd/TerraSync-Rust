@@ -141,7 +141,7 @@ class OfflineMapManager private constructor(context: Context) {
 
     init {
         DevicePrefs.getPendingRoadChainPackIds(appCtx).forEach { packId ->
-            autoChainRoads[packId] = true
+            DevicePrefs.setPackRoadChainPending(appCtx, packId, false)
         }
         REGIONAL_PACKS.forEach { refreshRoadDiskCacheAsync(it.id) }
     }
@@ -232,14 +232,14 @@ class OfflineMapManager private constructor(context: Context) {
 
     fun hasAnyActiveDownload(): Boolean {
         if (pendingDownloads.isNotEmpty() || activeTilePacks.isNotEmpty() ||
-            pmTilesDownloads.values.any { !it.cancelled.get() } ||
-            autoChainRoads.values.any { it }
+            pmTilesDownloads.values.any { !it.cancelled.get() }
         ) {
             return true
         }
         return REGIONAL_PACKS.any { pack ->
             val st = getState(pack.id)
-            st.isDownloading || st.isRoadDownloading || OfflineRoutingEngine.isDownloading(pack.id)
+            st.isDownloading || st.isRoadDownloading || OfflineRoutingEngine.isDownloading(pack.id) ||
+                (autoChainRoads[pack.id] == true && st.isDownloaded && !st.hasRoadGraph)
         }
     }
 
@@ -514,9 +514,13 @@ class OfflineMapManager private constructor(context: Context) {
     }
 
     private fun startPrebuiltMapDownload(pack: OfflinePackSpec, pixelRatio: Float) {
-        if (isPmTilesDownloading(pack.id)) return
         val handle = ParallelFileDownloader.Handle()
-        pmTilesDownloads[pack.id] = handle
+        val prevHandle = synchronized(pmTilesDownloads) {
+            val existing = pmTilesDownloads[pack.id]
+            if (existing != null && !existing.cancelled.get()) return
+            pmTilesDownloads[pack.id] = handle
+            existing
+        }
 
         val cur = getState(pack.id)
         val resuming = cur.hasPartialMapData && cur.progressPercent > 0
@@ -533,6 +537,7 @@ class OfflineMapManager private constructor(context: Context) {
         notifyListeners()
 
         Thread({
+            prevHandle?.workerThread?.let { prev -> runCatching { prev.join(5000L) } }
             val outFile = LocalPmTilesStore.packFile(appCtx, pack.id)
             val partFile = File(LocalPmTilesStore.dir(appCtx), "${outFile.name}.part")
             var lastEmitMs = 0L
@@ -578,7 +583,6 @@ class OfflineMapManager private constructor(context: Context) {
                     }
                     val header = LocalPmTilesStore.validateHeader(partFile)
                     if (header != null) {
-                        if (outFile.exists()) outFile.delete()
                         if (!partFile.renameTo(outFile)) {
                             partFile.copyTo(outFile, overwrite = true)
                             partFile.delete()
@@ -646,6 +650,14 @@ class OfflineMapManager private constructor(context: Context) {
                         if (!hasAnyActiveDownload()) OfflineDownloadService.stop(appCtx)
                     }
                 } else if (cancelled) {
+                    if (pmTilesDownloads[pack.id] == null || pmTilesDownloads[pack.id] === handle) {
+                        states[pack.id] = buildIdleState(pack.id)
+                        notifyListeners()
+                        if (!hasAnyActiveDownload()) OfflineDownloadService.stop(appCtx)
+                    }
+                } else if (ParallelFileDownloader.readPartialProgress(partFile) != null) {
+                    ParallelFileDownloader.readPartialProgress(partFile)?.let { pmTilesPartialCache[pack.id] = it }
+                    mapErrors[pack.id] = "Download interrupted — tap Resume to continue"
                     states[pack.id] = buildIdleState(pack.id)
                     notifyListeners()
                     if (!hasAnyActiveDownload()) OfflineDownloadService.stop(appCtx)
@@ -714,7 +726,7 @@ class OfflineMapManager private constructor(context: Context) {
         }
         // Never download tiles and roads simultaneously
         activeTilePacks.remove(pack.id)
-        pmTilesDownloads.remove(pack.id)?.cancelAll()
+        pmTilesDownloads[pack.id]?.cancelAll()
         setRoadChainPending(pack.id, false)
         pendingDownloads.remove(pack.id)
         regionHandles[pack.id]?.let { reg ->
@@ -960,7 +972,7 @@ class OfflineMapManager private constructor(context: Context) {
 
     fun pauseDownload(packId: String) {
         activeTilePacks.remove(packId)
-        pmTilesDownloads.remove(packId)?.cancelAll()
+        pmTilesDownloads[packId]?.cancelAll()
         pendingDownloads.remove(packId)
         setRoadChainPending(packId, false)
         OfflineRoutingEngine.cancelDownload(packId)
@@ -1011,7 +1023,7 @@ class OfflineMapManager private constructor(context: Context) {
 
     fun deletePack(packId: String, onDone: (String) -> Unit) {
         activeTilePacks.remove(packId)
-        pmTilesDownloads.remove(packId)?.cancelAll()
+        pmTilesDownloads[packId]?.cancelAll()
         pmTilesDiskCache.remove(packId)
         pmTilesPartialCache.remove(packId)
         pendingDownloads.remove(packId)

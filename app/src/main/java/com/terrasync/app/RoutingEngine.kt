@@ -291,7 +291,7 @@ object RoutingEngine {
     }
 
     private fun valhallaArrow(type: Int): String = when (type) {
-        4, 5, 6 -> "🏁"
+        4, 5, 6 -> "\uD83C\uDFC1"
         9, 18, 20, 23 -> "↗"
         10 -> "↱"
         11 -> "↘"
@@ -453,7 +453,7 @@ object RoutingEngine {
     private fun formatStep(type: String, modifier: String, roadName: String): Pair<String, String> {
         val onto = if (roadName.isNotBlank()) " onto $roadName" else ""
         return when (type) {
-            "arrive" -> "🏁" to "Arrive at destination"
+            "arrive" -> "\uD83C\uDFC1" to "Arrive at destination"
             "depart" -> "↑" to "Head out$onto"
             "roundabout", "rotary" -> "⟳" to "Enter roundabout$onto"
             "merge" -> "↑" to "Merge$onto"

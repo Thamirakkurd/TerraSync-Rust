@@ -7,7 +7,7 @@ import java.io.File
  * Subdirectories themselves are preserved because ContourOverlayManager keeps a handle to its dir.
  */
 internal object TempCacheCleaner {
-    val SUBDIRS = listOf("terrarium_dem", "exports")
+    val SUBDIRS = listOf("terrarium_dem", "exports", "sheet_import", "backup_staging")
 
     /** Returns bytes freed. */
     fun purge(cacheDir: File): Long {

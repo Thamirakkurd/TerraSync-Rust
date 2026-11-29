@@ -2,7 +2,7 @@ use flate2::read::GzDecoder;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock, RwLock};
 
 #[cfg(unix)]
 use std::os::unix::fs::FileExt;
@@ -38,20 +38,20 @@ struct OpenPmArchive {
     file: File,
     header: PmHeader,
     root_entries: Vec<DirEntry>,
-    leaf_cache: Mutex<Vec<(u64, Arc<Vec<DirEntry>>)>>,
+    leaf_cache: RwLock<HashMap<u64, Arc<Vec<DirEntry>>>>,
 }
 
-static ARCHIVE_CACHE: OnceLock<Mutex<HashMap<String, Arc<OpenPmArchive>>>> = OnceLock::new();
+static ARCHIVE_CACHE: OnceLock<RwLock<HashMap<String, Arc<OpenPmArchive>>>> = OnceLock::new();
 
-fn archive_cache() -> &'static Mutex<HashMap<String, Arc<OpenPmArchive>>> {
-    ARCHIVE_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+fn archive_cache() -> &'static RwLock<HashMap<String, Arc<OpenPmArchive>>> {
+    ARCHIVE_CACHE.get_or_init(|| RwLock::new(HashMap::new()))
 }
 
 pub fn trim_caches(aggressive: bool) -> usize {
     let mut trimmed = 0usize;
-    if let Ok(mut map) = archive_cache().lock() {
+    if let Ok(mut map) = archive_cache().write() {
         for arch in map.values() {
-            if let Ok(mut lc) = arch.leaf_cache.lock() {
+            if let Ok(mut lc) = arch.leaf_cache.write() {
                 trimmed += lc.len();
                 lc.clear();
                 lc.shrink_to_fit();
@@ -243,12 +243,9 @@ fn binary_search_entry(entries: &[DirEntry], tile_id: u64) -> Option<DirEntry> {
 
 impl OpenPmArchive {
     fn get_leaf_directory(&self, offset: u64, length: u32) -> Option<Arc<Vec<DirEntry>>> {
-        if let Ok(mut cache) = self.leaf_cache.lock() {
-            if let Some(pos) = cache.iter().position(|(k, _)| *k == offset) {
-                let entry = cache.remove(pos);
-                let arc = Arc::clone(&entry.1);
-                cache.push(entry);
-                return Some(arc);
+        if let Ok(cache) = self.leaf_cache.read() {
+            if let Some(arc) = cache.get(&offset) {
+                return Some(Arc::clone(arc));
             }
         }
         let raw = read_exact_at(
@@ -257,12 +254,11 @@ impl OpenPmArchive {
             length as usize,
         )?;
         let decoded = Arc::new(parse_directory(&raw, self.header.internal_compression)?);
-        if let Ok(mut cache) = self.leaf_cache.lock() {
-            cache.retain(|(k, _)| *k != offset);
-            while cache.len() >= MAX_LEAF_CACHE {
-                cache.remove(0);
+        if let Ok(mut cache) = self.leaf_cache.write() {
+            if cache.len() >= MAX_LEAF_CACHE && !cache.contains_key(&offset) {
+            cache.clear();
             }
-            cache.push((offset, Arc::clone(&decoded)));
+            cache.insert(offset, Arc::clone(&decoded));
         }
         Some(decoded)
     }
@@ -307,12 +303,12 @@ fn open_archive(path: &str, last_modified: i64, file_size: i64) -> Option<Arc<Op
         file,
         header,
         root_entries,
-        leaf_cache: Mutex::new(Vec::with_capacity(MAX_LEAF_CACHE)),
+        leaf_cache: RwLock::new(HashMap::with_capacity(MAX_LEAF_CACHE)),
     }))
 }
 
 fn get_or_open(path: &str, last_modified: i64, file_size: i64) -> Option<Arc<OpenPmArchive>> {
-    if let Ok(cache) = archive_cache().lock() {
+    if let Ok(cache) = archive_cache().read() {
         if let Some(arc) = cache.get(path) {
             if arc.last_modified == last_modified && arc.file_size == file_size {
                 return Some(Arc::clone(arc));
@@ -320,7 +316,7 @@ fn get_or_open(path: &str, last_modified: i64, file_size: i64) -> Option<Arc<Ope
         }
     }
     let opened = open_archive(path, last_modified, file_size)?;
-    if let Ok(mut cache) = archive_cache().lock() {
+    if let Ok(mut cache) = archive_cache().write() {
         cache.insert(path.to_string(), Arc::clone(&opened));
     }
     Some(opened)
@@ -385,7 +381,7 @@ pub fn gunzip_and_patch_mvt(raw: &[u8]) -> Option<Vec<u8>> {
 }
 
 pub fn evict_archive(path: &str) {
-    if let Ok(mut cache) = archive_cache().lock() {
+    if let Ok(mut cache) = archive_cache().write() {
         cache.remove(path);
     }
 }
