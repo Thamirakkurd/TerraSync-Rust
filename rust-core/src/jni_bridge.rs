@@ -873,3 +873,66 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeComputeShiftP
     }));
     match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
 }
+
+#[no_mangle]
+pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeGlPinsInit<'local>(
+    _env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) -> jboolean {
+    if crate::gl_pins::init() { 1 } else { 0 }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeGlPinsUploadAtlas<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    rgba: JByteArray<'local>,
+    width: jint,
+    height: jint,
+) -> jboolean {
+    let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        let bytes = env.convert_byte_array(&rgba).ok()?;
+        Some(crate::gl_pins::upload_atlas(&bytes, width, height))
+    }));
+    match ok { Ok(Some(true)) => 1, _ => 0 }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeGlPinsSync<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    filter_payload: JByteArray<'local>,
+) -> jint {
+    let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        let bytes = env.convert_byte_array(&filter_payload).ok()?;
+        Some(crate::gl_pins::sync_visible_instances(&bytes))
+    }));
+    match res { Ok(Some(n)) => n, _ => 0 }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeGlPinsRender<'local>(
+    _env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    cam_lat: jdouble,
+    cam_lng: jdouble,
+    zoom: jdouble,
+    bearing_deg: jdouble,
+    viewport_w: jint,
+    viewport_h: jint,
+    density: jni::sys::jfloat,
+    pin_w_px: jni::sys::jfloat,
+    pin_h_px: jni::sys::jfloat,
+) {
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        crate::gl_pins::render(cam_lat, cam_lng, zoom, bearing_deg, viewport_w, viewport_h, density, pin_w_px, pin_h_px);
+    }));
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeGlPinsRelease<'local>(
+    _env: JNIEnv<'local>,
+    _class: JClass<'local>,
+) {
+    crate::gl_pins::release();
+}

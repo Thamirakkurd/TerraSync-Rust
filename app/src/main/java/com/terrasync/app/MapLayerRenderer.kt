@@ -94,6 +94,7 @@ class MapLayerRenderer(
 
         private const val STYLE_CACHE_MAX_AGE_MS = 24L * 3600L * 1000L
         private const val USE_RUST_MVT_PINS = false
+        private const val USE_RUST_GL_PINS = true
 
         /**
          * Strips root-level "font-faces" from cached or fetched style JSON.
@@ -149,6 +150,7 @@ class MapLayerRenderer(
 
     var map: MapLibreMap? = null
     var lastPinsRenderKey: String? = null
+    internal var onGlPinsSynced: ((Boolean) -> Unit)? = null
     private var lastTracksRenderKey: String? = null
     private var lastRoutePillKey: String? = null
     @Volatile private var pinRenderSeq: Long = 0L
@@ -863,6 +865,26 @@ class MapLayerRenderer(
                     }
                     ex
                 }
+                if (USE_RUST_GL_PINS && !clustered && RustCoreBridge.isAvailable()) {
+                    RustCoreBridge.glPinsSync(
+                        version = snap.dataVersion,
+                        pins = pinsSnap,
+                        folderNames = folderNamesSnap,
+                        visibleStatuses = statusesSnap,
+                        hiddenLayerIds = hiddenLayerIds,
+                        sentIds = excludedIds
+                    )
+                    val emptyFc = FeatureCollection.fromFeatures(emptyList<Feature>())
+                    AppExecutors.postMain {
+                        if (isActivityAlive() && seq == pinRenderSeq && map?.style === style && style.isFullyLoaded) {
+                            style.getSourceAs<GeoJsonSource>(PINS_SOURCE)?.setGeoJson(emptyFc)
+                            style.getSourceAs<GeoJsonSource>(PINS_CLUSTER_SOURCE)?.setGeoJson(emptyFc)
+                            onGlPinsSynced?.invoke(true)
+                        }
+                    }
+                    return@execute
+                }
+                AppExecutors.postMain { onGlPinsSynced?.invoke(false) }
                 val nativeGeoJson = RustCoreBridge.buildPinsGeoJsonAll(
                     version = snap.dataVersion,
                     pins = pinsSnap,

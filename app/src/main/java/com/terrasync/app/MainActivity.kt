@@ -199,6 +199,7 @@ class MainActivity : AppCompatActivity() {
     internal var cachedSpeedUnit: SpeedUnit = SpeedUnit.METRIC
     internal var lastScaleLabel: String = ""
     internal var lastScaleWidthPx: Int = -1
+    private var glPinsOverlay: GlPinsOverlayView? = null
     private var lastScaleZoom: Double = Double.NaN
     private var lastScaleLat: Double = Double.NaN
     private var isFollowingGps: Boolean
@@ -937,8 +938,22 @@ class MainActivity : AppCompatActivity() {
             updateScaleBar()
             updateCompassForBearing(m.cameraPosition.bearing, animate = false)
 
+            if (glPinsOverlay == null && RustCoreBridge.isAvailable()) {
+                val ov = GlPinsOverlayView(this)
+                mapView.addView(ov, android.widget.FrameLayout.LayoutParams(
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+                ))
+                glPinsOverlay = ov
+                mapRenderer.onGlPinsSynced = { active ->
+                    ov.visibility = if (active) View.VISIBLE else View.GONE
+                    if (active) ov.updateCamera(map?.cameraPosition)
+                }
+                ov.updateCamera(m.cameraPosition)
+            }
             m.addOnCameraMoveListener {
                 val cam = m.cameraPosition
+                glPinsOverlay?.updateCamera(cam)
                 updateScaleBar(cam)
                 updateCompassForBearing(cam.bearing, animate = true)
                 if (isLassoMode && lassoPendingPinIds.isNotEmpty()) {
@@ -2475,6 +2490,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         isActivityResumed = true
         UiAnimations.refreshReducedMotionCache(this)
+        glPinsOverlay?.onResume()
         backCallback?.isEnabled = true
         mapView.onResume()
         MapLibre.setConnected(true)
@@ -2485,6 +2501,7 @@ class MainActivity : AppCompatActivity() {
         isActivityResumed = false
         if (::mapRenderer.isInitialized) mapRenderer.pause()
         if (::gpsController.isInitialized) gpsController.pause()
+        glPinsOverlay?.onPause()
         mapView.onPause()
         super.onPause()
     }
@@ -2524,6 +2541,7 @@ class MainActivity : AppCompatActivity() {
         contourManager.destroy()
         offlineMaps.setStateListener(null)
         offlineMaps.setOnMapPackInstalledListener(null)
+        glPinsOverlay?.releaseGl()
         if (::searchController.isInitialized) searchController.destroy()
         if (::mapToolsController.isInitialized) mapToolsController.destroy()
         if (::navigationController.isInitialized) navigationController.destroy()

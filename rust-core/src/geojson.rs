@@ -326,6 +326,16 @@ pub fn load_geo_pins(version: i64, payload: &[u8]) -> bool {
 
 /// Zero-GC full filtered GeoJSON builder over resident `GEO_PINS_CACHE` (Organic Maps mode).
 /// Wire: [u8 status_mask][u8 emit_labels][u32 hidden_cnt][hidden...][u32 sent_cnt][sent...]
+pub fn for_each_cached_pin<F: FnMut(&str, &str, u8, f64, f64)>(mut f: F) {
+    let Ok(guard) = cache_lock().read() else { return; };
+    let Some(cached) = guard.as_ref() else { return; };
+    for p in &cached.pins {
+        if p.lng.is_finite() && p.lat.is_finite() {
+            f(&p.id, &p.layer_id, p.status_code, p.mx, p.my);
+        }
+    }
+}
+
 pub fn build_pins_geojson_all(
     version: i64,
     expected_len: usize,
