@@ -1,6 +1,16 @@
 package com.terrasync.app
 
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.view.Gravity
+import android.widget.ImageButton
+import android.widget.ImageView
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.materialswitch.MaterialSwitch
 import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
@@ -172,6 +182,7 @@ class SheetImportController(
 
     private fun showColumnMapperDialog(baseName: String, table: SheetTable) {
         val p = currentPalette()
+        val night = p.isDark
         val headers = table.headers
 
         var latCol = guessCol(headers, listOf("lat", "latitude", "y", "northing", "geo_lat"))
@@ -198,39 +209,104 @@ class SheetImportController(
         var dispatchSplitFolders = false
         var dispatchExportZip = false
 
-        val box = LinearLayout(activity).apply {
+        val sheetDialog = BottomSheetDialog(activity)
+        val sheetRoot = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(10), dp(18), dp(8))
-        }
-
-        val tvStats = TextView(activity).apply {
-            textSize = 13f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(p.accentPrimary)
-            setPadding(0, 0, 0, dp(6))
-        }
-        box.addView(tvStats)
-
-        val tvPreview = TextView(activity).apply {
-            textSize = 12f
-            setTextColor(p.textPrimary)
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = DesignSystem.buildOpaqueDrawable(
-                ctx = activity,
-                fillColor = p.surfaceTonal,
-                radiusDp = 12f,
-                strokeColor = p.borderSubtle,
-                strokeDp = 1f
+            DesignSystem.applyFloatingSurface(
+                activity,
+                this,
+                p,
+                radiusDp = 28f,
+                elevationDp = 12f,
+                topOnly = true,
+                fillOverride = p.surfaceCanvas,
+                strokeOverride = if (night) p.borderSubtle else Color.TRANSPARENT
             )
+            setPadding(0, dp(10), 0, dp(14))
         }
-        box.addView(tvPreview)
 
-        fun makeActionChip(label: String, onClick: () -> Unit): TextView = TextView(activity).apply {
-            text = label
-            textSize = 12f
+        // Drag handle
+        sheetRoot.addView(View(activity).apply {
+            background = GradientDrawable().apply {
+                setColor(p.handleColor)
+                cornerRadius = dp(2).toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(10)
+            }
+        })
+
+        // Header row: title + circular close button
+        val headerRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(20), 0, dp(16), dp(6))
+        }
+        headerRow.addView(TextView(activity).apply {
+            text = "Import Sheet • ${table.sheetName}"
+            textSize = 19f
             setTypeface(null, Typeface.BOLD)
             setTextColor(p.textPrimary)
-            setPadding(dp(11), dp(7), dp(11), dp(7))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(10)
+            }
+        })
+        headerRow.addView(ImageButton(activity).apply {
+            setImageResource(R.drawable.ic_close)
+            setColorFilter(p.textSecondary)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = GradientDrawable().apply {
+                setColor(p.surfaceTonal)
+                cornerRadius = dp(17).toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+            UiAnimations.attachSnappyPress(this, 0.92f)
+            setOnClickListener { sheetDialog.dismiss() }
+        })
+        sheetRoot.addView(headerRow)
+
+        // Compact status pills row
+        val pillsRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(20), dp(2), dp(20), dp(10))
+        }
+        fun makeStatPill(bgColor: Int, fgColor: Int): TextView = TextView(activity).apply {
+            textSize = 11.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(fgColor)
+            DesignSystem.applyTabularNumerals(this)
+            setPadding(dp(9), dp(4), dp(9), dp(4))
+            background = GradientDrawable().apply {
+                setColor(bgColor)
+                cornerRadius = dp(10).toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(6) }
+        }
+        val tvPillValid = makeStatPill(p.accentPrimarySoft, p.accentPrimary)
+        val tvPillRows = makeStatPill(p.surfaceTonal, p.textSecondary)
+        val tvPillSkipped = makeStatPill(p.redSoft, p.red).apply { visibility = View.GONE }
+        pillsRow.addView(tvPillValid)
+        pillsRow.addView(tvPillRows)
+        pillsRow.addView(tvPillSkipped)
+        sheetRoot.addView(pillsRow)
+
+        val body = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), 0, dp(18), dp(12))
+        }
+
+        // Mini pin preview card
+        val previewCard = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(11), dp(14), dp(11))
             background = DesignSystem.buildOpaqueDrawable(
                 ctx = activity,
                 fillColor = p.surfaceTonal,
@@ -238,32 +314,98 @@ class SheetImportController(
                 strokeColor = p.borderSubtle,
                 strokeDp = 1f
             )
+        }
+        previewCard.addView(TextView(activity).apply {
+            text = "PREVIEW • PIN #1"
+            textSize = 10.5f
+            letterSpacing = 0.06f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(p.textSecondary)
+        })
+        val tvPrevTitle = TextView(activity).apply {
+            textSize = 14.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(p.textPrimary)
+            setPadding(0, dp(3), 0, 0)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val tvPrevCoords = TextView(activity).apply {
+            textSize = 12f
+            setTextColor(p.textSecondary)
+            DesignSystem.applyTabularNumerals(this)
+            setPadding(0, dp(2), 0, 0)
+        }
+        val tvPrevMeta = TextView(activity).apply {
+            textSize = 12f
+            setTextColor(p.textSecondary)
+            setPadding(0, dp(2), 0, 0)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        previewCard.addView(tvPrevTitle)
+        previewCard.addView(tvPrevCoords)
+        previewCard.addView(tvPrevMeta)
+        body.addView(previewCard)
+
+        fun makeMiniChip(label: String, onClick: () -> Unit): TextView = TextView(activity).apply {
+            text = label
+            textSize = 11.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(p.accentPrimary)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            background = DesignSystem.buildOpaqueDrawable(
+                ctx = activity,
+                fillColor = p.accentPrimarySoft,
+                radiusDp = 12f
+            )
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { marginEnd = dp(6) }
+            ).apply { marginStart = dp(6) }
+            UiAnimations.attachSnappyPress(this, 0.96f)
             setOnClickListener { onClick() }
         }
 
+        fun makeGroupedCard(): LinearLayout = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = DesignSystem.buildOpaqueDrawable(
+                ctx = activity,
+                fillColor = p.surfaceTonal,
+                radiusDp = 16f,
+                strokeColor = p.borderSubtle,
+                strokeDp = 1f
+            )
+            clipToOutline = true
+        }
+
         val btnMapRows = LinkedHashMap<String, TextView>()
-        fun addMappingRow(key: String, title: String, onClick: () -> Unit) {
+        fun addGroupedMappingRow(card: LinearLayout, key: String, title: String, addTopDivider: Boolean, onClick: () -> Unit) {
+            if (addTopDivider) {
+                card.addView(View(activity).apply {
+                    setBackgroundColor(p.divider)
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+                        marginStart = dp(14)
+                        marginEnd = dp(14)
+                    }
+                })
+            }
             val row = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(12), dp(8), dp(12), dp(8))
-                background = DesignSystem.buildOpaqueDrawable(
-                    ctx = activity,
-                    fillColor = p.surfaceTonal,
-                    radiusDp = 12f,
-                    strokeColor = p.borderSubtle,
-                    strokeDp = 1f
-                )
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(7) }
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+                setPadding(dp(14), dp(10), dp(12), dp(10))
+                UiAnimations.applyRowRipple(activity, this, night)
                 setOnClickListener { onClick() }
             }
-            row.addView(TextView(activity).apply {
+            val textCol = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(8)
+                }
+            }
+            textCol.addView(TextView(activity).apply {
                 text = title
                 textSize = 11.5f
                 setTextColor(p.textSecondary)
@@ -272,10 +414,17 @@ class SheetImportController(
                 textSize = 13.5f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(p.textPrimary)
+                setPadding(0, dp(2), 0, 0)
             }
             btnMapRows[key] = tvVal
-            row.addView(tvVal)
-            box.addView(row)
+            textCol.addView(tvVal)
+            row.addView(textCol)
+            row.addView(ImageView(activity).apply {
+                setImageResource(R.drawable.ic_ts_chevron_right)
+                setColorFilter(p.iconMuted)
+                layoutParams = LinearLayout.LayoutParams(dp(18), dp(18))
+            })
+            card.addView(row)
         }
 
         fun colLabel(idx: Int): String = if (idx in headers.indices) headers[idx] else "None"
@@ -318,28 +467,52 @@ class SheetImportController(
         }
 
         fun refreshUi() {
-            btnMapRows["coords"]?.text = if (combinedCol >= 0) {
-                "Combined: ${colLabel(combinedCol)}"
-            } else {
-                "Lat: ${colLabel(latCol)}  •  Lng: ${colLabel(lngCol)}"
+            btnMapRows["coords"]?.apply {
+                val configured = combinedCol >= 0 || (latCol >= 0 && lngCol >= 0)
+                text = if (combinedCol >= 0) "Combined: ${colLabel(combinedCol)}" else "Lat: ${colLabel(latCol)} • Lng: ${colLabel(lngCol)}"
+                setTextColor(if (configured) p.textPrimary else p.red)
+                setTypeface(null, if (configured) Typeface.BOLD else Typeface.NORMAL)
             }
-            btnMapRows["filter"]?.text = if (filterCol < 0) {
-                "All rows (tap to filter by Zone / Feeder / City)"
-            } else {
-                val vDesc = when {
-                    filterSelectedValues.isNotEmpty() -> "${filterSelectedValues.size} value(s)"
-                    filterKeyword.isNotBlank() -> "contains \"$filterKeyword\""
-                    else -> "All"
+            btnMapRows["name"]?.apply {
+                val hasName = nameCols.isNotEmpty()
+                text = if (!hasName) "Auto (Pin #)" else nameCols.joinToString(" + ") { colLabel(it) }
+                setTextColor(if (hasName) p.textPrimary else p.textSecondary)
+                setTypeface(null, if (hasName) Typeface.BOLD else Typeface.NORMAL)
+            }
+            btnMapRows["desc"]?.apply {
+                val hasDesc = descCols.isNotEmpty()
+                text = if (!hasDesc) "None" else descCols.joinToString(", ") { colLabel(it) }
+                setTextColor(if (hasDesc) p.textPrimary else p.textSecondary)
+                setTypeface(null, if (hasDesc) Typeface.BOLD else Typeface.NORMAL)
+            }
+            btnMapRows["filter"]?.apply {
+                val hasFilter = filterCol >= 0 && (filterSelectedValues.isNotEmpty() || filterKeyword.isNotBlank())
+                if (filterCol < 0) {
+                    text = "All rows (tap to filter)"
+                    setTextColor(p.textSecondary)
+                    setTypeface(null, Typeface.NORMAL)
+                } else {
+                    val vDesc = when {
+                        filterSelectedValues.isNotEmpty() -> "${filterSelectedValues.size} value(s)"
+                        filterKeyword.isNotBlank() -> "contains \"$filterKeyword\""
+                        else -> "All"
+                    }
+                    text = "${colLabel(filterCol)}: $vDesc"
+                    setTextColor(if (hasFilter) p.accentPrimary else p.textSecondary)
+                    setTypeface(null, if (hasFilter) Typeface.BOLD else Typeface.NORMAL)
                 }
-                "${colLabel(filterCol)}: $vDesc"
             }
-            btnMapRows["name"]?.text = if (nameCols.isEmpty()) "Auto (Pin #)" else nameCols.joinToString(" + ") { colLabel(it) }
-            btnMapRows["desc"]?.text = if (descCols.isEmpty()) "None" else descCols.joinToString(", ") { colLabel(it) }
-            btnMapRows["extra"]?.text = "Group: ${colLabel(groupByCol)} • Team: ${colLabel(teamCol)} • Status: ${colLabel(statusCol)}"
+            btnMapRows["extra"]?.apply {
+                val hasExtra = groupByCol >= 0 || teamCol >= 0 || statusCol >= 0
+                text = "Group: ${colLabel(groupByCol)} • Team: ${colLabel(teamCol)} • Status: ${colLabel(statusCol)}"
+                setTextColor(if (hasExtra) p.textPrimary else p.textSecondary)
+                setTypeface(null, if (hasExtra) Typeface.BOLD else Typeface.NORMAL)
+            }
             btnMapRows["dispatch"]?.apply {
                 if (!dispatchEnabled || dispatchTeamNames.isEmpty()) {
-                    text = "Off (tap to split & assign pins into teams)"
-                    setTextColor(p.textPrimary)
+                    text = "Off (tap to split & assign teams)"
+                    setTextColor(p.textSecondary)
+                    setTypeface(null, Typeface.NORMAL)
                 } else {
                     val namesSummary = if (dispatchTeamNames.size <= 3) dispatchTeamNames.joinToString(", ") else "${dispatchTeamNames.size} teams (${dispatchTeamNames.take(2).joinToString(", ")}…)"
                     val extras = buildList {
@@ -348,12 +521,15 @@ class SheetImportController(
                     }.joinToString(" • ")
                     text = if (extras.isNotEmpty()) "$namesSummary • $extras" else namesSummary
                     setTextColor(p.accentPrimary)
+                    setTypeface(null, Typeface.BOLD)
                 }
             }
 
             var matched = 0
             var valid = 0
-            var firstPin: Pair<String, String>? = null
+            var firstTitle = ""
+            var firstCoords = ""
+            var firstMeta = ""
             for (i in table.rows.indices) {
                 val r = table.rows[i]
                 if (!rowMatchesFilter(r)) continue
@@ -361,8 +537,9 @@ class SheetImportController(
                 val ll = extractLatLng(r)
                 if (ll != null) {
                     valid++
-                    if (firstPin == null) {
-                        val n = buildPinName(r, i)
+                    if (firstTitle.isEmpty()) {
+                        firstTitle = buildPinName(r, i)
+                        firstCoords = "${"%.5f".format(Locale.US, ll.first)}, ${"%.5f".format(Locale.US, ll.second)}"
                         val d = buildPinDesc(r).replace("\n", " | ")
                         val grp = if (groupByCol >= 0) r.getOrElse(groupByCol) { "" }.trim() else ""
                         val tm = if (teamCol >= 0) r.getOrElse(teamCol) { "" }.trim() else ""
@@ -370,32 +547,53 @@ class SheetImportController(
                             grp.takeIf { it.isNotEmpty() }?.let { "Folder: $it" },
                             tm.takeIf { it.isNotEmpty() }?.let { "Team: $it" }
                         ).joinToString(" • ")
-                        val coordsTxt = "${"%.5f".format(Locale.US, ll.first)}, ${"%.5f".format(Locale.US, ll.second)}"
-                        firstPin = n to listOf(coordsTxt, meta, d).filter { it.isNotBlank() }.joinToString("\n")
+                        firstMeta = listOf(meta, d).filter { it.isNotBlank() }.joinToString(" • ")
                     }
                 }
             }
             val skipped = matched - valid
-            tvStats.text = "Ready: $valid valid pins • $matched/${table.rows.size} rows" +
-                if (skipped > 0) " ($skipped skipped: bad coords)" else ""
-            tvPreview.text = if (firstPin != null) {
-                "Preview Pin #1: ${firstPin.first}\n${firstPin.second}"
+            tvPillValid.text = "$valid valid"
+            tvPillRows.text = "$matched/${table.rows.size} rows"
+            if (skipped > 0) {
+                tvPillSkipped.visibility = View.VISIBLE
+                tvPillSkipped.text = "$skipped skipped"
             } else {
-                "Preview: No valid coordinates matched yet — check Lat/Lng columns."
+                tvPillSkipped.visibility = View.GONE
+            }
+            if (firstTitle.isNotEmpty()) {
+                tvPrevTitle.text = firstTitle
+                tvPrevCoords.visibility = View.VISIBLE
+                tvPrevCoords.text = firstCoords
+                tvPrevMeta.visibility = if (firstMeta.isNotBlank()) View.VISIBLE else View.GONE
+                tvPrevMeta.text = firstMeta
+            } else {
+                tvPrevTitle.text = "No valid coordinates matched yet"
+                tvPrevCoords.visibility = View.GONE
+                tvPrevMeta.visibility = View.VISIBLE
+                tvPrevMeta.text = "Check Latitude / Longitude columns below."
             }
         }
 
-        // Preset bar
-        val presetRow = LinearLayout(activity).apply {
+        // Section 1 header: COLUMN MAPPING + right-aligned Preset chips
+        val mapHeaderRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(8), 0, dp(2))
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(14), dp(0), dp(6))
         }
-        presetRow.addView(makeActionChip("Load Preset") {
+        mapHeaderRow.addView(TextView(activity).apply {
+            text = "COLUMN MAPPING"
+            textSize = 11f
+            letterSpacing = 0.06f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(p.textSecondary)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        mapHeaderRow.addView(makeMiniChip("Load Preset") {
             val prefs = activity.getSharedPreferences(PREFS_PRESETS, Context.MODE_PRIVATE)
             val names = prefs.all.keys.sorted()
             if (names.isEmpty()) {
                 Toast.makeText(activity, "No saved presets yet", Toast.LENGTH_SHORT).show()
-                return@makeActionChip
+                return@makeMiniChip
             }
             showThemedDialog(
                 themedDialogBuilder("Load Column Preset")
@@ -434,7 +632,7 @@ class SheetImportController(
                 false
             )
         })
-        presetRow.addView(makeActionChip("Save Preset") {
+        mapHeaderRow.addView(makeMiniChip("Save Preset") {
             val et = EditText(activity).apply {
                 hint = "Preset name (e.g. BIM Feeder)"
                 setTextColor(p.textPrimary)
@@ -466,13 +664,11 @@ class SheetImportController(
                 false
             )
         })
-        box.addView(HorizontalScrollView(activity).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(presetRow)
-        })
+        body.addView(mapHeaderRow)
 
-        // 1. Coordinates picker
-        addMappingRow("coords", "Coordinates (Auto-fixes swapped Lat/Lng & UTM 38N)") {
+        // Grouped Card 1: Column Mapping (Coordinates, Name, Description)
+        val mappingCard = makeGroupedCard()
+        addGroupedMappingRow(mappingCard, "coords", "Coordinates (Auto-fixes swapped Lat/Lng & UTM 38N)", addTopDivider = false) {
             val options = arrayOf("Pick Latitude Column", "Pick Longitude Column", "Use Combined Lat/Lng Column (e.g. Kobo _geolocation)")
             showThemedDialog(
                 themedDialogBuilder("Coordinate Columns")
@@ -500,9 +696,53 @@ class SheetImportController(
                 false
             )
         }
+        addGroupedMappingRow(mappingCard, "name", "Pin Name Columns (multi-select)", addTopDivider = true) {
+            val checked = BooleanArray(headers.size) { it in nameCols }
+            showThemedDialog(
+                themedDialogBuilder("Select Pin Name Columns")
+                    .setMultiChoiceItems(headers.toTypedArray(), checked) { _, idx, isChecked ->
+                        if (isChecked) {
+                            if (idx !in nameCols) nameCols.add(idx)
+                        } else {
+                            nameCols.remove(idx)
+                        }
+                    }
+                    .setPositiveButton("Done") { _, _ -> refreshUi() }
+                    .create(),
+                false
+            )
+        }
+        addGroupedMappingRow(mappingCard, "desc", "Pin Description Columns (multi-select)", addTopDivider = true) {
+            val checked = BooleanArray(headers.size) { it in descCols }
+            showThemedDialog(
+                themedDialogBuilder("Select Description Columns")
+                    .setMultiChoiceItems(headers.toTypedArray(), checked) { _, idx, isChecked ->
+                        if (isChecked) {
+                            if (idx !in descCols) descCols.add(idx)
+                        } else {
+                            descCols.remove(idx)
+                        }
+                    }
+                    .setPositiveButton("Done") { _, _ -> refreshUi() }
+                    .create(),
+                false
+            )
+        }
+        body.addView(mappingCard)
 
-        // 2. Pre-import Filter button
-        addMappingRow("filter", "Filter Rows Before Import / Convert") {
+        // Section 2 header: FILTER & TEAMS
+        body.addView(TextView(activity).apply {
+            text = "FILTER & TEAMS"
+            textSize = 11f
+            letterSpacing = 0.06f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(p.textSecondary)
+            setPadding(dp(2), dp(14), dp(2), dp(6))
+        })
+
+        // Grouped Card 2: Filter Rows, Optional Group/Team/Status, Dispatch/Split Teams
+        val filterCard = makeGroupedCard()
+        addGroupedMappingRow(filterCard, "filter", "Filter Rows Before Import / Convert", addTopDivider = false) {
             val labels = (listOf("No Filter (All Rows)") + headers).toTypedArray()
             showThemedDialog(
                 themedDialogBuilder("Filter By Column")
@@ -581,45 +821,7 @@ class SheetImportController(
                 false
             )
         }
-
-        // 3. Multi-column Name picker
-        addMappingRow("name", "Pin Name Columns (multi-select)") {
-            val checked = BooleanArray(headers.size) { it in nameCols }
-            showThemedDialog(
-                themedDialogBuilder("Select Pin Name Columns")
-                    .setMultiChoiceItems(headers.toTypedArray(), checked) { _, idx, isChecked ->
-                        if (isChecked) {
-                            if (idx !in nameCols) nameCols.add(idx)
-                        } else {
-                            nameCols.remove(idx)
-                        }
-                    }
-                    .setPositiveButton("Done") { _, _ -> refreshUi() }
-                    .create(),
-                false
-            )
-        }
-
-        // 4. Multi-column Description picker
-        addMappingRow("desc", "Pin Description Columns (multi-select)") {
-            val checked = BooleanArray(headers.size) { it in descCols }
-            showThemedDialog(
-                themedDialogBuilder("Select Description Columns")
-                    .setMultiChoiceItems(headers.toTypedArray(), checked) { _, idx, isChecked ->
-                        if (isChecked) {
-                            if (idx !in descCols) descCols.add(idx)
-                        } else {
-                            descCols.remove(idx)
-                        }
-                    }
-                    .setPositiveButton("Done") { _, _ -> refreshUi() }
-                    .create(),
-                false
-            )
-        }
-
-        // 5. Group By / Team / Status
-        addMappingRow("extra", "Optional: Subfolder Group, Team & Status") {
+        addGroupedMappingRow(filterCard, "extra", "Subfolder Group, Team & Status", addTopDivider = true) {
             val opts = arrayOf(
                 "Split Into Separate Folders (${colLabel(groupByCol)})",
                 "Assigned Team Column (${colLabel(teamCol)})",
@@ -651,9 +853,7 @@ class SheetImportController(
                 false
             )
         }
-
-        // 6. Dispatch / Split Into Teams during sheet import
-        addMappingRow("dispatch", "Dispatch / Split Into Teams (Optional)") {
+        addGroupedMappingRow(filterCard, "dispatch", "Dispatch / Split Into Teams", addTopDivider = true) {
             val dBox = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(20), dp(10), dp(20), dp(4))
@@ -767,16 +967,51 @@ class SheetImportController(
                 false
             )
         }
+        body.addView(filterCard)
 
-        val cbDedup = CheckBox(activity).apply {
-            text = "Skip duplicate pins (same coords within ~2m)"
+        // MaterialSwitch row for Skip duplicate pins
+        val swDedup = MaterialSwitch(activity).apply {
             isChecked = skipDuplicates
-            textSize = 13f
-            setTextColor(p.textPrimary)
-            setPadding(dp(4), dp(8), 0, dp(4))
+            DesignSystem.styleMaterialSwitch(this, p)
             setOnCheckedChangeListener { _, isChecked -> skipDuplicates = isChecked }
         }
-        box.addView(cbDedup)
+        val dedupCard = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(8), dp(12), dp(8))
+            background = DesignSystem.buildOpaqueDrawable(
+                ctx = activity,
+                fillColor = p.surfaceTonal,
+                radiusDp = 16f,
+                strokeColor = p.borderSubtle,
+                strokeDp = 1f
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+            setOnClickListener { swDedup.toggle() }
+        }
+        val dedupTextCol = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            }
+        }
+        dedupTextCol.addView(TextView(activity).apply {
+            text = "Skip duplicate pins"
+            textSize = 13.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(p.textPrimary)
+        })
+        dedupTextCol.addView(TextView(activity).apply {
+            text = "Same coords within ~2m"
+            textSize = 11.5f
+            setTextColor(p.textSecondary)
+        })
+        dedupCard.addView(dedupTextCol)
+        dedupCard.addView(swDedup)
+        body.addView(dedupCard)
 
         fun buildGroupedPinSets(baseTitle: String): List<Pair<String, List<PinItem>>> {
             val now = System.currentTimeMillis()
@@ -820,151 +1055,219 @@ class SheetImportController(
                 .sortedWith(compareBy(NATURAL_TEAM_COMPARATOR) { it.first })
         }
 
-        refreshUi()
-        val scroll = ScrollView(activity).apply { addView(box) }
+        val scroll = ScrollView(activity).apply {
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            addView(body)
+        }
+        sheetRoot.addView(scroll)
 
-        showThemedDialog(
-            themedDialogBuilder("Import Sheet • ${table.sheetName}")
-                .setView(scroll)
-                .setPositiveButton("Import to App") { _, _ ->
-                    val title = if (filterCol >= 0 && filterSelectedValues.size == 1) {
-                        filterSelectedValues.first()
-                    } else baseName
-                    val groups = buildGroupedPinSets(title)
-                    if (groups.isEmpty()) {
-                        Toast.makeText(activity, "No valid pins to import", Toast.LENGTH_SHORT).show()
-                        return@setPositiveButton
+        // Sticky footer divider + 2-button action row
+        sheetRoot.addView(View(activity).apply {
+            setBackgroundColor(p.divider)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
+        })
+        val footerRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isBaselineAligned = false
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(4))
+        }
+        val btnExport = MaterialButton(activity).apply {
+            text = "Export .KML"
+            textSize = 13.5f
+            setTypeface(null, Typeface.BOLD)
+            isAllCaps = false
+            setSingleLine(true)
+            ellipsize = TextUtils.TruncateAt.END
+            insetTop = 0
+            insetBottom = 0
+            cornerRadius = dp(14)
+            setTextColor(p.textPrimary)
+            backgroundTintList = ColorStateList.valueOf(p.surfaceTonal)
+            strokeColor = ColorStateList.valueOf(p.borderSubtle)
+            strokeWidth = dp(1)
+            elevation = 0f
+            stateListAnimator = null
+            layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(10) }
+            UiAnimations.attachSnappyPress(this, 0.97f)
+            setOnClickListener {
+                val title = if (filterCol >= 0 && filterSelectedValues.size == 1) {
+                    "$baseName - ${filterSelectedValues.first()}"
+                } else baseName
+                val pins = buildGroupedPinSets(title).flatMap { it.second }
+                if (pins.isEmpty()) {
+                    Toast.makeText(activity, "No valid pins to export", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                sheetDialog.dismiss()
+                if (!dispatchEnabled || dispatchTeamNames.isEmpty()) {
+                    exportPinsAsKml(title, pins)
+                    return@setOnClickListener
+                }
+                val teamsCopy = dispatchTeamNames.toList()
+                val teamCount = minOf(teamsCopy.size, pins.size)
+                val activeTeams = teamsCopy.take(teamCount)
+                Toast.makeText(activity, "Splitting ${pins.size} pins across $teamCount team(s)...", Toast.LENGTH_SHORT).show()
+                AppExecutors.batchIoExecutor.execute {
+                    val assign = if (teamCount <= 1) {
+                        IntArray(pins.size) { 0 }
+                    } else {
+                        RustCoreBridge.splitPinsIntoTeams(pins, teamCount)
+                            ?: IntArray(pins.size) { i -> i % teamCount }
                     }
-                    if (!dispatchEnabled || dispatchTeamNames.isEmpty()) {
-                        val batches = groups.map { (gTitle, gPins) ->
-                            val localId = LocalFolderStore.newLocalLayerId()
-                            ParsedKml(
-                                pins = gPins.map { it.copy(layerId = localId) },
-                                tracks = emptyList(),
-                                documentName = gTitle
-                            ) to gTitle
-                        }
-                        onImportParsedKml(batches)
-                        return@setPositiveButton
+                    val buckets = Array(teamCount) { ArrayList<PinItem>() }
+                    for (i in pins.indices) {
+                        val t = assign.getOrElse(i) { 0 }.coerceIn(0, teamCount - 1)
+                        buckets[t].add(pins[i].copy(assignedTeam = activeTeams[t]))
                     }
-                    val teamsCopy = dispatchTeamNames.toList()
-                    val splitFoldersCopy = dispatchSplitFolders
-                    val exportZipCopy = dispatchExportZip
-                    val allPins = groups.flatMap { it.second }
-                    val teamCount = minOf(teamsCopy.size, allPins.size)
-                    val activeTeams = teamsCopy.take(teamCount)
-                    Toast.makeText(activity, "Dispatching ${allPins.size} pins across $teamCount team(s)...", Toast.LENGTH_SHORT).show()
-                    AppExecutors.batchIoExecutor.execute {
-                        val assign = if (teamCount <= 1) {
-                            IntArray(allPins.size) { 0 }
-                        } else {
-                            RustCoreBridge.splitPinsIntoTeams(allPins, teamCount)
-                                ?: IntArray(allPins.size) { i -> i % teamCount }
+                    if (teamCount <= 1) {
+                        AppExecutors.postMain {
+                            if (activity.isFinishing || activity.isDestroyed) return@postMain
+                            exportPinsAsKml("$title - ${activeTeams[0]}", buckets[0])
                         }
-                        val teamByPinId = HashMap<String, String>(allPins.size * 2)
-                        val buckets = Array(teamCount) { ArrayList<PinItem>() }
-                        for (i in allPins.indices) {
-                            val t = assign.getOrElse(i) { 0 }.coerceIn(0, teamCount - 1)
-                            val label = activeTeams[t]
-                            teamByPinId[allPins[i].id] = label
-                            buckets[t].add(allPins[i].copy(assignedTeam = label))
+                    } else {
+                        val summaryLines = (0 until teamCount)
+                            .filter { buckets[it].isNotEmpty() }
+                            .map { "${activeTeams[it]}: ${buckets[it].size} pins" }
+                        val zipFile = writeTeamZipFile(title, activeTeams, buckets)
+                        AppExecutors.postMain {
+                            if (activity.isFinishing || activity.isDestroyed) return@postMain
+                            shareTeamZipFile(title, pins.size, summaryLines, zipFile)
                         }
-                        val batches = if (splitFoldersCopy) {
-                            (0 until teamCount).mapNotNull { t ->
-                                val grp = buckets[t]
-                                if (grp.isEmpty()) null else {
-                                    val gTitle = "$title - ${activeTeams[t]}"
-                                    val localId = LocalFolderStore.newLocalLayerId()
-                                    ParsedKml(
-                                        pins = grp.map { it.copy(layerId = localId) },
-                                        tracks = emptyList(),
-                                        documentName = gTitle
-                                    ) to gTitle
-                                }
-                            }
-                        } else {
-                            groups.map { (gTitle, gPins) ->
+                    }
+                }
+            }
+        }
+        val btnImport = MaterialButton(activity).apply {
+            text = "Import to App"
+            textSize = 13.5f
+            setTypeface(null, Typeface.BOLD)
+            isAllCaps = false
+            setSingleLine(true)
+            ellipsize = TextUtils.TruncateAt.END
+            insetTop = 0
+            insetBottom = 0
+            cornerRadius = dp(14)
+            setTextColor(Color.WHITE)
+            backgroundTintList = ColorStateList.valueOf(p.accentPrimary)
+            strokeWidth = 0
+            elevation = 0f
+            stateListAnimator = null
+            layoutParams = LinearLayout.LayoutParams(0, dp(46), 1.25f)
+            UiAnimations.attachSnappyPress(this, 0.97f)
+            setOnClickListener {
+                val title = if (filterCol >= 0 && filterSelectedValues.size == 1) {
+                    filterSelectedValues.first()
+                } else baseName
+                val groups = buildGroupedPinSets(title)
+                if (groups.isEmpty()) {
+                    Toast.makeText(activity, "No valid pins to import", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                sheetDialog.dismiss()
+                if (!dispatchEnabled || dispatchTeamNames.isEmpty()) {
+                    val batches = groups.map { (gTitle, gPins) ->
+                        val localId = LocalFolderStore.newLocalLayerId()
+                        ParsedKml(
+                            pins = gPins.map { it.copy(layerId = localId) },
+                            tracks = emptyList(),
+                            documentName = gTitle
+                        ) to gTitle
+                    }
+                    onImportParsedKml(batches)
+                    return@setOnClickListener
+                }
+                val teamsCopy = dispatchTeamNames.toList()
+                val splitFoldersCopy = dispatchSplitFolders
+                val exportZipCopy = dispatchExportZip
+                val allPins = groups.flatMap { it.second }
+                val teamCount = minOf(teamsCopy.size, allPins.size)
+                val activeTeams = teamsCopy.take(teamCount)
+                Toast.makeText(activity, "Dispatching ${allPins.size} pins across $teamCount team(s)...", Toast.LENGTH_SHORT).show()
+                AppExecutors.batchIoExecutor.execute {
+                    val assign = if (teamCount <= 1) {
+                        IntArray(allPins.size) { 0 }
+                    } else {
+                        RustCoreBridge.splitPinsIntoTeams(allPins, teamCount)
+                            ?: IntArray(allPins.size) { i -> i % teamCount }
+                    }
+                    val teamByPinId = HashMap<String, String>(allPins.size * 2)
+                    val buckets = Array(teamCount) { ArrayList<PinItem>() }
+                    for (i in allPins.indices) {
+                        val t = assign.getOrElse(i) { 0 }.coerceIn(0, teamCount - 1)
+                        val label = activeTeams[t]
+                        teamByPinId[allPins[i].id] = label
+                        buckets[t].add(allPins[i].copy(assignedTeam = label))
+                    }
+                    val batches = if (splitFoldersCopy) {
+                        (0 until teamCount).mapNotNull { t ->
+                            val grp = buckets[t]
+                            if (grp.isEmpty()) null else {
+                                val gTitle = "$title - ${activeTeams[t]}"
                                 val localId = LocalFolderStore.newLocalLayerId()
                                 ParsedKml(
-                                    pins = gPins.map {
-                                        it.copy(
-                                            layerId = localId,
-                                            assignedTeam = teamByPinId[it.id] ?: it.assignedTeam
-                                        )
-                                    },
+                                    pins = grp.map { it.copy(layerId = localId) },
                                     tracks = emptyList(),
                                     documentName = gTitle
                                 ) to gTitle
                             }
                         }
-                        val summaryLines = (0 until teamCount)
-                            .filter { buckets[it].isNotEmpty() }
-                            .map { "${activeTeams[it]}: ${buckets[it].size} pins" }
-                        val zipFile = if (exportZipCopy) writeTeamZipFile(title, activeTeams, buckets) else null
-                        AppExecutors.postMain {
-                            if (activity.isFinishing || activity.isDestroyed) return@postMain
-                            onImportParsedKml(batches)
-                            Toast.makeText(
-                                activity,
-                                "Dispatched ${allPins.size} pins → ${summaryLines.joinToString(" • ")}",
-                                Toast.LENGTH_LONG
-                            ).show()
-                            if (zipFile != null) {
-                                shareTeamZipFile(title, allPins.size, summaryLines, zipFile)
-                            }
+                    } else {
+                        groups.map { (gTitle, gPins) ->
+                            val localId = LocalFolderStore.newLocalLayerId()
+                            ParsedKml(
+                                pins = gPins.map {
+                                    it.copy(
+                                        layerId = localId,
+                                        assignedTeam = teamByPinId[it.id] ?: it.assignedTeam
+                                    )
+                                },
+                                tracks = emptyList(),
+                                documentName = gTitle
+                            ) to gTitle
+                        }
+                    }
+                    val summaryLines = (0 until teamCount)
+                        .filter { buckets[it].isNotEmpty() }
+                        .map { "${activeTeams[it]}: ${buckets[it].size} pins" }
+                    val zipFile = if (exportZipCopy) writeTeamZipFile(title, activeTeams, buckets) else null
+                    AppExecutors.postMain {
+                        if (activity.isFinishing || activity.isDestroyed) return@postMain
+                        onImportParsedKml(batches)
+                        Toast.makeText(
+                            activity,
+                            "Dispatched ${allPins.size} pins → ${summaryLines.joinToString(" • ")}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        if (zipFile != null) {
+                            shareTeamZipFile(title, allPins.size, summaryLines, zipFile)
                         }
                     }
                 }
-                .setNeutralButton("Export .KML") { _, _ ->
-                    val title = if (filterCol >= 0 && filterSelectedValues.size == 1) {
-                        "$baseName - ${filterSelectedValues.first()}"
-                    } else baseName
-                    val pins = buildGroupedPinSets(title).flatMap { it.second }
-                    if (pins.isEmpty()) {
-                        Toast.makeText(activity, "No valid pins to export", Toast.LENGTH_SHORT).show()
-                        return@setNeutralButton
-                    }
-                    if (!dispatchEnabled || dispatchTeamNames.isEmpty()) {
-                        exportPinsAsKml(title, pins)
-                        return@setNeutralButton
-                    }
-                    val teamsCopy = dispatchTeamNames.toList()
-                    val teamCount = minOf(teamsCopy.size, pins.size)
-                    val activeTeams = teamsCopy.take(teamCount)
-                    Toast.makeText(activity, "Splitting ${pins.size} pins across $teamCount team(s)...", Toast.LENGTH_SHORT).show()
-                    AppExecutors.batchIoExecutor.execute {
-                        val assign = if (teamCount <= 1) {
-                            IntArray(pins.size) { 0 }
-                        } else {
-                            RustCoreBridge.splitPinsIntoTeams(pins, teamCount)
-                                ?: IntArray(pins.size) { i -> i % teamCount }
-                        }
-                        val buckets = Array(teamCount) { ArrayList<PinItem>() }
-                        for (i in pins.indices) {
-                            val t = assign.getOrElse(i) { 0 }.coerceIn(0, teamCount - 1)
-                            buckets[t].add(pins[i].copy(assignedTeam = activeTeams[t]))
-                        }
-                        if (teamCount <= 1) {
-                            AppExecutors.postMain {
-                                if (activity.isFinishing || activity.isDestroyed) return@postMain
-                                exportPinsAsKml("$title - ${activeTeams[0]}", buckets[0])
-                            }
-                        } else {
-                            val summaryLines = (0 until teamCount)
-                                .filter { buckets[it].isNotEmpty() }
-                                .map { "${activeTeams[it]}: ${buckets[it].size} pins" }
-                            val zipFile = writeTeamZipFile(title, activeTeams, buckets)
-                            AppExecutors.postMain {
-                                if (activity.isFinishing || activity.isDestroyed) return@postMain
-                                shareTeamZipFile(title, pins.size, summaryLines, zipFile)
-                            }
-                        }
-                    }
+            }
+        }
+        footerRow.addView(btnExport)
+        footerRow.addView(btnImport)
+        sheetRoot.addView(footerRow)
+
+        refreshUi()
+        sheetDialog.setContentView(sheetRoot)
+        sheetDialog.setOnShowListener {
+            val bottomSheet = sheetDialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+            if (bottomSheet != null) {
+                bottomSheet.setBackgroundColor(Color.TRANSPARENT)
+                val maxH = (activity.resources.displayMetrics.heightPixels * 0.90f).toInt()
+                bottomSheet.layoutParams = bottomSheet.layoutParams.apply { height = ViewGroup.LayoutParams.WRAP_CONTENT }
+                sheetRoot.layoutParams = sheetRoot.layoutParams.apply { height = ViewGroup.LayoutParams.WRAP_CONTENT }
+                BottomSheetBehavior.from(bottomSheet).apply {
+                    maxHeight = maxH
+                    skipCollapsed = true
+                    state = BottomSheetBehavior.STATE_EXPANDED
                 }
-                .setNegativeButton("Cancel", null)
-                .create(),
-            false
-        )
+            }
+        }
+        sheetDialog.show()
     }
 
     private fun writeTeamZipFile(
