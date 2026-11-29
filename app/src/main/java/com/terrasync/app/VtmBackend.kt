@@ -63,8 +63,8 @@ class VtmBackend(
         val httpFactory = OkHttpEngine.OkHttpFactory(clientBuilder)
 
         val osmSource = BitmapTileSource.builder()
-            .url("https://a.tile.openstreetmap.org")
-            .tilePath("/{z}/{x}/{y}.png")
+            .url("https://tile.openstreetmap.org")
+            .tilePath("/{Z}/{X}/{Y}.png")
             .zoomMin(1)
             .zoomMax(19)
             .httpFactory(httpFactory)
@@ -72,7 +72,7 @@ class VtmBackend(
 
         val satSource = BitmapTileSource.builder()
             .url("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile")
-            .tilePath("/{z}/{y}/{x}")
+            .tilePath("/{Z}/{Y}/{X}")
             .zoomMin(1)
             .zoomMax(17)
             .httpFactory(httpFactory)
