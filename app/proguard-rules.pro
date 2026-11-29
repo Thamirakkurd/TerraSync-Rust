@@ -23,3 +23,7 @@
 -dontwarn androidx.car.app.**
 -dontwarn okhttp3.**
 -dontwarn okio.**
+
+# Mapsforge VTM
+-keep class org.oscim.** { *; }
+-dontwarn org.oscim.**

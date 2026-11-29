@@ -88,6 +88,7 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("generated/vtmJniLibs"))
     buildFeatures {
         buildConfig = true
     }
@@ -121,6 +122,9 @@ dependencies {
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("com.google.android.material:material:1.12.0")
     implementation("org.maplibre.gl:android-sdk:13.7.1")
+    implementation("org.mapsforge:vtm:0.25.0")
+    implementation("org.mapsforge:vtm-android:0.25.0")
+    implementation("org.mapsforge:vtm-http:0.25.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.code.gson:gson:2.11.0")
@@ -131,4 +135,19 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14")
     testImplementation("androidx.test:core:1.6.1")
+}
+
+val vtmNatives by configurations.creating
+dependencies {
+    vtmNatives("org.mapsforge:vtm-android:0.25.0:natives-arm64-v8a")
+}
+val extractVtmNatives by tasks.registering(Copy::class) {
+    from({ vtmNatives.map { zipTree(it) } })
+    include("**/*.so")
+    eachFile { path = name }
+    includeEmptyDirs = false
+    into(layout.buildDirectory.dir("generated/vtmJniLibs/arm64-v8a"))
+}
+tasks.named("preBuild") {
+    dependsOn(extractVtmNatives)
 }

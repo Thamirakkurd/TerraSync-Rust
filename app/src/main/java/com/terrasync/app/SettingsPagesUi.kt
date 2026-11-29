@@ -342,6 +342,23 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
 
             addSegmentedBlock(
                 mapCard,
+                title = "Map Engine",
+                subtitle = "Switch between MapLibre GL and Mapsforge VTM Beta (restarts map)",
+                options = MapEngine.entries.map { it.id to it.label },
+                selectedId = DevicePrefs.getMapEngine(this).id,
+                activeColor = { p.accentPrimary }
+            ) { chosenId ->
+                val nextEngine = MapEngine.fromId(chosenId)
+                if (DevicePrefs.getMapEngine(this) != nextEngine) {
+                    DevicePrefs.setMapEngine(this, nextEngine)
+                    Toast.makeText(this, "Switching map engine to ${nextEngine.label}...", Toast.LENGTH_SHORT).show()
+                    recreate()
+                }
+            }
+            mapCard.addView(DesignSystem.createHairlineDivider(this, p))
+
+            addSegmentedBlock(
+                mapCard,
                 title = AppStrings.mapStyleTitle(this),
                 subtitle = AppStrings.mapStyleSub(this),
                 options = MapStyleMode.entries.map { it.id.toString() to AppStrings.mapStyleOptionLabel(this, it.id, it.label) },
@@ -1623,7 +1640,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
 
             aboutCard.addView(DesignSystem.createHairlineDivider(this, p))
             aboutCard.addView(TextView(this).apply {
-                text = "TerraSync v${getInstalledVersionName()} • MapLibre GL"
+                text = "TerraSync v${getInstalledVersionName()} • ${DevicePrefs.getMapEngine(this@buildSettingsSubPage).label}"
                 textSize = 14f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(txtPrimary)

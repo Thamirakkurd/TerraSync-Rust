@@ -72,6 +72,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private lateinit var mapView: MapView
+    private lateinit var vtmMapContainer: FrameLayout
+    internal var activeMapEngine: MapEngine = MapEngine.MAPLIBRE
+    private var mapBackend: MapBackend? = null
     private lateinit var topCluster: LinearLayout
     private lateinit var topBar: LinearLayout
     private lateinit var routeFromBanner: LinearLayout
@@ -922,8 +925,29 @@ class MainActivity : AppCompatActivity() {
         setupClickListeners()
         setupBackNavigation()
 
-        mapView.onCreate(savedInstanceState)
-        mapView.getMapAsync { m ->
+        activeMapEngine = DevicePrefs.getMapEngine(this)
+        if (activeMapEngine == MapEngine.VTM) {
+            mapView.visibility = View.GONE
+            vtmMapContainer.visibility = View.VISIBLE
+            val vtm = VtmBackend(
+                context = this,
+                container = vtmMapContainer,
+                getStyleMode = { mapStyleMode },
+                onCameraChanged = { bearing ->
+                    updateScaleBar()
+                    updateCompassForBearing(bearing, animate = true)
+                }
+            )
+            vtm.attach(36.8669, 42.9900, 11.0)
+            mapBackend = vtm
+            updateScaleBar()
+        } else {
+            mapView.visibility = View.VISIBLE
+            vtmMapContainer.visibility = View.GONE
+            mapBackend = MapLibreBackend(mapView, mapRenderer, resources.displayMetrics.density)
+            mapView.onCreate(savedInstanceState)
+        }
+        if (activeMapEngine == MapEngine.MAPLIBRE) mapView.getMapAsync { m ->
             mapRenderer.map = m
             m.uiSettings.isCompassEnabled = false
             m.uiSettings.isLogoEnabled = false
@@ -1137,6 +1161,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun bindViews() {
         mapView = findViewById(R.id.mapView)
+        vtmMapContainer = findViewById(R.id.vtmMapContainer)
         topCluster = findViewById(R.id.topCluster)
         topBar = findViewById(R.id.topBar)
         routeFromBanner = findViewById(R.id.routeFromBanner)
@@ -1678,13 +1703,7 @@ class MainActivity : AppCompatActivity() {
         btnCompass.setOnClickListener {
             UiAnimations.hapticTick(btnCompass)
             UiAnimations.animatePulseBump(btnCompass, 1.08f)
-            map?.let { m ->
-                val reset = CameraPosition.Builder(m.cameraPosition)
-                    .bearing(0.0)
-                    .tilt(0.0)
-                    .build()
-                m.animateCamera(CameraUpdateFactory.newCameraPosition(reset), 280)
-            }
+            mapBackend?.resetNorth()
         }
 
         btnStyleToggle.setOnClickListener { showMapLayersSheet() }
@@ -1734,12 +1753,8 @@ class MainActivity : AppCompatActivity() {
         btnRulerClose.setOnClickListener { toggleRulerMode(false) }
         btnClearRouteFrom.setOnClickListener { clearRouteOrigin() }
 
-        btnZoomIn.setOnClickListener {
-            map?.let { m -> m.animateCamera(CameraUpdateFactory.zoomTo((m.cameraPosition.zoom + 1.0).coerceAtMost(20.0)), 250) }
-        }
-        btnZoomOut.setOnClickListener {
-            map?.let { m -> m.animateCamera(CameraUpdateFactory.zoomTo((m.cameraPosition.zoom - 1.0).coerceAtLeast(3.0)), 250) }
-        }
+        btnZoomIn.setOnClickListener { mapBackend?.zoomBy(1.0) }
+        btnZoomOut.setOnClickListener { mapBackend?.zoomBy(-1.0) }
 
         btnLocate.setOnClickListener {
             if (!hasLocationPermission()) {
@@ -1916,7 +1931,9 @@ class MainActivity : AppCompatActivity() {
         if (::mapToolsController.isInitialized) mapToolsController.selectCoordinateOnMap(latLng, explicitTitle, fallbackSub, zoomTo)
     }
 
-    internal fun loadMapStyle() = mapRenderer.loadMapStyle()
+    internal fun loadMapStyle() {
+        if (activeMapEngine == MapEngine.VTM) mapBackend?.loadMapStyle() else mapRenderer.loadMapStyle()
+    }
     internal fun apply3dBuildingsToggle(style: Style) = mapRenderer.apply3dBuildingsToggle(style)
     internal fun applyHillshadeSettings(style: Style) = mapRenderer.applyHillshadeSettings(style)
     private fun findExactStackedPins(pin: PinItem): List<PinItem> = mapToolsController.findExactStackedPins(pin)
@@ -1948,7 +1965,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     internal fun renderMapData() {
-        if (::mapRenderer.isInitialized) mapRenderer.renderMapData() else updateSyncStatusBadge()
+        if (activeMapEngine == MapEngine.VTM) {
+            updateSyncStatusBadge()
+            mapBackend?.renderMapData()
+        } else if (::mapRenderer.isInitialized) {
+            mapRenderer.renderMapData()
+        } else {
+            updateSyncStatusBadge()
+        }
     }
 
     private fun renderRouteOverlay(styleArg: Style? = null) {
@@ -2149,18 +2173,41 @@ class MainActivity : AppCompatActivity() {
                 scaleBarContainer.visibility = View.VISIBLE
             }
         }
-        val m = map ?: return
-        val cam = camArg ?: m.cameraPosition
-        val center = cam.target ?: return
-        if (lastScaleWidthPx >= 0 && lastScaleZoom.isFinite() && lastScaleLat.isFinite() &&
-            kotlin.math.abs(cam.zoom - lastScaleZoom) < 0.005 &&
-            kotlin.math.abs(center.latitude - lastScaleLat) < 0.05
-        ) return
-        lastScaleZoom = cam.zoom
-        lastScaleLat = center.latitude
-        val mpp = m.projection.getMetersPerPixelAtLatitude(center.latitude)
-        if (mpp <= 0.0 || !mpp.isFinite()) return
         val density = resources.displayMetrics.density
+        val mpp: Double
+        if (activeMapEngine == MapEngine.VTM) {
+            val backend = mapBackend ?: return
+            val center = backend.getCenterLatLng() ?: return
+            val zoom = backend.getZoom()
+            if (lastScaleWidthPx >= 0 && lastScaleZoom.isFinite() && lastScaleLat.isFinite() &&
+                kotlin.math.abs(zoom - lastScaleZoom) < 0.005 &&
+                kotlin.math.abs(center.first - lastScaleLat) < 0.05
+            ) return
+            lastScaleZoom = zoom
+            lastScaleLat = center.first
+            mpp = backend.getMetersPerPhysicalPixel() ?: return
+        } else {
+            val m = map ?: return
+            val cam = camArg ?: m.cameraPosition
+            val center = cam.target ?: return
+            if (lastScaleWidthPx >= 0 && lastScaleZoom.isFinite() && lastScaleLat.isFinite() &&
+                kotlin.math.abs(cam.zoom - lastScaleZoom) < 0.005 &&
+                kotlin.math.abs(center.latitude - lastScaleLat) < 0.05
+            ) return
+            lastScaleZoom = cam.zoom
+            lastScaleLat = center.latitude
+            val measured = if (mapView.width > 0 && mapView.height > 0) {
+                val midX = mapView.width * 0.5f
+                val midY = mapView.height * 0.5f
+                val halfSpan = (55f * density).coerceAtMost(mapView.width * 0.25f)
+                val left = m.projection.fromScreenLocation(android.graphics.PointF(midX - halfSpan, midY))
+                val right = m.projection.fromScreenLocation(android.graphics.PointF(midX + halfSpan, midY))
+                val spanM = RoutingEngine.haversineMeters(left.latitude, left.longitude, right.latitude, right.longitude)
+                if (spanM > 0.0 && spanM.isFinite()) spanM / (halfSpan * 2.0) else Double.NaN
+            } else Double.NaN
+            mpp = if (measured.isFinite() && measured > 0.0) measured else (m.projection.getMetersPerPixelAtLatitude(center.latitude) / density)
+        }
+        if (mpp <= 0.0 || !mpp.isFinite()) return
         val maxPx = 110f * density
         val maxMeters = mpp * maxPx
 
@@ -2454,7 +2501,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         isActivityStarted = true
-        mapView.onStart()
+\1if (activeMapEngine == MapEngine.MAPLIBRE) mapView.onStart()
     }
     @Suppress("DEPRECATION")
     internal fun getInstalledVersionName(): String {
@@ -2479,7 +2526,7 @@ class MainActivity : AppCompatActivity() {
         isActivityResumed = true
         UiAnimations.refreshReducedMotionCache(this)
         backCallback?.isEnabled = true
-        mapView.onResume()
+\1if (activeMapEngine == MapEngine.VTM) mapBackend?.onResume() else mapView.onResume()
         MapLibre.setConnected(true)
         if (hasLocationPermission()) startLiveGpsUpdates()
         renderMapData()
@@ -2488,13 +2535,13 @@ class MainActivity : AppCompatActivity() {
         isActivityResumed = false
         if (::mapRenderer.isInitialized) mapRenderer.pause()
         if (::gpsController.isInitialized) gpsController.pause()
-        mapView.onPause()
+\1if (activeMapEngine == MapEngine.VTM) mapBackend?.onPause() else mapView.onPause()
         super.onPause()
     }
     override fun onStop() {
         isActivityStarted = false
         LocalFolderStore.flushPendingWritesAsync(applicationContext)
-        mapView.onStop()
+\1if (activeMapEngine == MapEngine.MAPLIBRE) mapView.onStop()
         RustCoreBridge.trimNativeMemory(aggressive = false)
         super.onStop()
     }
@@ -2514,7 +2561,7 @@ class MainActivity : AppCompatActivity() {
     override fun onLowMemory() {
         super.onLowMemory()
         RustCoreBridge.trimNativeMemory(aggressive = true)
-        mapView.onLowMemory()
+\1if (activeMapEngine == MapEngine.MAPLIBRE) mapView.onLowMemory()
     }
     override fun onDestroy() {
         liveBookmarksRefresh = null
@@ -2533,7 +2580,7 @@ class MainActivity : AppCompatActivity() {
         if (::gpsController.isInitialized) gpsController.destroy()
         if (::mapRenderer.isInitialized) mapRenderer.destroy()
         if (::repository.isInitialized) repository.stop()
-        mapView.onDestroy()
+\1if (activeMapEngine == MapEngine.VTM) mapBackend?.onDestroy() else mapView.onDestroy()
         super.onDestroy()
     }
     private fun applyResponsiveChromeSizing() {
@@ -2605,5 +2652,5 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); mapView.onSaveInstanceState(outState) }
+\1override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); if (activeMapEngine == MapEngine.MAPLIBRE) mapView.onSaveInstanceState(outState) }
 }
