@@ -83,8 +83,8 @@ jobs:
 
       - name: Run Unit Tests (-Xmx128m Stress + Pipeline + Robolectric SQLite)
         run: |
-          gradle testDebugUnitTest --tests "*TerraSyncCoreStressTest" --tests "*OfflineMapPipelineTest" -PunitTestMaxHeap=128m
-          gradle testDebugUnitTest --tests "*OfflineRoutingAndStoreRobolectricTest" -PunitTestMaxHeap=512m
+          gradle testDebugUnitTest --tests "*TerraSyncCoreStressTest" -PunitTestMaxHeap=128m
+          gradle testDebugUnitTest --tests "*OfflineRoutingAndStoreRobolectricTest" --tests "*OfflineMapPipelineTest" -PunitTestMaxHeap=512m
 
       - name: Build Signed Release APK
         env:

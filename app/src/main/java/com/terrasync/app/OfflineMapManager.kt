@@ -337,7 +337,7 @@ class OfflineMapManager private constructor(context: Context) {
                 roadDl -> roadNote.ifBlank { "Downloading offline roads..." }
                 road != null -> "Offline routing ready (${formatSize(road.sizeBytes)})"
                 rErr != null -> rErr
-                !roadDl && road == null && (autoChainRoads[packId] == true) -> "Queued after map tiles finish"
+                autoChainRoads[packId] == true -> "Queued after map tiles finish"
                 isMapReady -> "Offline routing not downloaded yet"
                 else -> ""
             },

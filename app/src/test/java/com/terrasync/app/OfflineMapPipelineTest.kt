@@ -7,11 +7,16 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.zip.GZIPOutputStream
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33])
 class OfflineMapPipelineTest {
 
     private fun makePmTilesHeader(internalComp: Int, tileComp: Int, minZ: Int = 6, maxZ: Int = 13): ByteArray {
