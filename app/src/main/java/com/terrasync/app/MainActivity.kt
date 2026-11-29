@@ -2501,7 +2501,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         isActivityStarted = true
-\1if (activeMapEngine == MapEngine.MAPLIBRE) mapView.onStart()
+        if (activeMapEngine == MapEngine.MAPLIBRE) mapView.onStart()
     }
     @Suppress("DEPRECATION")
     internal fun getInstalledVersionName(): String {
@@ -2526,7 +2526,7 @@ class MainActivity : AppCompatActivity() {
         isActivityResumed = true
         UiAnimations.refreshReducedMotionCache(this)
         backCallback?.isEnabled = true
-\1if (activeMapEngine == MapEngine.VTM) mapBackend?.onResume() else mapView.onResume()
+        if (activeMapEngine == MapEngine.VTM) mapBackend?.onResume() else mapView.onResume()
         MapLibre.setConnected(true)
         if (hasLocationPermission()) startLiveGpsUpdates()
         renderMapData()
@@ -2535,13 +2535,13 @@ class MainActivity : AppCompatActivity() {
         isActivityResumed = false
         if (::mapRenderer.isInitialized) mapRenderer.pause()
         if (::gpsController.isInitialized) gpsController.pause()
-\1if (activeMapEngine == MapEngine.VTM) mapBackend?.onPause() else mapView.onPause()
+        if (activeMapEngine == MapEngine.VTM) mapBackend?.onPause() else mapView.onPause()
         super.onPause()
     }
     override fun onStop() {
         isActivityStarted = false
         LocalFolderStore.flushPendingWritesAsync(applicationContext)
-\1if (activeMapEngine == MapEngine.MAPLIBRE) mapView.onStop()
+        if (activeMapEngine == MapEngine.MAPLIBRE) mapView.onStop()
         RustCoreBridge.trimNativeMemory(aggressive = false)
         super.onStop()
     }
@@ -2561,7 +2561,7 @@ class MainActivity : AppCompatActivity() {
     override fun onLowMemory() {
         super.onLowMemory()
         RustCoreBridge.trimNativeMemory(aggressive = true)
-\1if (activeMapEngine == MapEngine.MAPLIBRE) mapView.onLowMemory()
+        if (activeMapEngine == MapEngine.MAPLIBRE) mapView.onLowMemory()
     }
     override fun onDestroy() {
         liveBookmarksRefresh = null
@@ -2580,7 +2580,7 @@ class MainActivity : AppCompatActivity() {
         if (::gpsController.isInitialized) gpsController.destroy()
         if (::mapRenderer.isInitialized) mapRenderer.destroy()
         if (::repository.isInitialized) repository.stop()
-\1if (activeMapEngine == MapEngine.VTM) mapBackend?.onDestroy() else mapView.onDestroy()
+        if (activeMapEngine == MapEngine.VTM) mapBackend?.onDestroy() else mapView.onDestroy()
         super.onDestroy()
     }
     private fun applyResponsiveChromeSizing() {
@@ -2652,5 +2652,5 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-\1override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); if (activeMapEngine == MapEngine.MAPLIBRE) mapView.onSaveInstanceState(outState) }
+    override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); if (activeMapEngine == MapEngine.MAPLIBRE) mapView.onSaveInstanceState(outState) }
 }
