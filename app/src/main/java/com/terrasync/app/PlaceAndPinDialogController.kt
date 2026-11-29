@@ -402,7 +402,7 @@ class PlaceAndPinDialogController(
         setQuickSelectPinId(pin.id)
         val p = currentPalette()
         val night = p.isDark
-        val accentColor = if (isIssue) p.red else p.green
+        val accentColor = if (isIssue) Color.parseColor(PinStatus.ISSUE.colorHex) else p.green
         val presets = if (isIssue) ISSUE_PRESETS else DONE_PRESETS
         val statusKey = if (isIssue) "issue" else "done"
 

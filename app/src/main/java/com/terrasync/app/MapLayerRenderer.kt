@@ -729,7 +729,7 @@ class MapLayerRenderer(
                         Expression.zoom(),
                         Expression.literal(0.52f),
                         Expression.stop(8.0f, 0.74f),
-                        Expression.stop(13.8f, 1.0f)
+                        Expression.stop(11.5f, 1.0f)
                     )
                 ),
                 PropertyFactory.iconAllowOverlap(true),

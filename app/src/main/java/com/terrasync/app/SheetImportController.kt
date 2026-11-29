@@ -17,6 +17,7 @@ import android.net.Uri
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.Xml
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.CheckBox
@@ -226,8 +227,20 @@ class SheetImportController(
             setPadding(0, dp(10), 0, dp(14))
         }
 
+        var sheetBehaviorRef: BottomSheetBehavior<View>? = null
+        val topDragBar = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setOnTouchListener { _, ev ->
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> sheetBehaviorRef?.isDraggable = true
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> sheetBehaviorRef?.isDraggable = false
+                }
+                false
+            }
+        }
+
         // Drag handle
-        sheetRoot.addView(View(activity).apply {
+        topDragBar.addView(View(activity).apply {
             background = GradientDrawable().apply {
                 setColor(p.handleColor)
                 cornerRadius = dp(2).toFloat()
@@ -268,7 +281,8 @@ class SheetImportController(
             UiAnimations.attachSnappyPress(this, 0.92f)
             setOnClickListener { sheetDialog.dismiss() }
         })
-        sheetRoot.addView(headerRow)
+        topDragBar.addView(headerRow)
+        sheetRoot.addView(topDragBar)
 
         // Compact status pills row
         val pillsRow = LinearLayout(activity).apply {
@@ -1058,6 +1072,10 @@ class SheetImportController(
 
         val scroll = ScrollView(activity).apply {
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            setOnTouchListener { _, ev ->
+                if (ev.actionMasked == MotionEvent.ACTION_DOWN) sheetBehaviorRef?.isDraggable = false
+                false
+            }
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
             addView(body)
         }
@@ -1261,9 +1279,10 @@ class SheetImportController(
                 val maxH = (activity.resources.displayMetrics.heightPixels * 0.90f).toInt()
                 bottomSheet.layoutParams = bottomSheet.layoutParams.apply { height = ViewGroup.LayoutParams.WRAP_CONTENT }
                 sheetRoot.layoutParams = sheetRoot.layoutParams.apply { height = ViewGroup.LayoutParams.WRAP_CONTENT }
-                BottomSheetBehavior.from(bottomSheet).apply {
+                sheetBehaviorRef = BottomSheetBehavior.from(bottomSheet).apply {
                     maxHeight = maxH
                     skipCollapsed = true
+                    isDraggable = false
                     state = BottomSheetBehavior.STATE_EXPANDED
                 }
             }
