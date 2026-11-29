@@ -257,7 +257,70 @@ class FolderActionsController(
         )
     }
 
-    fun showCombineFoldersDialog() {
+    fun showBulkDeleteFoldersDialog(layersToDelete: List<LayerItem>, onDeleted: (() -> Unit)? = null) {
+        if (layersToDelete.isEmpty()) return
+        val pinnedIds = DevicePrefs.getPinnedLayerIds(activity)
+        val pinnedCount = layersToDelete.count { it.id in pinnedIds }
+        val unpinned = layersToDelete.filterNot { it.id in pinnedIds }
+        if (unpinned.isEmpty()) {
+            Toast.makeText(activity, "Selected folder(s) are pinned. Unpin them first to delete.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val snap = viewModel.folderSnapshot
+        val localTargets = unpinned.filter { LocalFolderStore.isLocalLayerId(it.id) }
+        val ownedCloudTargets = unpinned.filter { !LocalFolderStore.isLocalLayerId(it.id) && repository.isLayerOwner(it) }
+        val joinedCloudTargets = unpinned.filter { !LocalFolderStore.isLocalLayerId(it.id) && !repository.isLayerOwner(it) }
+        val totalPins = unpinned.sumOf { snap.pinsByLayerId[it.id]?.size ?: 0 }
+
+        val details = buildList {
+            if (localTargets.isNotEmpty()) add("${localTargets.size} local folder(s) will be removed from this phone.")
+            if (ownedCloudTargets.isNotEmpty()) add("${ownedCloudTargets.size} cloud folder(s) you own will be permanently deleted for everyone.")
+            if (joinedCloudTargets.isNotEmpty()) add("${joinedCloudTargets.size} shared folder(s) will be left on this phone.")
+            if (pinnedCount > 0) add("$pinnedCount pinned folder(s) will be kept safely.")
+        }.joinToString("\n")
+
+        val title = "Delete ${unpinned.size} Folder${if (unpinned.size == 1) "" else "s"}?"
+        val msg = "Affects $totalPins pin${if (totalPins == 1) "" else "s"}.\n\n$details"
+
+        showThemedDialog(
+            themedDialogBuilder(title)
+                .setMessage(msg)
+                .setPositiveButton("Delete") { _, _ ->
+                    val freshSnap = viewModel.folderSnapshot
+                    for (layer in localTargets) {
+                        repository.deleteLocalLayer(layer.id)
+                    }
+                    var touchedCloud = false
+                    for (layer in ownedCloudTargets) {
+                        val pinIds = freshSnap.pinsByLayerId[layer.id]?.map { it.id }.orEmpty()
+                        val trackIds = freshSnap.tracksByLayerId[layer.id]?.map { it.id }.orEmpty()
+                        DevicePrefs.removeJoinedLayerId(activity, layer.id)
+                        DevicePrefs.removePinReferences(activity, pinIds)
+                        repository.syncRepo.deleteLayer(layer.id, pinIds, trackIds, notifySyncError)
+                        touchedCloud = true
+                    }
+                    for (layer in joinedCloudTargets) {
+                        val pinIds = freshSnap.pinsByLayerId[layer.id]?.map { it.id }.orEmpty()
+                        DevicePrefs.removeJoinedLayerId(activity, layer.id)
+                        DevicePrefs.removePinReferences(activity, pinIds)
+                        touchedCloud = true
+                    }
+                    if (touchedCloud) refreshJoinedSync()
+                    onDeleted?.invoke()
+                    val skipNote = if (pinnedCount > 0) " ($pinnedCount pinned kept)" else ""
+                    Toast.makeText(
+                        activity,
+                        "Removed ${unpinned.size} folder${if (unpinned.size == 1) "" else "s"}$skipNote",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                .setNegativeButton("Cancel", null)
+                .create(),
+            true
+        )
+    }
+
+    fun showCombineFoldersDialog(preselectedIds: Set<String> = emptySet(), onCombined: (() -> Unit)? = null) {
         val snap = viewModel.folderSnapshot
         if (snap.layers.size < 2) {
             Toast.makeText(activity, "Need at least 2 folders to combine", Toast.LENGTH_SHORT).show()
@@ -281,7 +344,7 @@ class FolderActionsController(
             setPadding(0, dp(14), 0, dp(6))
         })
 
-        val selectedIds = mutableSetOf<String>()
+        val selectedIds = preselectedIds.filter { id -> snap.layers.any { it.id == id } }.toMutableSet()
         val cbTint = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf(-android.R.attr.state_checked)),
             intArrayOf(p.accent, p.iconMuted)
@@ -294,6 +357,7 @@ class FolderActionsController(
                 setTextColor(p.textPrimary)
                 buttonTintList = cbTint
                 setPadding(dp(4), dp(6), dp(4), dp(6))
+                isChecked = layer.id in selectedIds
                 setOnCheckedChangeListener { _, checked ->
                     if (checked) selectedIds.add(layer.id) else selectedIds.remove(layer.id)
                 }
@@ -398,6 +462,7 @@ class FolderActionsController(
                         repository.applyMergedFolders()
                         val skipNote = if (skippedCount > 0) " ($skippedCount duplicates skipped)" else ""
                         Toast.makeText(activity, "Combined ${finalPins.size} pins locally into \"$uniqueName\"$skipNote", Toast.LENGTH_LONG).show()
+                        onCombined?.invoke()
                         dlg.dismiss()
                     }
                 }

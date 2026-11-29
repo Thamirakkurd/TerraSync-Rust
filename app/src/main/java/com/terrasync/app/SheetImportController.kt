@@ -79,7 +79,13 @@ class SheetImportController(
             val lower = displayName.lowercase(Locale.ROOT)
             if (lower.endsWith(".xlsx") || lower.endsWith(".csv") || lower.endsWith(".tsv")) return true
             val m = mimeType?.lowercase(Locale.ROOT).orEmpty()
-            return m.contains("spreadsheetml") || m == "text/csv" || m == "text/comma-separated-values" || m == "text/tab-separated-values"
+            return m.contains("spreadsheetml") ||
+                m == "text/csv" ||
+                m == "text/comma-separated-values" ||
+                m == "text/tab-separated-values" ||
+                m == "application/csv" ||
+                m == "text/x-comma-separated-values" ||
+                m == "application/vnd.ms-excel"
         }
     }
 
@@ -183,7 +189,7 @@ class SheetImportController(
         var filterCol = -1
         var filterSelectedValues = linkedSetOf<String>()
         var filterKeyword = ""
-        var skipDuplicates = true
+        var skipDuplicates = false
 
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL

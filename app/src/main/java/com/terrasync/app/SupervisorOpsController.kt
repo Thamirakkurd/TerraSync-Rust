@@ -249,7 +249,7 @@ class SupervisorOpsController(
         }
         box.addView(cbPendingOnly)
 
-        data class ColumnFilterRule(val column: String, val value: String)
+        data class ColumnFilterRule(val column: String, val value: String, val isKeyword: Boolean = false)
         val activeRules = mutableListOf<ColumnFilterRule>()
         var useOrLogic = false
 
@@ -415,7 +415,7 @@ class SupervisorOpsController(
             for (i in activeRules.indices) {
                 val rule = activeRules[i]
                 rulesChipRow.addView(TextView(activity).apply {
-                    text = "${rule.column} = ${rule.value}  ✕"
+                    text = if (rule.isKeyword) "${rule.column} ~ \"${rule.value}\"  ✕" else "${rule.column} = ${rule.value}  ✕"
                     textSize = 12f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(p.textPrimary)
@@ -466,22 +466,76 @@ class SupervisorOpsController(
                             counts[v] = (counts[v] ?: 0) + 1
                         }
                         val sortedVals = counts.keys.sortedWith(
-                            compareBy<String>(
-                                { it == "(Empty)" },
-                                { it.toDoubleOrNull() ?: Double.MAX_VALUE },
-                                { it.lowercase(Locale.ROOT) }
-                            )
+                            compareBy<String>({ it == "(Empty)" }).then(NATURAL_TEAM_COMPARATOR)
                         )
-                        val displayLabels = sortedVals.map { v -> "$v  (${counts[v] ?: 0})" }.toTypedArray()
+                        val displayLabels = sortedVals.map { v -> "$v (${counts[v] ?: 0})" }.toTypedArray()
+                        val existingExact = activeRules
+                            .filter { it.column.equals(chosenCol, ignoreCase = true) && !it.isKeyword }
+                            .mapTo(HashSet()) { it.value }
+                        val existingKw = activeRules
+                            .firstOrNull { it.column.equals(chosenCol, ignoreCase = true) && it.isKeyword }
+                            ?.value.orEmpty()
+                        val checked = BooleanArray(sortedVals.size) { i -> sortedVals[i] in existingExact }
                         showThemedDialog(
-                            themedDialogBuilder("Select $chosenCol Value")
-                                .setItems(displayLabels) { _, valIdx ->
-                                    val chosenVal = sortedVals[valIdx]
-                                    val rule = ColumnFilterRule(chosenCol, chosenVal)
-                                    if (rule !in activeRules) {
-                                        activeRules.add(rule)
+                            themedDialogBuilder("Filter: $chosenCol")
+                                .setMultiChoiceItems(displayLabels, checked) { _, idx, isChecked ->
+                                    checked[idx] = isChecked
+                                }
+                                .setPositiveButton("Apply Filter") { _, _ ->
+                                    activeRules.removeAll { it.column.equals(chosenCol, ignoreCase = true) }
+                                    for (i in sortedVals.indices) {
+                                        if (checked[i]) {
+                                            activeRules.add(ColumnFilterRule(chosenCol, sortedVals[i], isKeyword = false))
+                                        }
                                     }
                                     refreshFilterRuleUi()
+                                    onRulesChanged?.invoke()
+                                }
+                                .setNeutralButton("Keyword") { _, _ ->
+                                    val etKw = EditText(activity).apply {
+                                        hint = "Type text to match (e.g. AKRE)"
+                                        setText(existingKw)
+                                        setTextColor(p.textPrimary)
+                                        setHintTextColor(p.textSecondary)
+                                        setPadding(dp(18), dp(14), dp(18), dp(14))
+                                    }
+                                    showThemedDialog(
+                                        themedDialogBuilder("Keyword Filter • $chosenCol")
+                                            .setView(etKw)
+                                            .setPositiveButton("Apply") { _, _ ->
+                                                val kw = etKw.text.toString().trim()
+                                                activeRules.removeAll { it.column.equals(chosenCol, ignoreCase = true) }
+                                                if (kw.isNotEmpty()) {
+                                                    activeRules.add(ColumnFilterRule(chosenCol, kw, isKeyword = true))
+                                                }
+                                                refreshFilterRuleUi()
+                                                onRulesChanged?.invoke()
+                                            }
+                                            .setNeutralButton("Clear") { _, _ ->
+                                                activeRules.removeAll { it.column.equals(chosenCol, ignoreCase = true) }
+                                                refreshFilterRuleUi()
+                                                onRulesChanged?.invoke()
+                                            }
+                                            .setNegativeButton("Cancel", null)
+                                            .create(),
+                                        false
+                                    )
+                                }
+                                .setNegativeButton("Clear") { _, _ ->
+                                    activeRules.removeAll { it.column.equals(chosenCol, ignoreCase = true) }
+                                    refreshFilterRuleUi()
+                                    onRulesChanged?.invoke()
+                                }
+                                .create(),
+                            false
+                        )
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .create(),
+                false
+            )
+        }
+        refreshFilterRuleUi()
                                     onRulesChanged?.invoke()
                                 }
                                 .setNegativeButton("Cancel", null)
@@ -505,7 +559,7 @@ class SupervisorOpsController(
 
         val etTeamNames = EditText(activity).apply {
             hint = "e.g. Ali, Barzan, Team 3"
-            setText("Team 1, Team 2, Team 3, Team 4")
+            setText("Team 1")
             textSize = 14f
             setTextColor(p.textPrimary)
             setHintTextColor(p.textSecondary)
@@ -574,18 +628,21 @@ class SupervisorOpsController(
             val tokens = rawQuery.split(",").map { it.trim() }.filter { it.isNotEmpty() }
             val onlyPending = cbPendingOnly.isChecked
             val rulesByCol = if (!useOrLogic && activeRules.isNotEmpty()) activeRules.groupBy { it.column } else emptyMap()
+            fun matchesRule(actual: String, r: ColumnFilterRule): Boolean =
+                if (r.isKeyword) actual.contains(r.value, ignoreCase = true)
+                else actual.equals(r.value, ignoreCase = true)
             return validPins.filter { pin ->
                 if (onlyPending && PinStatus.fromRaw(pin.status) != PinStatus.PENDING) return@filter false
                 if (activeRules.isNotEmpty()) {
                     val cols = pinColumnCache[pin.id].orEmpty()
                     val ruleMatch = if (useOrLogic) {
                         activeRules.any { r ->
-                            (cols[r.column]?.ifBlank { "(Empty)" } ?: "(Empty)").equals(r.value, ignoreCase = true)
+                            matchesRule(cols[r.column]?.ifBlank { "(Empty)" } ?: "(Empty)", r)
                         }
                     } else {
                         rulesByCol.all { (col, colRules) ->
                             val actual = cols[col]?.ifBlank { "(Empty)" } ?: "(Empty)"
-                            colRules.any { r -> actual.equals(r.value, ignoreCase = true) }
+                            colRules.any { r -> matchesRule(actual, r) }
                         }
                     }
                     if (!ruleMatch) return@filter false

@@ -724,7 +724,14 @@ class MapLayerRenderer(
                 PropertyFactory.iconImage(Expression.get("icon")),
                 PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
                 PropertyFactory.iconOffset(arrayOf(0f, MapBitmaps.BOOKMARK_PIN_TIP_BOTTOM_PAD_DP)),
-                PropertyFactory.iconSize(1.0f),
+                PropertyFactory.iconSize(
+                    Expression.step(
+                        Expression.zoom(),
+                        Expression.literal(0.52f),
+                        Expression.stop(8.0f, 0.74f),
+                        Expression.stop(13.8f, 1.0f)
+                    )
+                ),
                 PropertyFactory.iconAllowOverlap(true),
                 PropertyFactory.iconIgnorePlacement(true)
             )

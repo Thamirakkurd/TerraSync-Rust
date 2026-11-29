@@ -16,6 +16,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -81,6 +82,12 @@ class BookmarksPageController(
             setPadding(insets[0], insets[1], insets[2], insets[3])
         }
 
+        val selectedFolderIds = LinkedHashSet<String>()
+        var isSelectionMode = false
+        var syncSelectionChrome: () -> Unit = {}
+        var renderFoldersRef: (String) -> Unit = {}
+        var currentSearchQuery: () -> String = { "" }
+
         val appBar = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -93,7 +100,16 @@ class BookmarksPageController(
             setPadding(dp(12), dp(12), dp(12), dp(12))
             UiAnimations.applyRowRipple(activity, this, night)
             UiAnimations.attachSnappyPress(this)
-            setOnClickListener { closeFullPage() }
+            setOnClickListener {
+                if (isSelectionMode) {
+                    isSelectionMode = false
+                    selectedFolderIds.clear()
+                    syncSelectionChrome()
+                    renderFoldersRef(currentSearchQuery())
+                } else {
+                    closeFullPage()
+                }
+            }
         })
         appBar.addView(TextView(activity).apply {
             text = AppStrings.bookmarks(activity)
@@ -149,6 +165,165 @@ class BookmarksPageController(
             }
         })
         outer.addView(appBar)
+
+        val selectionContainer = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(dp(12), dp(8), dp(12), dp(10))
+            background = DesignSystem.buildOpaqueDrawable(
+                ctx = activity,
+                fillColor = p.accentPrimarySoft,
+                radiusDp = 16f,
+                strokeColor = p.borderSubtle,
+                strokeDp = 1f
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = dp(16)
+                marginEnd = dp(16)
+                bottomMargin = dp(8)
+            }
+        }
+        val selectionTopRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+        }
+        val btnCancelSelection = ImageButton(activity).apply {
+            setImageResource(R.drawable.ic_close)
+            setColorFilter(txtPrimary)
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(6) }
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            UiAnimations.applyRowRipple(activity, this, night)
+            setOnClickListener {
+                isSelectionMode = false
+                selectedFolderIds.clear()
+                syncSelectionChrome()
+                renderFoldersRef(currentSearchQuery())
+            }
+        }
+        val tvSelectionCount = TextView(activity).apply {
+            textSize = 14.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(txtPrimary)
+            DesignSystem.applyTabularNumerals(this)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val btnSelectAllFolders = TextView(activity).apply {
+            textSize = 12.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(p.accentPrimary)
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            UiAnimations.applyRowRipple(activity, this, night)
+            setOnClickListener {
+                val allIds = viewModel.folderSnapshot.layers.map { it.id }
+                if (allIds.isNotEmpty() && selectedFolderIds.size == allIds.size) {
+                    selectedFolderIds.clear()
+                    isSelectionMode = false
+                } else {
+                    isSelectionMode = true
+                    selectedFolderIds.clear()
+                    selectedFolderIds.addAll(allIds)
+                }
+                syncSelectionChrome()
+                renderFoldersRef(currentSearchQuery())
+            }
+        }
+        selectionTopRow.addView(btnCancelSelection)
+        selectionTopRow.addView(tvSelectionCount)
+        selectionTopRow.addView(btnSelectAllFolders)
+        selectionContainer.addView(selectionTopRow)
+
+        val bulkActionRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isBaselineAligned = false
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val btnCombineSelected = MaterialButton(activity).apply {
+            text = "Combine Selected"
+            textSize = 12.5f
+            setTypeface(null, Typeface.BOLD)
+            isAllCaps = false
+            setSingleLine(true)
+            ellipsize = TextUtils.TruncateAt.END
+            insetTop = 0
+            insetBottom = 0
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            setPadding(dp(10), 0, dp(10), 0)
+            setTextColor(Color.WHITE)
+            backgroundTintList = ColorStateList.valueOf(p.accentPrimary)
+            cornerRadius = dp(12)
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(8) }
+            UiAnimations.attachSnappyPress(this)
+            setOnClickListener {
+                if (selectedFolderIds.size < 2) {
+                    Toast.makeText(activity, "Select at least 2 folders to combine", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                folderActions.showCombineFoldersDialog(selectedFolderIds.toSet()) {
+                    isSelectionMode = false
+                    selectedFolderIds.clear()
+                    syncSelectionChrome()
+                    renderFoldersRef(currentSearchQuery())
+                }
+            }
+        }
+        val btnDeleteSelected = MaterialButton(activity).apply {
+            text = "Delete Selected"
+            textSize = 12.5f
+            setTypeface(null, Typeface.BOLD)
+            isAllCaps = false
+            setSingleLine(true)
+            ellipsize = TextUtils.TruncateAt.END
+            insetTop = 0
+            insetBottom = 0
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            setPadding(dp(10), 0, dp(10), 0)
+            setTextColor(Color.WHITE)
+            backgroundTintList = ColorStateList.valueOf(p.red)
+            cornerRadius = dp(12)
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f)
+            UiAnimations.attachSnappyPress(this)
+            setOnClickListener {
+                val chosen = viewModel.folderSnapshot.layers.filter { it.id in selectedFolderIds }
+                if (chosen.isEmpty()) return@setOnClickListener
+                folderActions.showBulkDeleteFoldersDialog(chosen) {
+                    isSelectionMode = false
+                    selectedFolderIds.clear()
+                    syncSelectionChrome()
+                    renderFoldersRef(currentSearchQuery())
+                }
+            }
+        }
+        bulkActionRow.addView(btnCombineSelected)
+        bulkActionRow.addView(btnDeleteSelected)
+        selectionContainer.addView(bulkActionRow)
+        outer.addView(selectionContainer)
+
+        syncSelectionChrome = {
+            val count = selectedFolderIds.size
+            val totalFolders = viewModel.folderSnapshot.layers.size
+            val showBar = isSelectionMode && count > 0 && currentSearchQuery().trim().isEmpty()
+            selectionContainer.visibility = if (showBar) View.VISIBLE else View.GONE
+            if (showBar) {
+                tvSelectionCount.text = "$count selected"
+                btnSelectAllFolders.text = if (totalFolders > 0 && count >= totalFolders) "Clear" else "Select All"
+                btnCombineSelected.text = "Combine ($count)"
+                btnCombineSelected.alpha = if (count >= 2) 1f else 0.5f
+                btnDeleteSelected.text = "Delete ($count)"
+            }
+        }
 
         val searchWrap = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -319,8 +494,12 @@ class BookmarksPageController(
             val folderNameById = layersSnap.associate { it.id to it.name }
             tvTotalBookmarksCount.text = "${pinsSnap.size} bookmarks"
             val trimmed = query.trim()
+            selectedFolderIds.retainAll(snap.layerById.keys)
+            if (selectedFolderIds.isEmpty()) isSelectionMode = false
+            syncSelectionChrome()
 
             if (trimmed.isNotEmpty()) {
+                selectionContainer.visibility = View.GONE
                 val tokens = trimmed.lowercase(Locale.ROOT).split(Regex("\\s+")).filter { it.isNotEmpty() }
                 val hasDigits = trimmed.any { it.isDigit() }
                 val loc = gpsController.currentLocation
@@ -500,6 +679,19 @@ class BookmarksPageController(
             val hiddenLayerIds = DevicePrefs.getHiddenLayerIds(activity)
             val pinnedLayerIds = DevicePrefs.getPinnedLayerIds(activity)
             val orderedLayers = layersSnap.sortedByDescending { it.id in pinnedLayerIds }
+            val selCbTint = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf(-android.R.attr.state_checked)),
+                intArrayOf(p.accentPrimary, p.iconMuted)
+            )
+            fun toggleFolderSelection(layerId: String) {
+                if (!isSelectionMode) isSelectionMode = true
+                if (!selectedFolderIds.add(layerId)) {
+                    selectedFolderIds.remove(layerId)
+                }
+                if (selectedFolderIds.isEmpty()) isSelectionMode = false
+                syncSelectionChrome()
+                renderFoldersOrSearch(etFolderSearch.text?.toString() ?: "")
+            }
             orderedLayers.forEach { layer ->
                 addDividerIfNeeded()
                 val layerPins = pinsByLayerSnap[layer.id].orEmpty()
@@ -520,33 +712,58 @@ class BookmarksPageController(
                     }
                 }
 
+                val isSelected = isSelectionMode && layer.id in selectedFolderIds
                 val row = LinearLayout(activity).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(dp(8), dp(12), dp(6), dp(12))
-                    UiAnimations.applyRowRipple(activity, this, night)
+                    if (isSelected) {
+                        setBackgroundColor(p.accentPrimarySoft)
+                    } else {
+                        UiAnimations.applyRowRipple(activity, this, night)
+                    }
+                    setOnClickListener {
+                        if (isSelectionMode) toggleFolderSelection(layer.id)
+                    }
+                    setOnLongClickListener { v ->
+                        UiAnimations.hapticTick(v)
+                        toggleFolderSelection(layer.id)
+                        true
+                    }
                 }
 
-                row.addView(ImageButton(activity).apply {
-                    setImageResource(if (visible) R.drawable.ic_eye_on else R.drawable.ic_eye_off)
-                    setColorFilter(if (visible) p.accent else p.iconMuted)
-                    layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-                    setPadding(dp(12), dp(12), dp(12), dp(12))
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                    UiAnimations.applyRowRipple(activity, this, night)
-                    UiAnimations.attachSnappyPress(this)
-                    setOnClickListener {
-                        val next = !DevicePrefs.isLayerVisible(activity, layer.id)
-                        DevicePrefs.setLayerVisible(activity, layer.id, next)
-                        UiAnimations.animateIconSwap(
-                            this,
-                            if (next) R.drawable.ic_eye_on else R.drawable.ic_eye_off,
-                            newTint = if (next) p.accent else p.iconMuted
-                        )
-                        syncMasterVisibilitySwitch()
-                        renderMapData()
-                    }
-                })
+                if (isSelectionMode) {
+                    row.addView(CheckBox(activity).apply {
+                        isChecked = isSelected
+                        isClickable = false
+                        isFocusable = false
+                        buttonTintList = selCbTint
+                        layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+                            marginStart = dp(4)
+                        }
+                    })
+                } else {
+                    row.addView(ImageButton(activity).apply {
+                        setImageResource(if (visible) R.drawable.ic_eye_on else R.drawable.ic_eye_off)
+                        setColorFilter(if (visible) p.accent else p.iconMuted)
+                        layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+                        setPadding(dp(12), dp(12), dp(12), dp(12))
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        UiAnimations.applyRowRipple(activity, this, night)
+                        UiAnimations.attachSnappyPress(this)
+                        setOnClickListener {
+                            val next = !DevicePrefs.isLayerVisible(activity, layer.id)
+                            DevicePrefs.setLayerVisible(activity, layer.id, next)
+                            UiAnimations.animateIconSwap(
+                                this,
+                                if (next) R.drawable.ic_eye_on else R.drawable.ic_eye_off,
+                                newTint = if (next) p.accent else p.iconMuted
+                            )
+                            syncMasterVisibilitySwitch()
+                            renderMapData()
+                        }
+                    })
+                }
 
                 val infoCol = LinearLayout(activity).apply {
                     orientation = LinearLayout.VERTICAL
@@ -555,9 +772,18 @@ class BookmarksPageController(
                         marginEnd = dp(4)
                     }
                     setOnClickListener {
-                        pushSubPage({ popSubPage(::buildBookmarksAndTracksPage) }) {
-                            openPinsListPage(layer.name, layerPins, layer)
+                        if (isSelectionMode) {
+                            toggleFolderSelection(layer.id)
+                        } else {
+                            pushSubPage({ popSubPage(::buildBookmarksAndTracksPage) }) {
+                                openPinsListPage(layer.name, layerPins, layer)
+                            }
                         }
+                    }
+                    setOnLongClickListener { v ->
+                        UiAnimations.hapticTick(v)
+                        toggleFolderSelection(layer.id)
+                        true
                     }
                 }
                 val titleRow = LinearLayout(activity).apply {
@@ -656,6 +882,7 @@ class BookmarksPageController(
                 row.addView(infoCol)
 
                 row.addView(ImageButton(activity).apply {
+                    visibility = if (isSelectionMode) View.GONE else View.VISIBLE
                     setImageResource(R.drawable.ic_more_vert)
                     setColorFilter(p.iconMuted)
                     layoutParams = LinearLayout.LayoutParams(dp(44), dp(48))
@@ -979,6 +1206,8 @@ class BookmarksPageController(
             body.addView(listCard)
         }
 
+        currentSearchQuery = { etFolderSearch.text?.toString() ?: "" }
+        renderFoldersRef = { q -> renderFoldersOrSearch(q) }
         syncMasterVisibilitySwitch()
         swShowAll.setOnCheckedChangeListener { _, checked ->
             if (suppressAllSwitch) return@setOnCheckedChangeListener
