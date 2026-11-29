@@ -933,6 +933,12 @@ class MainActivity : AppCompatActivity() {
                 context = this,
                 container = vtmMapContainer,
                 getStyleMode = { mapStyleMode },
+                getVisiblePins = { mapRenderer.getVisiblePins() },
+                getSelectedPin = { viewModel.selectedPinId?.let { viewModel.folderSnapshot.pinById[it] } },
+                onPinTapped = { pin ->
+                    selectPinAndOpenCard(pin, zoomIfFar = false)
+                    mapBackend?.renderMapData()
+                },
                 onCameraChanged = { bearing ->
                     updateScaleBar()
                     updateCompassForBearing(bearing, animate = true)

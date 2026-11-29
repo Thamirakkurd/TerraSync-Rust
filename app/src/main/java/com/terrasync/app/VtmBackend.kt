@@ -8,6 +8,10 @@ import org.oscim.android.MapView as VtmMapView
 import org.oscim.core.MapPosition
 import org.oscim.core.Tile
 import org.oscim.event.Event
+import org.oscim.event.Gesture
+import org.oscim.event.GestureListener
+import org.oscim.event.MotionEvent as VtmMotionEvent
+import org.oscim.layers.Layer
 import org.oscim.layers.tile.bitmap.BitmapTileLayer
 import org.oscim.map.Map as VtmMap
 import org.oscim.tiling.source.OkHttpEngine
@@ -18,15 +22,18 @@ import kotlin.math.ln
 import kotlin.math.pow
 
 /**
- * Phase 1 Mapsforge VTM backend shell:
- * - Hosts VTM MapView inside vtmMapContainer when MapEngine.VTM is selected
- * - Provides OSM & ArcGIS Satellite base layers, camera/zoom/compass controls, and accurate scale bar metrics
- * - Phase 2 will attach the 120 FPS single-batch GPU pin layer and tap hit-testing
+ * Phase 2 Mapsforge VTM backend:
+ * - OSM & ArcGIS Satellite base layers
+ * - Single-batch 120 FPS OpenGL VtmGpuPinLayer (3-step zoom sizing, status colors, selection halo)
+ * - Tap hit-testing wired to TerraSync's Pin Card sheet
  */
 class VtmBackend(
     private val context: Context,
     private val container: FrameLayout,
     private val getStyleMode: () -> MapStyleMode,
+    private val getVisiblePins: () -> List<PinItem>,
+    private val getSelectedPin: () -> PinItem?,
+    private val onPinTapped: (PinItem) -> Unit,
     private val onCameraChanged: (Double) -> Unit
 ) : MapBackend {
 
@@ -35,6 +42,7 @@ class VtmBackend(
     private var vtmMapView: VtmMapView? = null
     private var osmLayer: BitmapTileLayer? = null
     private var satLayer: BitmapTileLayer? = null
+    private var pinLayer: VtmGpuPinLayer? = null
     private var isResumed = false
     private var isDestroyed = false
 
@@ -81,10 +89,31 @@ class VtmBackend(
         val vtmMap = mv.map()
         val osm = BitmapTileLayer(vtmMap, osmSource)
         val sat = BitmapTileLayer(vtmMap, satSource)
+        val pins = VtmGpuPinLayer(vtmMap, context.resources.displayMetrics.density)
         osmLayer = osm
         satLayer = sat
+        pinLayer = pins
+
         vtmMap.layers().add(osm)
         vtmMap.layers().add(sat)
+        vtmMap.layers().add(pins)
+
+        // Tap hit-testing layer for pins
+        vtmMap.layers().add(object : Layer(vtmMap), GestureListener {
+            override fun onGesture(g: Gesture, e: VtmMotionEvent): Boolean {
+                if (g === Gesture.TAP) {
+                    val mpp = getMetersPerPhysicalPixel() ?: return false
+                    val hit = pinLayer?.hitTest(e.x, e.y, mpp)
+                    if (hit != null) {
+                        AppExecutors.postMain {
+                            if (!isDestroyed) onPinTapped(hit)
+                        }
+                        return true
+                    }
+                }
+                return false
+            }
+        })
 
         vtmMap.events.bind(object : VtmMap.UpdateListener {
             override fun onMapEvent(e: Event, mapPosition: MapPosition) {
@@ -97,6 +126,7 @@ class VtmBackend(
 
         setCamera(initialLat, initialLng, initialZoom, animate = false)
         loadMapStyle()
+        renderMapData()
     }
 
     override fun onResume() {
@@ -122,6 +152,7 @@ class VtmBackend(
         vtmMapView = null
         osmLayer = null
         satLayer = null
+        pinLayer = null
     }
 
     override fun loadMapStyle() {
@@ -132,7 +163,9 @@ class VtmBackend(
     }
 
     override fun renderMapData() {
-        vtmMapView?.map()?.updateMap(false)
+        val layer = pinLayer ?: return
+        layer.setPins(getVisiblePins())
+        layer.setSelectedPin(getSelectedPin())
     }
 
     override fun setCamera(lat: Double, lng: Double, zoom: Double, animate: Boolean) {
