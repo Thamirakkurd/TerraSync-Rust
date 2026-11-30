@@ -134,8 +134,12 @@ pub fn clear() {
 
 /// Writes the quads of all stored pins into `out`, ordered top of the screen first for a map
 /// turned by `bearing_deg` (VTM bearing), so pins lower on screen are drawn on top.
+///
+/// `cull_cell` > 0 (Web-Mercator size of about one screen pixel; a test setting for far-out
+/// dots): of the pins falling in the same cell only the one drawn last, the visible one, is
+/// written; the others would be painted and then covered.
 /// Returns the number of pins written, or `None` if `out` is too small.
-pub fn build_vertices(bearing_deg: f32, out: &mut [f32]) -> Option<usize> {
+pub fn build_vertices(bearing_deg: f32, cull_cell: f64, out: &mut [f32]) -> Option<usize> {
     let mut guard = lock();
     let pins = match guard.as_mut() {
         Some(p) => p,
@@ -156,6 +160,21 @@ pub fn build_vertices(bearing_deg: f32, out: &mut [f32]) -> Option<usize> {
     }
     pins.order.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
 
+    if cull_cell > 0.0 && cull_cell.is_finite() {
+        // From the top-most drawn (last) backwards: the first pin seen in a cell stays.
+        let mut taken = std::collections::HashSet::with_capacity(pins.order.len());
+        let mut kept: Vec<(f32, u32)> = Vec::with_capacity(pins.order.len());
+        for &(key, i) in pins.order.iter().rev() {
+            let (x, y) = pins.merc[i as usize];
+            let cell = ((x / cull_cell).floor() as i64, (y / cull_cell).floor() as i64);
+            if taken.insert(cell) {
+                kept.push((key, i));
+            }
+        }
+        kept.reverse();
+        pins.order = kept;
+    }
+
     let mut j = 0;
     for &(_, i) in &pins.order {
         let (x, y) = pins.merc[i as usize];
@@ -170,7 +189,7 @@ pub fn build_vertices(bearing_deg: f32, out: &mut [f32]) -> Option<usize> {
             j += FLOATS_PER_VERTEX;
         }
     }
-    Some(n)
+    Some(pins.order.len())
 }
 
 /// Positions in `by_lat` of the pins with `lo <= lat <= hi`.
@@ -277,21 +296,21 @@ mod tests {
         let mut out = vec![0f32; 3 * FLOATS_PER_PIN];
 
         // North up: the two northern pins first, the southern one last (on top).
-        assert_eq!(build_vertices(0.0, &mut out), Some(3));
+        assert_eq!(build_vertices(0.0, 0.0, &mut out), Some(3));
         assert_eq!(out[2 * FLOATS_PER_PIN + 4], 1.0); // b drawn last
         // Corners of the first quad.
         assert_eq!(&out[2..4], &[0.0, 0.0]);
         assert_eq!(&out[7..9], &[1.0, 0.0]);
 
         // South up (bearing 180): b is at the top now, so it is drawn first.
-        assert_eq!(build_vertices(180.0, &mut out), Some(3));
+        assert_eq!(build_vertices(180.0, 0.0, &mut out), Some(3));
         assert_eq!(out[4], 1.0);
 
         // Buffer too small is refused.
         let mut small = vec![0f32; FLOATS_PER_PIN];
-        assert_eq!(build_vertices(0.0, &mut small), None);
+        assert_eq!(build_vertices(0.0, 0.0, &mut small), None);
         clear();
-        assert_eq!(build_vertices(0.0, &mut small), Some(0));
+        assert_eq!(build_vertices(0.0, 0.0, &mut small), Some(0));
     }
 
     #[test]
@@ -301,7 +320,7 @@ mod tests {
         let (ax, ay) = anchor().unwrap();
         let (x2, y2) = mercator(42.5, 36.0);
         let mut out = vec![0f32; 2 * FLOATS_PER_PIN];
-        build_vertices(0.0, &mut out).unwrap();
+        build_vertices(0.0, 0.0, &mut out).unwrap();
         // Same row: first pin's quad keeps its relative x of 0.
         let xs: Vec<f32> = vec![out[0], out[FLOATS_PER_PIN]];
         assert!(xs.contains(&0.0));
@@ -372,6 +391,26 @@ mod tests {
         assert_eq!(hit_test(6, lat[0], lng[0], 20.0), Err(Stale));
         clear();
         assert_eq!(hit_test(5, lat[0], lng[0], 20.0), Err(Stale));
+    }
+
+    #[test]
+    fn hidden_dots_skipped_only_when_asked() {
+        let _g = guard();
+        // 0 and 1 on the same spot, 2 a little apart (south, so drawn after them).
+        let lat = [36.86900, 36.86900, 36.86000];
+        let lng = [42.99000, 42.99000, 42.99000];
+        set_pins(3, &lat, &lng, &[2, 1, 0], &[0, 0, 0]);
+        let mut out = vec![0f32; 3 * FLOATS_PER_PIN];
+        assert_eq!(build_vertices(0.0, 0.0, &mut out), Some(3));
+        // Cells about one pixel wide at zoom 10 (512 px tiles): 0 and 1 share one, 2 doesn't.
+        let cell = 1.0 / (512.0 * 1024.0);
+        assert_eq!(build_vertices(0.0, cell, &mut out), Some(2));
+        // The kept one of the pair is the one drawn last (on top): pin 1, slot 1.
+        assert_eq!(out[4], 1.0);
+        assert_eq!(out[FLOATS_PER_PIN + 4], 0.0);
+        // Back to everything.
+        assert_eq!(build_vertices(0.0, 0.0, &mut out), Some(3));
+        clear();
     }
 
     #[test]

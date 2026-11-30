@@ -49,7 +49,7 @@ interface MapPerfHost {
     fun perfViewSize(): Pair<Int, Int>
     /** Camera to put back after the test: lat, lng, zoom, bearing. */
     fun perfCamera(): DoubleArray?
-    /** "Online map", "Offline map" or "Satellite", for the result. */
+    /** "Offline map", "Satellite" or "No map downloaded", for the result. */
     fun perfMapMode(): String
     /** Hides the pins (and their names) for a check, and puts them back. */
     fun perfSetPinsVisible(on: Boolean)

@@ -22,3 +22,7 @@
 -keep class org.oscim.** { *; }
 -dontwarn org.oscim.**
 -dontwarn org.slf4j.impl.StaticLoggerBinder
+
+# SVG place icons on the map (VTM AndroidSvgBitmap)
+-keep class com.caverock.androidsvg.** { *; }
+-dontwarn com.caverock.androidsvg.**

@@ -167,11 +167,11 @@ internal fun MainActivity.buildSettingsPage(): View {
     }
     val syncSummary = "$syncPrefix • $localCount ${AppStrings.localWord(this)}, $cloudCount ${AppStrings.cloudWord(this)} • ${pins.size} ${AppStrings.pinsWord(this)}"
 
-    val downloadedPacks = OfflineMapManager.REGIONAL_PACKS.count { offlineMaps.getState(it.id).isDownloaded }
-    val offlineSummary = if (downloadedPacks > 0) {
-        AppStrings.regionsDownloadedSummary(this, downloadedPacks, OfflineMapManager.REGIONAL_PACKS.size)
+    val downloadedMaps = regionMaps.installed.size
+    val offlineSummary = if (downloadedMaps > 0) {
+        AppStrings.mapsDownloadedSummary(this, downloadedMaps)
     } else {
-        AppStrings.defaultOfflineSummary(this)
+        AppStrings.noMapsSummary(this)
     }
 
     val aboutSummary = "v${getInstalledVersionName()} • ${AppStrings.deviceWord(this)} #${DevicePrefs.getDeviceId(this)}"
@@ -567,6 +567,16 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
             ) { enabled ->
                 DevicePrefs.setClusterDensePins(this, enabled)
                 renderMapData()
+            }
+
+            addCardSwitch(
+                mapCard,
+                title = AppStrings.skipHiddenDotsTitle(this),
+                subtitle = AppStrings.skipHiddenDotsSub(this),
+                checked = DevicePrefs.isSkipHiddenDots(this)
+            ) { enabled ->
+                DevicePrefs.setSkipHiddenDots(this, enabled)
+                loadMapStyle()
             }
             body.addView(mapCard)
         }
@@ -1097,15 +1107,32 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
         }
 
         SettingsSection.OFFLINE_CACHE -> {
+            val mapsSection = OfflineMapsSection(
+                context = this,
+                store = regionMaps,
+                palette = p,
+                getCenter = { mapBackend?.getCenterLatLng() },
+                themedDialogBuilder = ::themedDialogBuilder,
+                showThemedDialog = { dlg, destructive -> showThemedDialog(dlg, destructive) },
+                ensureNotificationPermission = ::ensureNotificationPermissionForDownloads
+            )
+            mapsSection.attach(body)
+
             body.addView(TextView(this).apply {
-                text = "Each offline map pack bundles vector tiles and embedded turn-by-turn road routing."
+                text = AppStrings.roadsSectionTitle(this@buildSettingsSubPage)
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(txtPrimary)
+                setPadding(dp(4), dp(14), dp(4), dp(4))
+            })
+            body.addView(TextView(this).apply {
+                text = AppStrings.roadsSectionSub(this@buildSettingsSubPage)
                 textSize = 12.5f
                 setTextColor(txtSub)
                 setPadding(dp(4), 0, dp(4), dp(10))
             })
 
             val packUpdaters = mutableListOf<() -> Unit>()
-            val pixelRatio = resources.displayMetrics.density
 
             fun addOfflineCard(
                 packId: String,
@@ -1180,6 +1207,8 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 }
                 val tvTileChip = makePackChip(AppStrings.vectorTiles(this), addEndGap = true)
                 val tvRoadChip = makePackChip(AppStrings.roadGraph(this), addEndGap = false)
+                // Road packs only now: the map itself is in the Maps section above.
+                tvTileChip.visibility = View.GONE
                 chipRow.addView(tvTileChip)
                 chipRow.addView(tvRoadChip)
                 card.addView(chipRow)
@@ -1424,7 +1453,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                         st.isDownloaded && !st.hasRoadGraph && st.roadError != null -> "Retry Roads"
                         st.isDownloaded && !st.hasRoadGraph -> "Download Offline Roads"
                         hasPartialTiles -> AppStrings.resumeDownload(this@buildSettingsSubPage)
-                        else -> AppStrings.downloadMapAndRoads(this@buildSettingsSubPage)
+                        else -> AppStrings.downloadRoadsBtn(this@buildSettingsSubPage)
                     }
                     btnDl.isEnabled = !fullyReady || busy
                     val dlBg = if (btnDl.isEnabled) p.accentPrimary else p.accentPrimarySoft
@@ -1460,8 +1489,8 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                         return@setOnClickListener
                     }
                     showThemedDialog(
-                        themedDialogBuilder("Delete \"$title\" Offline Pack?")
-                            .setMessage("This removes downloaded offline map tiles, partial road files, and offline routing data for $title from this phone.")
+                        themedDialogBuilder("Delete \"$title\"?")
+                            .setMessage("This removes the offline road data for $title from this phone. The map is not affected.")
                             .setPositiveButton(AppStrings.delete(this@buildSettingsSubPage)) { _, _ ->
                                 offlineMaps.deletePack(packId) { msg ->
                                     runOnUiThread { Toast.makeText(this@buildSettingsSubPage, msg, Toast.LENGTH_SHORT).show() }
@@ -1490,7 +1519,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                     pack.subtitle,
                     onDownload = {
                         ensureNotificationPermissionForDownloads()
-                        offlineMaps.downloadPack(pack, pixelRatio)
+                        offlineMaps.downloadPack(pack)
                     },
                     onDownloadRoadsOnly = {
                         ensureNotificationPermissionForDownloads()
@@ -1589,7 +1618,10 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 runOnUiThread { packUpdaters.forEach { it() } }
             }
             offlineMaps.refreshAll()
-            activePageCleanup = { offlineMaps.setStateListener(null) }
+            activePageCleanup = {
+                offlineMaps.setStateListener(null)
+                mapsSection.destroy()
+            }
         }
 
         SettingsSection.ABOUT_BUILD -> {

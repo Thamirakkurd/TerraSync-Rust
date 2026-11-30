@@ -645,29 +645,6 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeComputeShiftP
     match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
 }
 
-/// Decodes an online-map vector tile (MVT) for VTM; see `mvt_decode` for the output layout.
-/// Returns null when the tile is malformed.
-#[no_mangle]
-pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeDecodeMvt<'local>(
-    mut env: JNIEnv<'local>,
-    _class: JClass<'local>,
-    data: JByteArray<'local>,
-    locale: JString<'local>,
-    tile_size: jint,
-) -> jbyteArray {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        let bytes = env.convert_byte_array(&data).ok()?;
-        let loc: Option<String> = if locale.is_null() {
-            None
-        } else {
-            env.get_string(&locale).ok().map(|s| s.into())
-        };
-        let encoded = crate::mvt_decode::decode_tile(&bytes, loc.as_deref(), tile_size as f32)?;
-        env.byte_array_from_slice(&encoded).ok().map(|arr| arr.into_raw())
-    }));
-    match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
-}
-
 /// Stores the visible pins for the GPU pin layer as Kotlin's list number `generation`;
 /// returns [anchorX, anchorY] (Web Mercator) or null when there are none.
 /// `slots`: 0 Done, 1 Issue, 2 Pending; `named`: 1 when the pin has a name to label.
@@ -708,6 +685,7 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeBuildPinVerti
     env: JNIEnv<'local>,
     _class: JClass<'local>,
     bearing_deg: jfloat,
+    cull_cell: jdouble,
     out: JByteBuffer<'local>,
 ) -> jint {
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
@@ -717,7 +695,7 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeBuildPinVerti
         // SAFETY: a direct buffer of `cap` bytes owned by Kotlin, 4-byte aligned (checked),
         // not read by the GL thread while it is the layer's back buffer.
         let floats = unsafe { std::slice::from_raw_parts_mut(ptr as *mut f32, cap / 4) };
-        crate::pin_render::build_vertices(bearing_deg, floats).map(|n| n as jint)
+        crate::pin_render::build_vertices(bearing_deg, cull_cell, floats).map(|n| n as jint)
     }));
     match result { Ok(Some(n)) => n, _ => -1 }
 }

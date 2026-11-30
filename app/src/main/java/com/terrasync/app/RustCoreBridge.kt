@@ -20,12 +20,11 @@ object RustCoreBridge {
     fun isAvailable(): Boolean = loaded
 
     fun activeModulesSummary(): String =
-        "KML/CSV, TSR1/Nav, Map tiles, Contours, Search, Clusters, Lasso, Reports, Audit"
+        "KML/CSV, TSR1/Nav, Pins, Contours, Search, Clusters, Lasso, Reports, Audit"
 
     @JvmStatic private external fun nativePing(): Int
-    @JvmStatic private external fun nativeDecodeMvt(data: ByteArray, locale: String?, tileSize: Int): ByteArray?
     @JvmStatic private external fun nativeSetRenderPins(generation: Int, lat: DoubleArray, lng: DoubleArray, slots: ByteArray, named: ByteArray): DoubleArray?
-    @JvmStatic private external fun nativeBuildPinVertices(bearingDeg: Float, out: ByteBuffer): Int
+    @JvmStatic private external fun nativeBuildPinVertices(bearingDeg: Float, cullCell: Double, out: ByteBuffer): Int
     @JvmStatic private external fun nativeClearRenderPins()
     @JvmStatic private external fun nativePinHitTest(generation: Int, lat: Double, lng: Double, radiusM: Double): Int
     @JvmStatic private external fun nativePinLabelCandidates(
@@ -109,12 +108,6 @@ object RustCoreBridge {
         runCatching { nativeEvictRoadGraph(tsrPath) }
     }
 
-    /** Online-map vector tile decoded in Rust (layout in rust-core/src/mvt_decode.rs), or null. */
-    fun decodeMvt(data: ByteArray, locale: String?, tileSize: Int): ByteArray? {
-        if (!loaded) return null
-        return runCatching { nativeDecodeMvt(data, locale, tileSize) }.getOrNull()
-    }
-
     /**
      * Pins for the GPU pin layer (rust-core/src/pin_render.rs), stored as the layer's list
      * number [generation]. [named]: 1 when the pin has a name to label. Returns the anchor
@@ -149,10 +142,14 @@ object RustCoreBridge {
 
     const val PIN_LIST_NOT_READY = -2
 
-    /** Writes the stored pins' quads, sorted for [bearingDeg], into a direct buffer; pin count or -1. */
-    fun buildPinVertices(bearingDeg: Float, out: ByteBuffer): Int {
+    /**
+     * Writes the stored pins' quads, sorted for [bearingDeg], into a direct buffer; pin count or -1.
+     * [cullCell] > 0 (test setting): of the dots within one cell (about a pixel, Web Mercator)
+     * only the visible one is written.
+     */
+    fun buildPinVertices(bearingDeg: Float, cullCell: Double, out: ByteBuffer): Int {
         if (!loaded) return -1
-        return runCatching { nativeBuildPinVertices(bearingDeg, out) }.getOrDefault(-1)
+        return runCatching { nativeBuildPinVertices(bearingDeg, cullCell, out) }.getOrDefault(-1)
     }
 
     fun clearRenderPins() {

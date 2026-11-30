@@ -382,7 +382,7 @@ internal fun MainActivity.buildAboutPage(): View {
         listOf(AppStrings.aboutRepoTitle(this), AppStrings.aboutRepoSub(this), GITHUB_REPO_URL, R.drawable.ic_layers),
         listOf(AppStrings.aboutReleasesTitle(this), AppStrings.aboutReleasesSub(this), GITHUB_RELEASES_URL, R.drawable.ic_download),
         // Credit required by the OpenStreetMap tile usage policy (and Esri for satellite imagery).
-        listOf("© OpenStreetMap contributors", "Map data (ODbL) · OpenFreeMap · OpenMapTiles · Imagery © Esri", OSM_COPYRIGHT_URL, R.drawable.ic_map)
+        listOf("© OpenStreetMap contributors", "Map data (ODbL) · Mapsforge · Imagery © Esri", OSM_COPYRIGHT_URL, R.drawable.ic_map)
     )
     linkSpecs.forEachIndexed { idx, spec ->
         if (idx > 0) {

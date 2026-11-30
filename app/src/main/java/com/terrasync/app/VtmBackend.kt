@@ -25,7 +25,6 @@ import org.oscim.layers.Layer
 import org.oscim.layers.tile.bitmap.BitmapTileLayer
 import org.oscim.layers.tile.buildings.BuildingLayer
 import org.oscim.layers.tile.vector.VectorTileLayer
-import org.oscim.layers.tile.vector.OsmTileLayer
 import org.oscim.layers.tile.vector.labeling.LabelLayer
 import org.oscim.map.Map as VtmMap
 import org.oscim.renderer.MapRenderer
@@ -35,6 +34,7 @@ import org.oscim.theme.ThemeLoader
 import org.oscim.tiling.source.OkHttpEngine
 import org.oscim.tiling.source.bitmap.BitmapTileSource
 import org.oscim.tiling.source.mapfile.MapFileTileSource
+import org.oscim.tiling.source.mapfile.MultiMapFileTileSource
 import org.oscim.utils.animation.Easing
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -44,11 +44,12 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Phase 3B Mapsforge VTM backend:
- * - Offline Mapsforge .map vector tiles (filesDir/vtm_maps/region.map) with Organic Maps Day/Night XML themes,
- *   3D BuildingLayer, and native Android RTL LabelLayer for Kurdish/Arabic
- * - Crisp 512px @2x Retina online fallback (Carto Voyager Day / Dark Matter Night) + ArcGIS Satellite
- * - Single-batch 120 FPS OpenGL VtmGpuPinLayer + VtmOverlayLayer (GPS, Routes, Ruler, Lasso, Tracks)
+ * Mapsforge VTM backend:
+ * - The street map is offline only: every downloaded map ([RegionMapStore], filesDir/vtm_maps)
+ *   is drawn together with the TerraSync day/night styles, 3D BuildingLayer and the RTL-aware
+ *   LabelLayer. Where nothing is downloaded only the background shows (the download card asks).
+ * - ArcGIS satellite imagery, hillshade and contours stay online layers.
+ * - Single-batch OpenGL VtmGpuPinLayer + VtmOverlayLayer (GPS, Routes, Ruler, Lasso, Tracks)
  */
 class VtmBackend(
     private val context: Context,
@@ -74,12 +75,7 @@ class VtmBackend(
 
 
     private var vtmMapView: VtmMapView? = null
-    // Online base map: OpenFreeMap vector tiles, used when no offline .map file is installed.
-    private var onlineVectorLayer: VectorTileLayer? = null
-    private var onlineBuildingLayer: BuildingLayer? = null
-    private var onlineLabelLayer: LabelLayer? = null
-    private var onlineThemeDark: Boolean? = null
-    private var onlineLang: String? = null
+    private val regionMaps = RegionMapStore.getInstance(context)
     private var httpFactory: OkHttpEngine.OkHttpFactory? = null
     private var satLayer: BitmapTileLayer? = null
     private var hillshadeLayer: BitmapTileLayer? = null
@@ -167,14 +163,7 @@ class VtmBackend(
         val sat = BitmapTileLayer(vtmMap, satSource)
         satLayer = sat
 
-        // Online vector base map at the bottom (index 1, as setBaseMap does); an offline .map
-        // mounted later is inserted below it and takes over when present.
-        val onlineLang = preferredMapLanguage()
-        val online = OsmTileLayer(vtmMap)
-        online.setTileSource(buildOnlineSource(onlineLang))
-        this.onlineLang = onlineLang
-        onlineVectorLayer = online
-        vtmMap.layers().add(1, online)
+        // The downloaded maps go in at index 1 (setBaseMap), under these layers.
         vtmMap.layers().add(sat)
         val hill = BitmapTileLayer(vtmMap, VtmHillshadeTileSource(context, isDarkTheme))
         val contours = VtmContourLayer(context, vtmMap, density, isDarkTheme)
@@ -183,12 +172,6 @@ class VtmBackend(
         vtmMap.layers().add(hill)
         vtmMap.layers().add(contours)
         vtmMap.layers().add(contours.labelLayer)
-        val onlineBld = BuildingLayer(vtmMap, online)
-        val onlineLbl = LabelLayer(vtmMap, online)
-        onlineBuildingLayer = onlineBld
-        onlineLabelLayer = onlineLbl
-        vtmMap.layers().add(onlineBld)
-        vtmMap.layers().add(onlineLbl)
 
         mountOfflineMapIfChanged()
 
@@ -291,6 +274,7 @@ class VtmBackend(
                 // when the camera actually moved.
                 if (isDestroyed || e !== VtmMap.POSITION_EVENT) return
                 pinLayer?.onBearingChanged(mapPosition.bearing)
+                pinLayer?.onZoomChanged(mapPosition.scale, mapPosition.latitude)
                 schedulePinLabels()
                 contourLayer?.scheduleUpdate(
                     mapPosition,
@@ -334,14 +318,6 @@ class VtmBackend(
             .apply()
     }
 
-    private fun findOfflineMapFile(): File? {
-        val dir = File(context.filesDir, "vtm_maps")
-        if (!dir.exists()) return null
-        return dir.listFiles()
-            ?.filter { it.isFile && it.name.endsWith(".map", ignoreCase = true) && it.length() > 1024L }
-            ?.maxByOrNull { it.lastModified() }
-    }
-
     private fun loadThemeAsset(assetPath: String): IRenderTheme? = runCatching {
         context.assets.open(assetPath).use { stream -> ThemeLoader.load(StreamRenderTheme("", stream)) }
     }.getOrNull()
@@ -357,21 +333,15 @@ class VtmBackend(
         vtmMap.clearMap()
     }
 
-    private fun applyOnlineTheme(vtmMap: VtmMap, dark: Boolean) {
-        val layer = onlineVectorLayer ?: return
-        if (onlineThemeDark == dark) return
-        val theme = loadThemeAsset(if (dark) "vtm_themes/omt_night.xml" else "vtm_themes/omt_day.xml") ?: return
-        onlineThemeDark = dark
-        layer.setTheme(theme)
-        MapRenderer.setBackgroundColor(theme.mapBackground)
-        vtmMap.clearMap()
-    }
+    private var backgroundDark: Boolean? = null
 
-    private fun buildOnlineSource(lang: String?): OpenFreeMapTileSource {
-        val b = OpenFreeMapTileSource.Builder()
-        b.locale = lang
-        httpFactory?.let { b.httpFactory(it) }
-        return b.build()
+    /** No map downloaded here: show the style's background colour, as the map would. */
+    private fun applyBackgroundOnly(vtmMap: VtmMap, dark: Boolean) {
+        if (backgroundDark == dark) return
+        val theme = loadThemeAsset(if (dark) "vtm_themes/terrasync_night.xml" else "vtm_themes/terrasync_day.xml") ?: return
+        backgroundDark = dark
+        MapRenderer.setBackgroundColor(theme.mapBackground)
+        vtmMap.updateMap(true)
     }
 
     override fun onResume() {
@@ -397,9 +367,6 @@ class VtmBackend(
         }
         runCatching { vtmMapView?.onDestroy() }
         vtmMapView = null
-        onlineVectorLayer = null
-        onlineBuildingLayer = null
-        onlineLabelLayer = null
         contourLayer?.destroy()
         contourLayer = null
         hillshadeLayer = null
@@ -430,19 +397,8 @@ class VtmBackend(
             offlineVectorLayer?.isEnabled = !isSat
             labelLayer?.isEnabled = !isSat
             buildingLayer?.isEnabled = !isSat && buildings3d
-            onlineVectorLayer?.isEnabled = false
-            onlineLabelLayer?.isEnabled = false
-            onlineBuildingLayer?.isEnabled = false
         } else {
-            val lang = preferredMapLanguage()
-            if (lang != onlineLang) {
-                onlineLang = lang
-                onlineVectorLayer?.setTileSource(buildOnlineSource(lang))
-            }
-            applyOnlineTheme(vtmMap, dark)
-            onlineVectorLayer?.isEnabled = !isSat
-            onlineLabelLayer?.isEnabled = !isSat
-            onlineBuildingLayer?.isEnabled = !isSat && buildings3d
+            applyBackgroundOnly(vtmMap, dark)
         }
         satLayer?.isEnabled = isSat
         val showHill = !isSat && DevicePrefs.isHillshadeEnabled(context)
@@ -455,6 +411,9 @@ class VtmBackend(
         contourLayer?.isEnabled = showContours
         contourLayer?.labelLayer?.isEnabled = showContours
         if (showContours) contourLayer?.scheduleUpdate(vtmMap.mapPosition, true, true) else contourLayer?.clear()
+        // Test setting (Settings > Map): skip pin dots hidden under another dot.
+        pinLayer?.setSkipHiddenDots(DevicePrefs.isSkipHiddenDots(context))
+        vtmMap.mapPosition.let { pinLayer?.onZoomChanged(it.scale, it.latitude) }
         schedulePinLabels()
         if (lastTeam.isNotEmpty()) teamLayer?.update(lastTeam)
         vtmMap.updateMap(true)
@@ -681,23 +640,28 @@ class VtmBackend(
 
     private var activeOfflineMapKey: String? = null
 
+    /** Draws every downloaded map together; remounts when one is added, updated or deleted. */
     private fun mountOfflineMapIfChanged() {
         val vtmMap = vtmMapView?.map() ?: return
-        val mapFile = findOfflineMapFile()
-        if (mapFile == null) {
+        val files = regionMaps.installedFiles().filter { it.isFile && it.length() > 1024L }
+        if (files.isEmpty()) {
             if (offlineVectorLayer != null) {
-                offlineVectorLayer?.isEnabled = false
-                buildingLayer?.isEnabled = false
-                labelLayer?.isEnabled = false
+                val layers = vtmMap.layers()
+                buildingLayer?.let { layers.remove(it) }
+                labelLayer?.let { layers.remove(it) }
+                offlineVectorLayer?.let { layers.remove(it) }
                 offlineVectorLayer = null
+                buildingLayer = null
+                labelLayer = null
                 activeOfflineMapPath = null
                 activeOfflineMapKey = null
-                onlineThemeDark = null // re-apply the online theme (and its background colour)
+                backgroundDark = null
+                vtmMap.clearMap()
             }
             return
         }
         val lang = preferredMapLanguage()
-        val key = mapFile.absolutePath + ":" + mapFile.length() + ":" + mapFile.lastModified() + ":" + (lang ?: "local")
+        val key = files.joinToString("|") { it.absolutePath + ":" + it.length() + ":" + it.lastModified() } + ":" + (lang ?: "local")
         if (key == activeOfflineMapKey) return
         runCatching {
             val layers = vtmMap.layers()
@@ -705,8 +669,12 @@ class VtmBackend(
             labelLayer?.let { layers.remove(it) }
             // setBaseMap() inserts a new layer at index 1 and never removes the previous one.
             offlineVectorLayer?.let { layers.remove(it) }
-            val ts = MapFileTileSource().apply {
-                setMapFile(mapFile.absolutePath)
+            val ts = MultiMapFileTileSource().apply {
+                // Neighbouring regions overlap a little at their border: draw shared ways once.
+                setDeduplicate(true)
+                for (f in files) {
+                    add(MapFileTileSource().apply { setMapFile(f.absolutePath) })
+                }
                 if (lang != null) setPreferredLanguage(lang)
             }
             val vec = vtmMap.setBaseMap(ts)
@@ -719,7 +687,7 @@ class VtmBackend(
             offlineVectorLayer = vec
             buildingLayer = bld
             labelLayer = lbl
-            activeOfflineMapPath = mapFile.absolutePath
+            activeOfflineMapPath = files.joinToString("|") { it.absolutePath }
             activeOfflineMapKey = key
             lastAppliedDarkTheme = null
         }
@@ -933,7 +901,6 @@ class VtmBackend(
                 hideForCheck(
                     "map",
                     listOf(
-                        onlineVectorLayer, onlineBuildingLayer, onlineLabelLayer,
                         offlineVectorLayer, buildingLayer, labelLayer,
                         satLayer, hillshadeLayer, contourLayer, contourLayer?.labelLayer
                     )
@@ -944,7 +911,7 @@ class VtmBackend(
         override fun perfMapMode(): String = when {
             getStyleMode() == MapStyleMode.SATELLITE -> "Satellite"
             offlineVectorLayer != null -> "Offline map"
-            else -> "Online map"
+            else -> "No map downloaded"
         }
 
         override fun perfCamera(): DoubleArray? {

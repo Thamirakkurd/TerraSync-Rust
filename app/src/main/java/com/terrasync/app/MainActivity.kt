@@ -150,6 +150,8 @@ class MainActivity : AppCompatActivity() {
     private var isActivityStarted = false
     private var isActivityResumed = false
     internal lateinit var offlineMaps: OfflineMapManager
+    internal lateinit var regionMaps: RegionMapStore
+    private var mapDownloadCard: MapDownloadCard? = null
     internal lateinit var repository: TerraSyncRepository
     internal val repo: SyncRepo get() = repository.syncRepo
     private lateinit var gpsController: GpsLocationController
@@ -402,13 +404,13 @@ class MainActivity : AppCompatActivity() {
         RoutingEngine.userAgent = appUserAgent
         RoutingEngine.appContext = applicationContext
 
-        offlineMaps = OfflineMapManager.getInstance(this).apply {
-            refreshAll()
-            setOnMapPackInstalledListener {
-                runOnUiThread {
-                    if (!isFinishing && !isDestroyed && mapStyleMode == MapStyleMode.VECTOR) {
-                        loadMapStyle()
-                    }
+        offlineMaps = OfflineMapManager.getInstance(this).apply { refreshAll() }
+        regionMaps = RegionMapStore.getInstance(this).apply {
+            // A map was downloaded, updated or deleted: draw the new set.
+            setOnInstalledChanged {
+                if (!isFinishing && !isDestroyed) {
+                    loadMapStyle()
+                    mapDownloadCard?.refresh()
                 }
             }
         }
@@ -978,6 +980,7 @@ class MainActivity : AppCompatActivity() {
                 onCameraChanged = { bearing ->
                     updateScaleBar()
                     updateCompassForBearing(bearing, animate = true)
+                    mapDownloadCard?.onCameraChanged()
                     if (isLassoMode && lassoPendingPinIds.isNotEmpty()) {
                         mapToolsController.clearLassoSelection()
                     }
@@ -994,6 +997,17 @@ class MainActivity : AppCompatActivity() {
             )
         vtm.attach(36.8669, 42.9900, 11.0)
         mapBackend = vtm
+        mapDownloadCard = MapDownloadCard(
+            context = this,
+            root = findViewById(R.id.rootContainer),
+            store = regionMaps,
+            getCenter = { mapBackend?.getCenterLatLng() },
+            shouldHide = { mapStyleMode == MapStyleMode.SATELLITE || activeNavRoute != null },
+            isDark = { isDarkMapUi() },
+            ensureNotificationPermission = ::ensureNotificationPermissionForDownloads
+        )
+        mapDownloadCard?.refresh()
+        checkForMapUpdates()
         updateScaleBar()
         mapToolsController.consumePendingSharedPinOnMapReady()
 
@@ -1939,7 +1953,33 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    internal fun loadMapStyle() { mapBackend?.loadMapStyle() }
+    internal fun loadMapStyle() {
+        mapBackend?.loadMapStyle()
+        mapDownloadCard?.refresh()
+    }
+
+    /** Fetches the list of maps; when downloaded maps have newer versions, asks once whether to get them. */
+    private fun checkForMapUpdates() {
+        regionMaps.refreshCatalog { _ ->
+            if (isFinishing || isDestroyed) return@refreshCatalog
+            mapDownloadCard?.refresh()
+            val updates = regionMaps.updates()
+            if (!regionMaps.shouldAskAboutUpdates(updates)) return@refreshCatalog
+            val lines = updates.joinToString("\n") { e ->
+                "• " + AppStrings.regionName(this, e.id, e.name) + " · " + MapDates.display(e.date) + " · " + regionMaps.formatSize(e.bytes)
+            }
+            showThemedDialog(
+                themedDialogBuilder(AppStrings.mapUpdatesTitle(this))
+                    .setMessage(AppStrings.mapUpdatesMsg(this, lines))
+                    .setPositiveButton(AppStrings.mapUpdateBtn(this)) { _, _ ->
+                        ensureNotificationPermissionForDownloads()
+                        updates.forEach { regionMaps.download(it) }
+                    }
+                    .setNegativeButton(AppStrings.mapLaterBtn(this), null)
+                    .create()
+            )
+        }
+    }
     private fun findExactStackedPins(pin: PinItem): List<PinItem> = mapToolsController.findExactStackedPins(pin)
 
     internal fun updateSyncStatusBadge() {
@@ -2534,7 +2574,9 @@ class MainActivity : AppCompatActivity() {
         pageOverlayContainer.animate().cancel()
         if (::undoController.isInitialized) undoController.dismiss(animate = false)
         offlineMaps.setStateListener(null)
-        offlineMaps.setOnMapPackInstalledListener(null)
+        regionMaps.setOnInstalledChanged(null)
+        mapDownloadCard?.destroy()
+        mapDownloadCard = null
         if (::searchController.isInitialized) searchController.destroy()
         if (::mapToolsController.isInitialized) mapToolsController.destroy()
         if (::navigationController.isInitialized) navigationController.destroy()

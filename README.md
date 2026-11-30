@@ -11,7 +11,7 @@ Built to keep maps responsive at 60 FPS with tens of thousands of field markers 
 ### Rust Spatial Core & High-Density Mapping
 * **On-Device MVT v2 Engine (`rust-core`):** Generates Mapbox Vector Tiles for pins and tracks in sub-millisecond time via JNI (`cargo-ndk`, `arm64-v8a`).
 * **Zoom-Scaled Teardrop Pins:** High-contrast status markers (**Done**, **Pending**, **Issue**) with smooth zoom scaling, optional dense-pin clustering, and Arabic/Kurdish label shaping.
-* **Offline Maps & Routing:** Online vector map and offline Mapsforge `.map` basemaps (Day/Night), satellite, contour overlays, distance ruler, multi-stop route optimization, and offline road routing.
+* **Offline Maps & Routing:** Offline-only Mapsforge `.map` maps downloaded by region (Kurdistan, Iraq) or country, Organic Maps style, with monthly updates (Day/Night), satellite, contour overlays, distance ruler, multi-stop route optimization, and offline road routing.
 * **Android Auto:** Companion car interface for field navigation and nearest-point guidance.
 
 ### Streaming Spreadsheet & KML/KMZ Importer
@@ -32,7 +32,7 @@ Built to keep maps responsive at 60 FPS with tens of thousands of field markers 
 1. Download the latest APK from [**GitHub Releases**](https://github.com/Thamirakkurd/TerraSync-Rust/releases).
 2. Install on Android (`arm64-v8a`, Android 8.0+).
 3. Grant **Location** permission for GPS tracking and navigation.
-4. *(Optional)* Open **Settings -> Offline Maps** to download offline map tiles and road graphs.
+4. Download the map of your region from the card on the map (or **Settings -> Offline Maps**); road graphs for offline routing are on the same page.
 
 ---
 
@@ -50,7 +50,7 @@ Built to keep maps responsive at 60 FPS with tens of thousands of field markers 
 ```text
 TerraSync-Rust/
 ├── app/                     # Kotlin Android app (Mapsforge VTM, UI controllers, SQLite WAL, sync)
-├── rust-core/               # Native Rust library (map tile reader, spatial index, routing, KML/CSV)
+├── rust-core/               # Native Rust library (pins, spatial index, routing, KML/CSV)
 └── .github/workflows/       # Automated CI build (cargo-ndk + signed Gradle release APK)
 ```
 

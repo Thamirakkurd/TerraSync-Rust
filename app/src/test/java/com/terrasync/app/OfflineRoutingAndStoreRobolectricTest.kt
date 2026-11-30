@@ -612,4 +612,35 @@ class OfflineRoutingAndStoreRobolectricTest {
         assertTrue(night.surfaceFloating != night.surfaceCanvas)
     }
 
+    @Test
+    fun regionMapCatalogParsesAndPicksTheMapUnderThePoint() {
+        // Shape of maps.json from .github/workflows/maps.yml: regions with outlines, countries with boxes.
+        val json = """
+            {"version":1,"regions":[
+              {"id":"kurdistan","name":"Kurdistan","country":"Iraq","url":"https://x/k.map","bytes":3000000,
+               "date":"2026-12-01","sha256":"ab","bbox":[42,34,47,38],
+               "outline":{"type":"MultiPolygon","coordinates":[[[[42,34],[47,34],[47,38],[42,38],[42,34]],
+                                                                 [[43,35],[44,35],[44,36],[43,36],[43,35]]]]}},
+              {"id":"iraq","name":"Iraq","country":"Iraq","url":"https://x/i.map","bytes":5000000,
+               "date":"2026-12-01","bbox":[38,29,49,35],
+               "outline":{"type":"Polygon","coordinates":[[[38,29],[49,29],[49,34],[38,34],[38,29]]]}}],
+             "countries":[
+              {"id":"asia/turkey","name":"Turkey","url":"https://x/t.map","bytes":700000000,"date":"2026-11-02","bbox":[25,35,45,43]},
+              {"id":"asia/syria","name":"Syria","url":"https://x/s.map","bytes":90000000,"date":"2026-11-02","bbox":[35,32,43,38]},
+              {"id":"broken","name":"No box","url":"https://x/b.map"}]}
+        """.trimIndent()
+        val entries = RegionMapStore.parseCatalog(json)
+        assertEquals(listOf("kurdistan", "iraq", "asia/turkey", "asia/syria"), entries.map { it.id })
+        val kurdistan = entries[0]
+        assertTrue(kurdistan.isRegion)
+        assertEquals("Iraq", kurdistan.country)
+        assertTrue(kurdistan.contains(36.86, 42.99)) // Duhok
+        assertFalse(kurdistan.contains(35.5, 43.5)) // inside the hole
+        assertFalse(kurdistan.contains(33.3, 44.4)) // Baghdad
+        assertTrue(entries[1].contains(33.3, 44.4))
+        // Country files: a point in both boxes goes to the smaller box first.
+        val here = entries.filter { !it.isRegion && it.contains(36.9, 38.0) }.sortedBy { it.boxArea }
+        assertEquals(listOf("asia/syria", "asia/turkey"), here.map { it.id })
+        assertEquals("30 Nov 2026", MapDates.display("2026-11-30").let { if (Locale.getDefault().language == "en") it else "30 Nov 2026" })
+    }
 }

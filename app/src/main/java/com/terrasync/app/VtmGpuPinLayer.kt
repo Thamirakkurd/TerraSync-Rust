@@ -159,6 +159,45 @@ class VtmGpuPinLayer(
      * Called when the map turns: once the bearing moves to another 15° step, the draw order is
      * sorted again off the main thread so pins lower on the screen stay on top.
      */
+    /** Test setting: skip dots completely hidden under another dot when zoomed far out (Rust only). */
+    @Volatile private var skipHiddenDots = false
+    /** Web-Mercator size of one screen pixel at the current quarter zoom step, when skipping; else 0. */
+    @Volatile private var cullCell = 0.0
+
+    fun setSkipHiddenDots(on: Boolean) {
+        if (skipHiddenDots == on) return
+        skipHiddenDots = on
+        if (!on) updateCullCell(0.0)
+    }
+
+    /**
+     * Camera zoom changed (main thread). With the test setting on and dots showing, the pins are
+     * rebuilt for every quarter zoom step so the hidden ones match what is on screen.
+     */
+    fun onZoomChanged(scale: Double, latitude: Double) {
+        if (!skipHiddenDots || !useRust) return
+        val worldScale = Tile.SIZE.toDouble() * scale
+        val metersPerPx = 40075016.686 * kotlin.math.cos(Math.toRadians(latitude)) / worldScale
+        val dots = metersPerPx * density * SCALE_BAR_DP >= DOTS_FROM_METERS
+        val cell = if (dots) {
+            val step = Math.round(kotlin.math.ln(scale) / kotlin.math.ln(2.0) * 4.0) / 4.0
+            1.0 / (Tile.SIZE.toDouble() * Math.pow(2.0, step))
+        } else 0.0
+        updateCullCell(cell)
+    }
+
+    private fun updateCullCell(cell: Double) {
+        if (cell == cullCell) return
+        cullCell = cell
+        if (!useRust || currentPins.size < 2 || !bearingBuildQueued.compareAndSet(false, true)) return
+        runCatching {
+            orderExecutor.execute {
+                bearingBuildQueued.set(false)
+                rustBuild()
+            }
+        }.onFailure { bearingBuildQueued.set(false) }
+    }
+
     fun onBearingChanged(bearingDeg: Float) {
         val bucket = bucketFor(bearingDeg)
         if (bucket == orderBucket) return
@@ -241,7 +280,7 @@ class VtmGpuPinLayer(
             rustBytes[back] = bytes
             rustFloats[back] = bytes.asFloatBuffer()
         }
-        val count = RustCoreBridge.buildPinVertices(orderBucket.toFloat(), bytes!!)
+        val count = RustCoreBridge.buildPinVertices(orderBucket.toFloat(), cullCell, bytes!!)
         if (count < 0) return
         synchronized(dataLock) {
             anchorX = anchor[0]

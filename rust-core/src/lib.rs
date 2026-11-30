@@ -1,7 +1,6 @@
 pub mod kml;
 pub mod kml_export;
 pub mod routing;
-pub mod mvt_decode;
 pub mod contour;
 pub mod bench;
 pub mod search;

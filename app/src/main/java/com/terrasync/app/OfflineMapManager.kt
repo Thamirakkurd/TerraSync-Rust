@@ -3,8 +3,6 @@ package com.terrasync.app
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
-import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
@@ -53,6 +51,11 @@ data class ActiveDownloadSummary(
     val indeterminate: Boolean
 )
 
+/**
+ * Offline road packs (routing graphs) and the download notification. The offline map files
+ * themselves are handled by [RegionMapStore]; their downloads count here too, so the
+ * notification and its Pause button cover both.
+ */
 class OfflineMapManager private constructor(context: Context) {
 
     companion object {
@@ -63,8 +66,8 @@ class OfflineMapManager private constructor(context: Context) {
         val REGIONAL_PACKS = listOf(
             OfflinePackSpec(
                 id = PACK_KURDISTAN_ID,
-                title = "Kurdistan & Iraq (.map)",
-                subtitle = "Duhok, Akre, Zakho, Erbil, Sulaymaniyah, Kirkuk + embedded offline roads",
+                title = "Kurdistan Roads",
+                subtitle = "Duhok, Akre, Zakho, Erbil, Sulaymaniyah, Kirkuk offline road graph",
                 minLat = 34.45, maxLat = 37.38, minLng = 42.35, maxLng = 46.35,
                 minZoom = 6.0, maxZoom = 14.0
             ),
@@ -88,20 +91,18 @@ class OfflineMapManager private constructor(context: Context) {
     private val appCtx: Context = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
     private val states = ConcurrentHashMap<String, OfflinePackState>()
-    private val mapDownloads = ConcurrentHashMap<String, ParallelFileDownloader.Handle>()
-    private val mapErrors = ConcurrentHashMap<String, String>()
     private val roadProgressNotes = ConcurrentHashMap<String, String>()
     private val roadProgressPercents = ConcurrentHashMap<String, Int>()
     private val roadErrors = ConcurrentHashMap<String, String>()
-    private val autoChainRoads = ConcurrentHashMap<String, Boolean>()
     private data class RoadDiskSnapshot(val region: OfflineRoadRegion?, val hasPartial: Boolean)
     private val roadDiskCache = ConcurrentHashMap<String, RoadDiskSnapshot>()
     @Volatile private var uiListener: (() -> Unit)? = null
     @Volatile private var serviceListener: (() -> Unit)? = null
-    @Volatile private var mapPackInstalledListener: ((String) -> Unit)? = null
+    private val regionMaps = RegionMapStore.getInstance(appCtx)
 
     init {
         REGIONAL_PACKS.forEach { refreshDiskAsync(it.id) }
+        regionMaps.addListener { notifyListeners() }
     }
 
     private fun runOnMain(block: () -> Unit) {
@@ -117,24 +118,17 @@ class OfflineMapManager private constructor(context: Context) {
 
     fun setStateListener(listener: (() -> Unit)?) { uiListener = listener }
     fun setServiceListener(listener: (() -> Unit)?) { serviceListener = listener }
-    fun setOnMapPackInstalledListener(listener: ((String) -> Unit)?) { mapPackInstalledListener = listener }
-
-    private fun mapPartFile(): File = File(VtmMapDownloader.mapsDir(appCtx), "${VtmMapDownloader.IRAQ_MAP_NAME}.part")
-
-    private fun isMapDownloading(packId: String): Boolean =
-        mapDownloads[packId]?.cancelled?.get() == false
-
     fun hasAnyActiveDownload(): Boolean {
-        if (mapDownloads.values.any { !it.cancelled.get() }) return true
+        if (regionMaps.hasActiveDownload()) return true
         return REGIONAL_PACKS.any { OfflineRoutingEngine.isDownloading(it.id) }
     }
 
     fun getActiveSummary(): ActiveDownloadSummary? {
+        regionMaps.activeSummary()?.let { (name, p) ->
+            return ActiveDownloadSummary("map", name, "Offline Map", p.status, p.percent, p.percent <= 0)
+        }
         for (pack in REGIONAL_PACKS) {
             val st = getState(pack.id)
-            if (st.isDownloading) {
-                return ActiveDownloadSummary(pack.id, pack.title, "Vector Map", st.statusText, st.progressPercent, st.progressPercent <= 0)
-            }
             if (st.isRoadDownloading || OfflineRoutingEngine.isDownloading(pack.id)) {
                 return ActiveDownloadSummary(pack.id, pack.title, "Road Routing", st.roadStatusText.ifBlank { "Downloading roads..." }, st.roadProgressPercent, st.roadProgressPercent <= 0)
             }
@@ -148,40 +142,28 @@ class OfflineMapManager private constructor(context: Context) {
         val snap = roadDiskCache[packId] ?: RoadDiskSnapshot(null, false)
         val road = snap.region
         val roadDl = OfflineRoutingEngine.isDownloading(packId)
-        val mapInstalled = VtmMapDownloader.isIraqMapInstalled(appCtx)
-        val mapFile = VtmMapDownloader.iraqMapFile(appCtx)
-        val partial = if (!mapInstalled) ParallelFileDownloader.readPartialProgress(mapPartFile()) else null
-        val mapSize = if (mapInstalled) mapFile.length() else (partial?.downloadedBytes ?: 0L)
-        val mErr = mapErrors[packId]
         val rErr = roadErrors[packId]
         return OfflinePackState(
-            isDownloaded = mapInstalled,
-            isDownloading = isMapDownloading(packId),
-            progressPercent = if (mapInstalled) 100 else (partial?.percent ?: 0),
-            sizeBytes = mapSize,
-            statusText = when {
-                mErr != null && !mapInstalled -> mErr
-                mapInstalled && road != null -> "Map ${formatSize(mapSize)} + Roads ${formatSize(road.sizeBytes)}"
-                mapInstalled -> "Vector Map Ready (${formatSize(mapSize)})"
-                partial != null -> "Paused ${partial.percent}% (${formatSize(partial.downloadedBytes)})"
-                else -> "Not downloaded (online only)"
-            },
-            mapError = mErr,
+            isDownloaded = road != null,
+            isDownloading = false,
+            progressPercent = if (road != null) 100 else 0,
+            sizeBytes = road?.sizeBytes ?: 0L,
+            statusText = if (road != null) "Offline routing ready (${formatSize(road.sizeBytes)})" else "Not downloaded",
+            mapError = null,
             hasRoadGraph = road != null,
             isRoadDownloading = roadDl,
-            isRoadQueued = !roadDl && road == null && autoChainRoads[packId] == true,
+            isRoadQueued = false,
             roadProgressPercent = if (roadDl) (roadProgressPercents[packId] ?: 0) else 0,
             roadSizeBytes = road?.sizeBytes ?: 0L,
             roadStatusText = when {
                 roadDl -> roadProgressNotes[packId].orEmpty().ifBlank { "Downloading offline roads..." }
                 road != null -> "Offline routing ready (${formatSize(road.sizeBytes)})"
                 rErr != null -> rErr
-                autoChainRoads[packId] == true -> "Queued after vector map"
                 else -> ""
             },
             roadError = rErr,
             hasPartialRoadData = snap.hasPartial,
-            hasPartialMapData = partial != null
+            hasPartialMapData = false
         )
     }
 
@@ -193,9 +175,7 @@ class OfflineMapManager private constructor(context: Context) {
             )
             roadDiskCache[packId] = snap
             runOnMain {
-                if (!isMapDownloading(packId)) {
-                    states[packId] = buildState(packId)
-                }
+                states[packId] = buildState(packId)
                 notifyListeners()
             }
         }
@@ -211,98 +191,8 @@ class OfflineMapManager private constructor(context: Context) {
         runOnMain { onReady?.invoke() }
     }
 
-    fun downloadPack(pack: OfflinePackSpec, @Suppress("UNUSED_PARAMETER") pixelRatio: Float) {
-        mapErrors.remove(pack.id)
-        roadErrors.remove(pack.id)
-        if (VtmMapDownloader.isIraqMapInstalled(appCtx)) {
-            downloadRoadGraphOnly(pack)
-            return
-        }
-        if (!OfflineRoutingEngine.hasEnoughStorage(appCtx, MIN_FREE_BYTES_MAP)) {
-            val msg = "Not enough free storage (need ${formatSize(MIN_FREE_BYTES_MAP)})"
-            mapErrors[pack.id] = msg
-            states[pack.id] = buildState(pack.id)
-            notifyListeners()
-            return
-        }
-        val handle = ParallelFileDownloader.Handle()
-        val prev = mapDownloads.putIfAbsent(pack.id, handle)
-        if (prev != null && !prev.cancelled.get()) return
-        mapDownloads[pack.id] = handle
-
-        val needRoads = roadDiskCache[pack.id]?.region == null
-        autoChainRoads[pack.id] = needRoads
-        states[pack.id] = buildState(pack.id).copy(isDownloading = true, statusText = "Downloading Iraq/Kurdistan .map...")
-        notifyListeners()
-        OfflineDownloadService.startOrUpdate(appCtx)
-
-        Thread({
-            val dest = VtmMapDownloader.iraqMapFile(appCtx)
-            val part = mapPartFile()
-            var lastEmit = 0L
-            var ok = false
-            var cancelled = false
-            try {
-                ok = ParallelFileDownloader.downloadToFile(
-                    url = VtmMapDownloader.IRAQ_MAP_URL,
-                    partFile = part,
-                    label = "Iraq/Kurdistan .map",
-                    handle = handle
-                ) { doneBytes, _, pct, status, force ->
-                    val now = SystemClock.elapsedRealtime()
-                    if (!force && now - lastEmit < 350L) return@downloadToFile
-                    lastEmit = now
-                    runOnMain {
-                        if (!isMapDownloading(pack.id)) return@runOnMain
-                        states[pack.id] = buildState(pack.id).copy(
-                            isDownloading = true,
-                            progressPercent = pct,
-                            sizeBytes = doneBytes,
-                            statusText = status
-                        )
-                        notifyListeners()
-                    }
-                }
-                if (ok) {
-                    if (dest.exists()) dest.delete()
-                    if (!part.renameTo(dest)) {
-                        part.copyTo(dest, overwrite = true)
-                        part.delete()
-                    }
-                    ParallelFileDownloader.metaFileFor(part).delete()
-                }
-            } catch (_: ParallelFileDownloader.CancelledException) {
-                cancelled = true
-            } catch (t: Throwable) {
-                if (!handle.cancelled.get()) mapErrors[pack.id] = t.message ?: "Download failed"
-                else cancelled = true
-            } finally {
-                mapDownloads.remove(pack.id, handle)
-            }
-            runOnMain {
-                REGIONAL_PACKS.forEach { states[it.id] = buildState(it.id) }
-                notifyListeners()
-                if (ok) {
-                    mapPackInstalledListener?.invoke(pack.id)
-                    if (autoChainRoads.remove(pack.id) == true && roadDiskCache[pack.id]?.region == null) {
-                        downloadRoadGraphOnly(pack)
-                    } else if (!hasAnyActiveDownload()) {
-                        OfflineDownloadService.stop(appCtx)
-                    }
-                } else {
-                    if (!cancelled && mapErrors[pack.id] == null) {
-                        mapErrors[pack.id] = "Download interrupted — tap Resume"
-                        states[pack.id] = buildState(pack.id)
-                        notifyListeners()
-                    }
-                    if (!hasAnyActiveDownload()) OfflineDownloadService.stop(appCtx)
-                }
-            }
-        }, "terrasync-vtm-map-dl").apply {
-            handle.workerThread = this
-            isDaemon = true
-            start()
-        }
+    fun downloadPack(pack: OfflinePackSpec) {
+        downloadRoadGraphOnly(pack)
     }
 
     fun downloadRoadGraphOnly(pack: OfflinePackSpec) {
@@ -342,8 +232,6 @@ class OfflineMapManager private constructor(context: Context) {
     }
 
     fun pauseDownload(packId: String) {
-        mapDownloads[packId]?.cancelAll()
-        autoChainRoads.remove(packId)
         OfflineRoutingEngine.cancelDownload(packId)
         states[packId] = buildState(packId)
         notifyListeners()
@@ -351,32 +239,20 @@ class OfflineMapManager private constructor(context: Context) {
     }
 
     fun pauseAllDownloads() {
+        regionMaps.pauseAll()
         REGIONAL_PACKS.forEach { pauseDownload(it.id) }
     }
 
     fun deletePack(packId: String, onDone: (String) -> Unit) {
         pauseDownload(packId)
-        mapErrors.remove(packId)
         roadErrors.remove(packId)
         AppExecutors.batchIoExecutor.execute {
-            val removedMap = if (packId == PACK_KURDISTAN_ID) {
-                ParallelFileDownloader.clearPartialFiles(mapPartFile())
-                VtmMapDownloader.deleteIraqMap(appCtx)
-            } else false
             val removedRoads = OfflineRoutingEngine.deletePackRegion(appCtx, packId)
             roadDiskCache[packId] = RoadDiskSnapshot(null, false)
             runOnMain {
                 REGIONAL_PACKS.forEach { states[it.id] = buildState(it.id) }
                 notifyListeners()
-                if (removedMap) mapPackInstalledListener?.invoke(packId)
-                onDone(
-                    when {
-                        removedMap && removedRoads -> "Offline map & roads deleted"
-                        removedMap -> "Offline vector map deleted"
-                        removedRoads -> "Offline roads deleted"
-                        else -> "Already removed"
-                    }
-                )
+                onDone(if (removedRoads) "Offline roads deleted" else "Already removed")
             }
         }
     }
