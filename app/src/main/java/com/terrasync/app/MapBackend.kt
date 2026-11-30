@@ -15,6 +15,8 @@ interface MapBackend {
     fun loadMapStyle()
     fun renderMapData()
     fun setCamera(lat: Double, lng: Double, zoom: Double, animate: Boolean = false)
+    fun zoomToBounds(minLat: Double, maxLat: Double, minLng: Double, maxLng: Double) {}
+    fun fromScreenPoint(x: Float, y: Float): Pair<Double, Double>? = null
     fun zoomBy(delta: Double)
     fun resetNorth()
     fun getCenterLatLng(): Pair<Double, Double>?

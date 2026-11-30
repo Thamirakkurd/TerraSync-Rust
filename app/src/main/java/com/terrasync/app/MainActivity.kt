@@ -935,17 +935,49 @@ class MainActivity : AppCompatActivity() {
                 getStyleMode = { mapStyleMode },
                 getVisiblePins = { mapRenderer.getVisiblePins() },
                 getSelectedPin = { viewModel.selectedPinId?.let { viewModel.folderSnapshot.pinById[it] } },
+                getTracks = { viewModel.folderSnapshot.tracks to DevicePrefs.getHiddenLayerIds(this) },
+                getRouteOverlay = {
+                    val active = viewModel.activeNavRoute
+                    val route = active ?: viewModel.previewRoute
+                    val trimmed = if (::navigationController.isInitialized) navigationController.activeNavTrimmedGeom else null
+                    val geom = if (active != null && (trimmed?.size ?: 0) >= 2) trimmed else route?.geometry
+                    geom to (route?.mode?.routeColorHex ?: viewModel.travelMode.routeColorHex)
+                },
+                getRulerPoints = { viewModel.rulerPoints },
+                getGpsPose = { if (::gpsController.isInitialized) gpsController.currentPoseOrNull() else null },
+                isRulerMode = { isRulerMode },
                 onPinTapped = { pin ->
                     selectPinAndOpenCard(pin, zoomIfFar = false)
                     mapBackend?.renderMapData()
                 },
+                onMapTapped = { lat, lng ->
+                    if (activeNavRoute != null) return@VtmBackend
+                    if (isRulerMode) {
+                        mapToolsController.addRulerPoint(LatLng(lat, lng))
+                    } else if (isFullScreenMapMode) {
+                        setFullScreenMapMode(false, true)
+                    } else if (!isLassoMode) {
+                        selectCoordinateOnMap(LatLng(lat, lng), explicitTitle = null)
+                    }
+                },
+                onMapLongPressed = { lat, lng ->
+                    if (activeNavRoute == null && !isRulerMode && !isLassoMode) {
+                        placeDialogController.showAddPinDialog(LatLng(lat, lng))
+                    }
+                },
                 onCameraChanged = { bearing ->
                     updateScaleBar()
                     updateCompassForBearing(bearing, animate = true)
+                    if (isLassoMode && lassoPendingPinIds.isNotEmpty()) {
+                        mapToolsController.clearLassoSelection()
+                    }
                 }
             )
             vtm.attach(36.8669, 42.9900, 11.0)
             mapBackend = vtm
+            mapRenderer.onVtmOverlayUpdate = { vtm.syncOverlays() }
+            mapToolsController.vtmFromScreenPoint = { x, y -> vtm.fromScreenPoint(x, y) }
+            mapToolsController.vtmZoomToBounds = { minLat, maxLat, minLng, maxLng -> vtm.zoomToBounds(minLat, maxLat, minLng, maxLng) }
             updateScaleBar()
         } else {
             mapView.visibility = View.VISIBLE
@@ -1778,7 +1810,11 @@ class MainActivity : AppCompatActivity() {
                 if (activeNavRoute != null) {
                     moveCameraForNavigation(loc, 550)
                 } else {
-                    map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(loc.latitude, loc.longitude), 16.5))
+                    if (activeMapEngine == MapEngine.VTM) {
+                        mapBackend?.setCamera(loc.latitude, loc.longitude, 16.5, animate = true)
+                    } else {
+                        map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(loc.latitude, loc.longitude), 16.5))
+                    }
                 }
             } else {
                 Toast.makeText(this, "Acquiring GPS fix...", Toast.LENGTH_SHORT).show()

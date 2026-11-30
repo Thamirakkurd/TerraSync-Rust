@@ -154,6 +154,7 @@ class MapLayerRenderer(
     }
 
     var map: MapLibreMap? = null
+    var onVtmOverlayUpdate: (() -> Unit)? = null
     var lastPinsRenderKey: String? = null
     @Volatile private var inFlightPinsRenderKey: String? = null
     private var lastTracksRenderKey: String? = null
@@ -1060,6 +1061,7 @@ class MapLayerRenderer(
     }
 
     fun renderRouteOverlay(styleArg: Style? = null) {
+        onVtmOverlayUpdate?.invoke()
         val style = styleArg ?: map?.style ?: return
         if (!style.isFullyLoaded) return
         val activeRoute = viewModel.activeNavRoute
@@ -1117,6 +1119,7 @@ class MapLayerRenderer(
     }
 
     fun renderRulerOverlay(styleArg: Style? = null) {
+        onVtmOverlayUpdate?.invoke()
         val style = styleArg ?: map?.style ?: return
         if (!style.isFullyLoaded) return
         val rulerPts = getRulerGeoPoints()
@@ -1136,6 +1139,7 @@ class MapLayerRenderer(
     }
 
     fun renderSelectedMarker(styleArg: Style? = null) {
+        onVtmOverlayUpdate?.invoke()
         val style = styleArg ?: map?.style ?: return
         if (!style.isFullyLoaded) return
         val selId = viewModel.selectedPinId
@@ -1217,6 +1221,7 @@ class MapLayerRenderer(
     }
 
     fun updateActiveRouteLine(geom: List<Pair<Double, Double>>) {
+        onVtmOverlayUpdate?.invoke()
         if (!isActivityStarted()) return
         val style = map?.style ?: return
         if (!style.isFullyLoaded || geom.size < 2) return
@@ -1226,6 +1231,7 @@ class MapLayerRenderer(
     }
 
     fun updateGpsLayerFeature(lat: Double, lng: Double, bearing: Float) {
+        onVtmOverlayUpdate?.invoke()
         if (!isActivityStarted()) return
         val style = map?.style ?: return
         if (!style.isFullyLoaded) return

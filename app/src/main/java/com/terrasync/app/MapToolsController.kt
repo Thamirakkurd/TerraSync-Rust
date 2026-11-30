@@ -86,6 +86,8 @@ class MapToolsController(
     )
 
     var pendingSharedPin: SharedPinTarget? = null
+    var vtmFromScreenPoint: ((Float, Float) -> Pair<Double, Double>?)? = null
+    var vtmZoomToBounds: ((Double, Double, Double, Double) -> Unit)? = null
     private var pendingZoomPoints: List<LatLng>? = null
     private var lastSentTogglePillText: String = ""
     private var reverseGeocodeSeq: Int = 0
@@ -210,7 +212,9 @@ class MapToolsController(
     }
 
     fun handleLassoLoopCompleted(poly: List<PointF>) {
-        val m = renderer.map ?: return
+        val m = renderer.map
+        val vtmProj = vtmFromScreenPoint
+        if (m == null && vtmProj == null) return
         val snap = viewModel.folderSnapshot
         val hiddenLayerIds = DevicePrefs.getHiddenLayerIds(activity)
         val sentIds = if (viewModel.hideSentPins) DevicePrefs.getLocalSentPinIds(activity) else emptySet()
@@ -227,9 +231,15 @@ class MapToolsController(
         }
         val geoPoly = DoubleArray(poly.size * 2)
         for (i in poly.indices) {
-            val ll = m.projection.fromScreenLocation(poly[i])
-            geoPoly[i * 2] = ll.longitude
-            geoPoly[i * 2 + 1] = ll.latitude
+            if (m != null) {
+                val ll = m.projection.fromScreenLocation(poly[i])
+                geoPoly[i * 2] = ll.longitude
+                geoPoly[i * 2 + 1] = ll.latitude
+            } else {
+                val ll = vtmProj!!.invoke(poly[i].x, poly[i].y) ?: return
+                geoPoly[i * 2] = ll.second
+                geoPoly[i * 2 + 1] = ll.first
+            }
         }
         val inside = RustCoreBridge.filterPinsInGeoPolygon(
             version = snap.dataVersion,
@@ -239,7 +249,7 @@ class MapToolsController(
             visibleStatuses = viewModel.visibleStatuses,
             geoPolyLngLat = geoPoly
         ) ?: renderer.getVisiblePins().filter { p ->
-            val pt = m.projection.toScreenLocation(LatLng(p.lat, p.lng))
+            val pt = m?.projection?.toScreenLocation(LatLng(p.lat, p.lng)) ?: return@filter false
             LassoOverlayView.isPointInPolygon(pt.x, pt.y, poly)
         }
         if (inside.isEmpty()) {
@@ -919,6 +929,20 @@ class MapToolsController(
 
     fun flushPendingZoomIfReady() {
         val pts = pendingZoomPoints ?: return
+        val vtmZoom = vtmZoomToBounds
+        if (renderer.map == null && vtmZoom != null) {
+            pendingZoomPoints = null
+            var minLat = Double.POSITIVE_INFINITY; var maxLat = Double.NEGATIVE_INFINITY
+            var minLng = Double.POSITIVE_INFINITY; var maxLng = Double.NEGATIVE_INFINITY
+            pts.forEach { p ->
+                if (p.latitude < minLat) minLat = p.latitude
+                if (p.latitude > maxLat) maxLat = p.latitude
+                if (p.longitude < minLng) minLng = p.longitude
+                if (p.longitude > maxLng) maxLng = p.longitude
+            }
+            vtmZoom.invoke(minLat, maxLat, minLng, maxLng)
+            return
+        }
         val m = renderer.map ?: return
         val style = m.style
         if (style == null || !style.isFullyLoaded) return

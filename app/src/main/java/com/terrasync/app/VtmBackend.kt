@@ -5,6 +5,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import okhttp3.OkHttpClient
 import org.oscim.android.MapView as VtmMapView
+import org.oscim.core.BoundingBox
 import org.oscim.core.MapPosition
 import org.oscim.core.Tile
 import org.oscim.event.Event
@@ -22,10 +23,11 @@ import kotlin.math.ln
 import kotlin.math.pow
 
 /**
- * Phase 2 Mapsforge VTM backend:
+ * Phase 3A Mapsforge VTM backend:
  * - OSM & ArcGIS Satellite base layers
  * - Single-batch 120 FPS OpenGL VtmGpuPinLayer (3-step zoom sizing, status colors, selection halo)
- * - Tap hit-testing wired to TerraSync's Pin Card sheet
+ * - VtmOverlayLayer (KML tracks, routes, ruler line + waypoints, live GPS arrow)
+ * - Tap hit-testing, Ruler tap, Long-press add-pin, Lasso screen->geo projection, and zoomToBounds
  */
 class VtmBackend(
     private val context: Context,
@@ -33,7 +35,14 @@ class VtmBackend(
     private val getStyleMode: () -> MapStyleMode,
     private val getVisiblePins: () -> List<PinItem>,
     private val getSelectedPin: () -> PinItem?,
+    private val getTracks: () -> Pair<List<TrackItem>, Set<String>>,
+    private val getRouteOverlay: () -> Pair<List<Pair<Double, Double>>?, String>,
+    private val getRulerPoints: () -> List<GeoPoint>,
+    private val getGpsPose: () -> Triple<Double, Double, Float>?,
+    private val isRulerMode: () -> Boolean,
     private val onPinTapped: (PinItem) -> Unit,
+    private val onMapTapped: (Double, Double) -> Unit,
+    private val onMapLongPressed: (Double, Double) -> Unit,
     private val onCameraChanged: (Double) -> Unit
 ) : MapBackend {
 
@@ -42,6 +51,7 @@ class VtmBackend(
     private var vtmMapView: VtmMapView? = null
     private var osmLayer: BitmapTileLayer? = null
     private var satLayer: BitmapTileLayer? = null
+    private var overlayLayer: VtmOverlayLayer? = null
     private var pinLayer: VtmGpuPinLayer? = null
     private var isResumed = false
     private var isDestroyed = false
@@ -87,21 +97,31 @@ class VtmBackend(
             .build()
 
         val vtmMap = mv.map()
+        val density = context.resources.displayMetrics.density
         val osm = BitmapTileLayer(vtmMap, osmSource)
         val sat = BitmapTileLayer(vtmMap, satSource)
-        val pins = VtmGpuPinLayer(vtmMap, context.resources.displayMetrics.density)
+        val overlays = VtmOverlayLayer(vtmMap, density)
+        val pins = VtmGpuPinLayer(vtmMap, density)
         osmLayer = osm
         satLayer = sat
+        overlayLayer = overlays
         pinLayer = pins
 
         vtmMap.layers().add(osm)
         vtmMap.layers().add(sat)
+        vtmMap.layers().add(overlays)
         vtmMap.layers().add(pins)
 
-        // Tap hit-testing layer for pins
         vtmMap.layers().add(object : Layer(vtmMap), GestureListener {
             override fun onGesture(g: Gesture, e: VtmMotionEvent): Boolean {
                 if (g === Gesture.TAP) {
+                    val geo = vtmMap.viewport().fromScreenPoint(e.x, e.y) ?: return false
+                    if (isRulerMode()) {
+                        AppExecutors.postMain {
+                            if (!isDestroyed) onMapTapped(geo.latitude, geo.longitude)
+                        }
+                        return true
+                    }
                     val mpp = getMetersPerPhysicalPixel() ?: return false
                     val hit = pinLayer?.hitTest(e.x, e.y, mpp)
                     if (hit != null) {
@@ -110,6 +130,20 @@ class VtmBackend(
                         }
                         return true
                     }
+                    AppExecutors.postMain {
+                        if (!isDestroyed) onMapTapped(geo.latitude, geo.longitude)
+                    }
+                    return true
+                }
+                if (g === Gesture.LONG_PRESS) {
+                    val geo = vtmMap.viewport().fromScreenPoint(e.x, e.y) ?: return false
+                    AppExecutors.postMain {
+                        if (!isDestroyed) {
+                            UiAnimations.hapticLongPress(container)
+                            onMapLongPressed(geo.latitude, geo.longitude)
+                        }
+                    }
+                    return true
                 }
                 return false
             }
@@ -152,6 +186,7 @@ class VtmBackend(
         vtmMapView = null
         osmLayer = null
         satLayer = null
+        overlayLayer = null
         pinLayer = null
     }
 
@@ -163,9 +198,22 @@ class VtmBackend(
     }
 
     override fun renderMapData() {
-        val layer = pinLayer ?: return
-        layer.setPins(getVisiblePins())
-        layer.setSelectedPin(getSelectedPin())
+        pinLayer?.setPins(getVisiblePins())
+        pinLayer?.setSelectedPin(getSelectedPin())
+        syncOverlays()
+    }
+
+    fun syncOverlays() {
+        val ov = overlayLayer ?: return
+        val (tracks, hidden) = getTracks()
+        ov.setTracks(tracks, hidden)
+        val (routeGeom, routeHex) = getRouteOverlay()
+        ov.setRoute(routeGeom, routeHex)
+        ov.setRuler(getRulerPoints())
+        getGpsPose()?.let { (lat, lng, bearing) ->
+            ov.setGpsPose(lat, lng, bearing)
+        }
+        pinLayer?.setSelectedPin(getSelectedPin())
     }
 
     override fun setCamera(lat: Double, lng: Double, zoom: Double, animate: Boolean) {
@@ -173,6 +221,25 @@ class VtmBackend(
         val scale = 2.0.pow(zoom.coerceIn(2.0, 20.0))
         m.setMapPosition(lat, lng, scale)
         m.updateMap(true)
+    }
+
+    override fun zoomToBounds(minLat: Double, maxLat: Double, minLng: Double, maxLng: Double) {
+        val m = vtmMapView?.map() ?: return
+        val w = container.width.coerceAtLeast(300)
+        val h = container.height.coerceAtLeast(300)
+        if (maxLat - minLat < 1e-5 && maxLng - minLng < 1e-5) {
+            setCamera((minLat + maxLat) * 0.5, (minLng + maxLng) * 0.5, 16.5, animate = true)
+            return
+        }
+        val pos = MapPosition()
+        pos.setByBoundingBox(BoundingBox(minLat, minLng, maxLat, maxLng), (w * 0.82).toInt(), (h * 0.72).toInt())
+        m.setMapPosition(pos)
+        m.updateMap(true)
+    }
+
+    override fun fromScreenPoint(x: Float, y: Float): Pair<Double, Double>? {
+        val geo = vtmMapView?.map()?.viewport()?.fromScreenPoint(x, y) ?: return null
+        return geo.latitude to geo.longitude
     }
 
     override fun zoomBy(delta: Double) {
