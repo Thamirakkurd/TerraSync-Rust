@@ -47,6 +47,7 @@ class VtmOverlayLayer(
     @Volatile private var gpsLat: Double = Double.NaN
     @Volatile private var gpsLng: Double = Double.NaN
     @Volatile private var gpsBearing: Float = 0f
+    @Volatile private var tappedPoint: Pair<Double, Double>? = null
 
     private val gpsBuf: FloatBuffer = ByteBuffer.allocateDirect(6 * 4)
         .order(ByteOrder.nativeOrder())
@@ -308,7 +309,7 @@ class VtmOverlayLayer(
                 ray = rulerAnchorY
             }
             val hasGps = gpsLat.isFinite() && gpsLng.isFinite()
-            if (tLines.isEmpty() && rLines.isEmpty() && rl == null && rCnt == 0 && !hasGps) return
+            if (tLines.isEmpty() && rLines.isEmpty() && rl == null && rCnt == 0 && !hasGps && tappedPoint == null) return
             if (!ensureProgram()) return
 
             val worldScale = Tile.SIZE.toDouble() * v.pos.scale
@@ -353,6 +354,29 @@ class VtmOverlayLayer(
                 rBuf.position(0)
                 GLES20.glVertexAttribPointer(aRelPos, 2, GLES20.GL_FLOAT, false, 8, rBuf)
                 GLES20.glDrawArrays(GLES20.GL_POINTS, 0, rCnt)
+            }
+
+            val tap = tappedPoint
+            if (tap != null) {
+                val tx = MercatorProjection.longitudeToX(tap.second)
+                val ty = MercatorProjection.latitudeToY(tap.first)
+                gpsBuf.position(0)
+                gpsBuf.put(0f)
+                gpsBuf.put(0f)
+                gpsBuf.position(0)
+                GLES20.glUniform2f(
+                    uOrigin,
+                    ((tx - v.pos.x) * worldScale).toFloat(),
+                    ((ty - v.pos.y) * worldScale).toFloat()
+                )
+                GLES20.glUniform1f(uMode, 1.0f)
+                GLES20.glVertexAttribPointer(aRelPos, 2, GLES20.GL_FLOAT, false, 8, gpsBuf)
+                GLES20.glUniform4f(uColor, 0.114f, 0.475f, 0.945f, 0.30f)
+                GLES20.glUniform1f(uPointSize, (22f * density).coerceIn(24f, 64f))
+                GLES20.glDrawArrays(GLES20.GL_POINTS, 0, 1)
+                GLES20.glUniform4f(uColor, 0.114f, 0.475f, 0.945f, 1.0f)
+                GLES20.glUniform1f(uPointSize, (10f * density).coerceIn(12f, 28f))
+                GLES20.glDrawArrays(GLES20.GL_POINTS, 0, 1)
             }
 
             if (hasGps) {

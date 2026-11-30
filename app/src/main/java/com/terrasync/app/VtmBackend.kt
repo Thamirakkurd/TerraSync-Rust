@@ -298,7 +298,7 @@ class VtmBackend(
         syncOverlays()
     }
 
-    fun syncOverlays() {
+    fun syncOverlays(followNavGps: Boolean = false) {
         val ov = overlayLayer ?: return
         val (tracks, hidden) = getTracks()
         ov.setTracks(tracks, hidden)
@@ -317,6 +317,7 @@ class VtmBackend(
         ov.setRuler(getRulerPoints())
         getGpsPose()?.let { (lat, lng, bearing) ->
             ov.setGpsPose(lat, lng, bearing)
+            if (followNavGps) setNavigationCamera(lat, lng, bearing, 42f, 17.2)
         }
         pinLayer?.setSelectedPin(getSelectedPin())
     }

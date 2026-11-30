@@ -976,12 +976,7 @@ class MainActivity : AppCompatActivity() {
             )
             vtm.attach(36.8669, 42.9900, 11.0)
             mapBackend = vtm
-            mapRenderer.onVtmOverlayUpdate = { vtm.syncOverlays()
-        if (isNavigating && !isNavOverview) {
-            lastKnownLocation?.let { loc ->
-                mapBackend?.setNavigationCamera(loc.latitude, loc.longitude, loc.bearing, 42f, 17.2)
-            }
-        } }
+            mapRenderer.onVtmOverlayUpdate = { vtm.syncOverlays(followNavGps = activeNavRoute != null) }
             mapToolsController.vtmFromScreenPoint = { x, y -> vtm.fromScreenPoint(x, y) }
             mapToolsController.vtmZoomToBounds = { minLat, maxLat, minLng, maxLng -> vtm.zoomToBounds(minLat, maxLat, minLng, maxLng) }
             updateScaleBar()
