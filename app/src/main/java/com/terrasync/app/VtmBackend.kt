@@ -30,7 +30,7 @@ import kotlin.math.pow
 
 /**
  * Phase 3B Mapsforge VTM backend:
- * - Offline Mapsforge .map vector tiles (filesDir/vtm_maps/*.map) with Organic Maps Day/Night XML themes,
+ * - Offline Mapsforge .map vector tiles (filesDir/vtm_maps/region.map) with Organic Maps Day/Night XML themes,
  *   3D BuildingLayer, and native Android RTL LabelLayer for Kurdish/Arabic
  * - Crisp 512px @2x Retina online fallback (Carto Voyager Day / Dark Matter Night) + ArcGIS Satellite
  * - Single-batch 120 FPS OpenGL VtmGpuPinLayer + VtmOverlayLayer (GPS, Routes, Ruler, Lasso, Tracks)
