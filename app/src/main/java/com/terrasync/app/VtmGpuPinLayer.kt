@@ -92,6 +92,7 @@ class VtmGpuPinLayer(
 
     override fun onDetach() {
         orderExecutor.shutdownNow()
+        if (useRust) RustCoreBridge.clearRenderPins()
         super.onDetach()
     }
 
@@ -107,7 +108,22 @@ class VtmGpuPinLayer(
         Thread(r, "terrasync-pin-order").apply { priority = Thread.MIN_PRIORITY; isDaemon = true }
     }
 
+    // --- Rust path: rust-core/src/pin_render.rs sorts and writes the quads into two reusable
+    // direct buffers (front is drawn, back is written), so turning the map allocates nothing. ---
+    private val useRust = RustCoreBridge.isAvailable()
+    private val pinsSeq = java.util.concurrent.atomic.AtomicInteger(0)
+    private val bearingBuildQueued = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val rustBytes = arrayOfNulls<ByteBuffer>(2)
+    private val rustFloats = arrayOfNulls<FloatBuffer>(2)
+    private var rustFront = 0
+    /** Anchor of the pins stored in Rust; only touched on [orderExecutor]. */
+    private var rustAnchor: DoubleArray? = null
+
     fun setPins(pins: List<PinItem>) {
+        if (useRust) {
+            setPinsRust(pins)
+            return
+        }
         currentPins = pins
         val seq = buildSeq.incrementAndGet()
         if (pins.isEmpty()) {
@@ -129,6 +145,17 @@ class VtmGpuPinLayer(
         val bucket = bucketFor(bearingDeg)
         if (bucket == orderBucket) return
         orderBucket = bucket
+        if (useRust) {
+            // One queued rebuild at a time; it uses the latest bearing when it runs.
+            if (currentPins.size < 2 || !bearingBuildQueued.compareAndSet(false, true)) return
+            runCatching {
+                orderExecutor.execute {
+                    bearingBuildQueued.set(false)
+                    rustBuild()
+                }
+            }.onFailure { bearingBuildQueued.set(false) }
+            return
+        }
         val pins = currentPins
         if (pins.size < 2) return
         val seq = buildSeq.incrementAndGet()
@@ -139,6 +166,69 @@ class VtmGpuPinLayer(
                 if (buildSeq.get() == seq) applyBuild(seq, built)
             }
         }
+    }
+
+    private fun setPinsRust(pins: List<PinItem>) {
+        currentPins = pins
+        val seq = pinsSeq.incrementAndGet()
+        val n = pins.size
+        val lat = DoubleArray(n)
+        val lng = DoubleArray(n)
+        val slots = ByteArray(n)
+        for (i in 0 until n) {
+            val p = pins[i]
+            lat[i] = p.lat
+            lng[i] = p.lng
+            slots[i] = when (PinStatus.fromRaw(p.status)) {
+                PinStatus.DONE -> 0
+                PinStatus.ISSUE -> 1
+                PinStatus.PENDING -> 2
+            }
+        }
+        runCatching {
+            orderExecutor.execute {
+                // A newer list is queued: it replaces this one anyway.
+                if (pinsSeq.get() != seq) return@execute
+                rustAnchor = if (n == 0) {
+                    RustCoreBridge.clearRenderPins()
+                    null
+                } else {
+                    RustCoreBridge.setRenderPins(lat, lng, slots)
+                }
+                rustBuild()
+            }
+        }
+    }
+
+    /** On [orderExecutor]: writes the stored pins into the back buffer, then swaps it in. */
+    private fun rustBuild() {
+        val anchor = rustAnchor
+        if (anchor == null || anchor.size < 2) {
+            synchronized(dataLock) {
+                vertexBuffer = null
+                pinCount = 0
+            }
+            mMap.updateMap(false)
+            return
+        }
+        val back = 1 - rustFront
+        val needed = currentPins.size.coerceAtLeast(1) * VERTICES_PER_PIN * STRIDE_BYTES
+        var bytes = rustBytes[back]
+        if (bytes == null || bytes.capacity() < needed) {
+            bytes = ByteBuffer.allocateDirect(needed + needed / 4).order(ByteOrder.nativeOrder())
+            rustBytes[back] = bytes
+            rustFloats[back] = bytes.asFloatBuffer()
+        }
+        val count = RustCoreBridge.buildPinVertices(orderBucket.toFloat(), bytes!!)
+        if (count < 0) return
+        synchronized(dataLock) {
+            anchorX = anchor[0]
+            anchorY = anchor[1]
+            vertexBuffer = rustFloats[back]
+            pinCount = count
+            rustFront = back
+        }
+        mMap.updateMap(false)
     }
 
     private fun bucketFor(bearingDeg: Float): Int {
@@ -445,15 +535,10 @@ class VtmGpuPinLayer(
         }
 
         override fun render(v: GLViewport) {
-            val buf: FloatBuffer
             val count: Int
-            val ax: Double
-            val ay: Double
             synchronized(dataLock) {
-                buf = vertexBuffer ?: return
+                if (vertexBuffer == null) return
                 count = pinCount
-                ax = anchorX
-                ay = anchorY
             }
             if (count <= 0) return
             val viewW = v.width
@@ -507,11 +592,6 @@ class VtmGpuPinLayer(
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, VERTICES_PER_PIN)
             }
 
-            GLES20.glUniform2f(
-                uOrigin,
-                ((ax - v.pos.x) * worldScale).toFloat(),
-                ((ay - v.pos.y) * worldScale).toFloat()
-            )
             if (dots) {
                 GLES20.glUniform2f(uSizePx, dotPx, dotPx)
                 GLES20.glUniform1f(uAnchorY, 0.5f)
@@ -521,8 +601,21 @@ class VtmGpuPinLayer(
                 GLES20.glUniform1f(uAnchorY, anchorFromBottom)
                 GLES20.glUniform1f(uMode, 0.0f)
             }
-            bindVertices(buf)
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, count * VERTICES_PER_PIN)
+            // Buffer, count and anchor are read and drawn under the lock: the builder writes only
+            // the buffer that is not being drawn and swaps under this lock.
+            synchronized(dataLock) {
+                val drawBuf = vertexBuffer
+                val drawCount = pinCount
+                if (drawBuf != null && drawCount > 0) {
+                    GLES20.glUniform2f(
+                        uOrigin,
+                        ((anchorX - v.pos.x) * worldScale).toFloat(),
+                        ((anchorY - v.pos.y) * worldScale).toFloat()
+                    )
+                    bindVertices(drawBuf)
+                    GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, drawCount * VERTICES_PER_PIN)
+                }
+            }
 
             // Selected pin again, larger and on top of its neighbours.
             if (sel != null) {

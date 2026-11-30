@@ -24,6 +24,9 @@ object RustCoreBridge {
 
     @JvmStatic private external fun nativePing(): Int
     @JvmStatic private external fun nativeDecodeMvt(data: ByteArray, locale: String?, tileSize: Int): ByteArray?
+    @JvmStatic private external fun nativeSetRenderPins(lat: DoubleArray, lng: DoubleArray, slots: ByteArray): DoubleArray?
+    @JvmStatic private external fun nativeBuildPinVertices(bearingDeg: Float, out: ByteBuffer): Int
+    @JvmStatic private external fun nativeClearRenderPins()
     @JvmStatic private external fun nativeDecodePolyline6(encoded: String): ByteArray?
     @JvmStatic private external fun nativeLoadNavRoute(routeId: Long, coordsLngLat: DoubleArray): Boolean
     @JvmStatic private external fun nativeTrackNavRoute(routeId: Long, expectedLen: Int, lat: Double, lng: Double, lastSegIdx: Int): ByteArray?
@@ -106,6 +109,26 @@ object RustCoreBridge {
     fun decodeMvt(data: ByteArray, locale: String?, tileSize: Int): ByteArray? {
         if (!loaded) return null
         return runCatching { nativeDecodeMvt(data, locale, tileSize) }.getOrNull()
+    }
+
+    /**
+     * Pins for the GPU pin layer (rust-core/src/pin_render.rs). Returns the anchor
+     * (Web-Mercator x, y) their vertex positions are relative to, or null when empty or failed.
+     */
+    fun setRenderPins(lat: DoubleArray, lng: DoubleArray, slots: ByteArray): DoubleArray? {
+        if (!loaded) return null
+        return runCatching { nativeSetRenderPins(lat, lng, slots) }.getOrNull()
+    }
+
+    /** Writes the stored pins' quads, sorted for [bearingDeg], into a direct buffer; pin count or -1. */
+    fun buildPinVertices(bearingDeg: Float, out: ByteBuffer): Int {
+        if (!loaded) return -1
+        return runCatching { nativeBuildPinVertices(bearingDeg, out) }.getOrDefault(-1)
+    }
+
+    fun clearRenderPins() {
+        if (!loaded) return
+        runCatching { nativeClearRenderPins() }
     }
 
     fun extractContourLines(

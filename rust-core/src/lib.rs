@@ -6,6 +6,7 @@ pub mod contour;
 pub mod bench;
 pub mod search;
 pub mod pins_store;
+pub mod pin_render;
 pub mod pins_ops;
 pub mod report;
 pub mod nav_geo;

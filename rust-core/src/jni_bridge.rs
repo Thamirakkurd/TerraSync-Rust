@@ -1,5 +1,5 @@
-use jni::objects::{JByteArray, JClass, JDoubleArray, JFloatArray, JIntArray, JString};
-use jni::sys::{jboolean, jbyteArray, jdouble, jfloatArray, jint, jlong, jsize};
+use jni::objects::{JByteArray, JByteBuffer, JClass, JDoubleArray, JFloatArray, JIntArray, JString};
+use jni::sys::{jboolean, jbyteArray, jdouble, jdoubleArray, jfloat, jfloatArray, jint, jlong, jsize};
 use jni::JNIEnv;
 
 #[no_mangle]
@@ -666,4 +666,62 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeDecodeMvt<'lo
         env.byte_array_from_slice(&encoded).ok().map(|arr| arr.into_raw())
     }));
     match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
+}
+
+/// Stores the visible pins for the GPU pin layer; returns [anchorX, anchorY] (Web Mercator)
+/// or null when there are none. `slots`: 0 Done, 1 Issue, 2 Pending.
+#[no_mangle]
+pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeSetRenderPins<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    lat: JDoubleArray<'local>,
+    lng: JDoubleArray<'local>,
+    slots: JByteArray<'local>,
+) -> jdoubleArray {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        let n = env.get_array_length(&lat).ok()? as usize;
+        if env.get_array_length(&lng).ok()? as usize != n { return None; }
+        let mut la = vec![0.0f64; n];
+        let mut lo = vec![0.0f64; n];
+        if n > 0 {
+            env.get_double_array_region(&lat, 0, &mut la).ok()?;
+            env.get_double_array_region(&lng, 0, &mut lo).ok()?;
+        }
+        let sl = env.convert_byte_array(&slots).ok()?;
+        if crate::pin_render::set_pins(&la, &lo, &sl) == 0 { return None; }
+        let (ax, ay) = crate::pin_render::anchor()?;
+        let arr = env.new_double_array(2).ok()?;
+        env.set_double_array_region(&arr, 0, &[ax, ay]).ok()?;
+        Some(arr.into_raw())
+    }));
+    match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
+}
+
+/// Writes the stored pins' quads, sorted for `bearing_deg`, into a direct ByteBuffer (native
+/// order). Returns the pin count, or -1 when the buffer is too small or not direct.
+#[no_mangle]
+pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeBuildPinVertices<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    bearing_deg: jfloat,
+    out: JByteBuffer<'local>,
+) -> jint {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        let ptr = env.get_direct_buffer_address(&out).ok()?;
+        let cap = env.get_direct_buffer_capacity(&out).ok()?;
+        if ptr.is_null() || (ptr as usize) % std::mem::align_of::<f32>() != 0 { return None; }
+        // SAFETY: a direct buffer of `cap` bytes owned by Kotlin, 4-byte aligned (checked),
+        // not read by the GL thread while it is the layer's back buffer.
+        let floats = unsafe { std::slice::from_raw_parts_mut(ptr as *mut f32, cap / 4) };
+        crate::pin_render::build_vertices(bearing_deg, floats).map(|n| n as jint)
+    }));
+    match result { Ok(Some(n)) => n, _ => -1 }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeClearRenderPins(
+    _env: JNIEnv,
+    _class: JClass,
+) {
+    let _ = std::panic::catch_unwind(crate::pin_render::clear);
 }
