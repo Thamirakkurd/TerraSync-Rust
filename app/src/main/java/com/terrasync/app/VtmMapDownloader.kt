@@ -39,7 +39,7 @@ object VtmMapDownloader {
             onDone(Result.failure(IllegalStateException("Download already in progress")))
             return
         }
-        AppExecutors.io.execute {
+        Thread({
             val dest = iraqMapFile(ctx)
             val tmp = File(mapsDir(ctx), "$IRAQ_MAP_NAME.tmp")
             try {
@@ -87,6 +87,6 @@ object VtmMapDownloader {
             } finally {
                 downloading.set(false)
             }
-        }
+        }, "VtmMapDownloader").start()
     }
 }

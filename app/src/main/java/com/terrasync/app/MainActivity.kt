@@ -74,7 +74,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var mapView: MapView
     private lateinit var vtmMapContainer: FrameLayout
     internal var activeMapEngine: MapEngine = MapEngine.MAPLIBRE
-    private var mapBackend: MapBackend? = null
+    internal var mapBackend: MapBackend? = null
     private lateinit var topCluster: LinearLayout
     private lateinit var topBar: LinearLayout
     private lateinit var routeFromBanner: LinearLayout
