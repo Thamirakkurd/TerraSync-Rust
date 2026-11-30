@@ -45,7 +45,6 @@ class MainActivity : AppCompatActivity() {
     companion object {
         internal val ALL_STATUSES = setOf("pending", "done", "issue")
 
-        private const val CAMERA_UI_INTERVAL_MS = 50L
         private val SCALE_STEPS_METRIC = doubleArrayOf(
             5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0,
             10000.0, 20000.0, 50000.0, 100000.0, 200000.0
@@ -977,7 +976,8 @@ class MainActivity : AppCompatActivity() {
                     }
                 },
                 onCameraChanged = { bearing ->
-                    onCameraChangedThrottled(bearing)
+                    updateScaleBar()
+                    updateCompassForBearing(bearing, animate = true)
                     if (isLassoMode && lassoPendingPinIds.isNotEmpty()) {
                         mapToolsController.clearLassoSelection()
                     }
@@ -1335,28 +1335,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Auto-hides the top-right Compass when facing North (~0°) and smoothly fades/scales it in on rotation. */
-    // VTM prepares every map frame on the main thread, so a screen (UI) redraw on every map frame
-    // (compass turning, scale bar changing) holds the map back: rotating ran at a third of the
-    // screen rate on the Galaxy A16. The compass and scale bar now follow the camera at most
-    // every CAMERA_UI_INTERVAL_MS, with a last update when the map stops.
-    private var lastCameraUiMs = 0L
-    private var pendingCameraBearing = 0.0
-    private val cameraUiHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private val cameraUiRunnable = Runnable { applyCameraUi(pendingCameraBearing) }
-
-    private fun onCameraChangedThrottled(bearing: Double) {
-        pendingCameraBearing = bearing
-        val wait = CAMERA_UI_INTERVAL_MS - (android.os.SystemClock.uptimeMillis() - lastCameraUiMs)
-        cameraUiHandler.removeCallbacks(cameraUiRunnable)
-        if (wait <= 0L) applyCameraUi(bearing) else cameraUiHandler.postDelayed(cameraUiRunnable, wait)
-    }
-
-    private fun applyCameraUi(bearing: Double) {
-        lastCameraUiMs = android.os.SystemClock.uptimeMillis()
-        updateScaleBar()
-        updateCompassForBearing(bearing, animate = true)
-    }
-
     private fun updateCompassForBearing(bearing: Double, animate: Boolean = true) {
         if (!::btnCompass.isInitialized) return
         val norm = ((bearing % 360.0) + 540.0) % 360.0 - 180.0
@@ -2562,7 +2540,6 @@ class MainActivity : AppCompatActivity() {
         if (::navigationController.isInitialized) navigationController.destroy()
         if (::teamLiveController.isInitialized) teamLiveController.destroy()
         if (::performanceTestController.isInitialized) performanceTestController.destroy()
-        cameraUiHandler.removeCallbacksAndMessages(null)
         if (::gpsController.isInitialized) gpsController.destroy()
         if (::repository.isInitialized) repository.stop()
         mapBackend?.onDestroy()
