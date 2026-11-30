@@ -169,8 +169,8 @@ object RustCoreBridge {
             out
         }.getOrNull()
     }
-            }
-            true
+            
+true
         }.getOrDefault(false)
     }
 
@@ -1305,4 +1305,5 @@ object RustCoreBridge {
             ShiftPaceSummary(folderPph, estRem, rows)
         }.getOrNull()
     }
+}
 }
