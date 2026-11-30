@@ -629,17 +629,18 @@ class SearchController(
                     return@setOnClickListener
                 }
                 val normalized = buildString(raw.length) {
-                    for (ch in raw) {
-                        append(
-                            when (ch) {
-                                in '\u0660'..'\u0669' -> ('0'.code + (ch.code - 0x0660)).toChar()
-                                in '\u06F0'..'\u06F9' -> ('0'.code + (ch.code - 0x06F0)).toChar()
-                                else -> ch
-                            }
-                        )
-                    }
+                for (i in raw.indices) {
+                    val ch = raw[i]
+                    append(
+                        when (ch) {
+                            in '\u0660'..'\u0669' -> ('0'.code + (ch.code - 0x0660)).toChar()
+                            in '\u06F0'..'\u06F9' -> ('0'.code + (ch.code - 0x06F0)).toChar()
+                            else -> ch
+                        }
+                    )
                 }
-                val coordMatch = Regex("""(-?\d{1,2}\.\d{3,})\s*[,\s]+\s*(-?\d{1,3}\.\d{3,})""").find(normalized)
+            }
+            val coordMatch = Regex("""(-?\d{1,2}\.\d{3,})\s*[,\s]+\s*(-?\d{1,3}\.\d{3,})""").find(normalized)
                 if (coordMatch != null) {
                     val lat = coordMatch.groupValues[1].toDoubleOrNull()
                     val lng = coordMatch.groupValues[2].toDoubleOrNull()

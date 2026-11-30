@@ -32,6 +32,7 @@ import java.nio.FloatBuffer
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan
 import kotlin.math.cos
 import kotlin.math.floor
@@ -40,10 +41,6 @@ import kotlin.math.sinh
 import kotlin.math.sqrt
 import kotlin.math.tan
 
-/**
- * Shared AWS Terrarium DEM disk + RAM cache used by both VTM Mountain Hillshading
- * and VTM Elevation Contours.
- */
 object VtmTerrariumCache {
     private const val DISK_CACHE_MAX_BYTES = 10L * 1024L * 1024L
     private val diskLock = Any()
@@ -88,10 +85,6 @@ object VtmTerrariumCache {
     }
 }
 
-/**
- * VTM Mountain Hillshading TileSource: decodes Terrarium DEM tiles into shaded-relief
- * ARGB bitmaps respecting Light / Medium / Strong intensity and Day / Night themes.
- */
 class VtmHillshadeTileSource(
     private val context: Context,
     private val isDarkTheme: () -> Boolean
@@ -120,7 +113,7 @@ class VtmHillshadeTileSource(
                 val n = 64
                 val pixels = IntArray(w * h)
                 src.getPixels(pixels, 0, w, 0, 0, w, h)
-                val elev = decodeTerrarium(pixels, w, h, n)
+                val elev = decodeTerrariumGrid(pixels, w, h, n)
                 val outBmp = renderHillshadeBitmap(elev, n, z, isDarkTheme())
                 sink.setTileImage(AndroidBitmap(outBmp))
                 sink.completed(QueryResult.SUCCESS)
@@ -138,23 +131,6 @@ class VtmHillshadeTileSource(
     override fun open(): OpenResult = OpenResult.SUCCESS
     override fun close() {}
 
-    
-    private fun decodeTerrarium(pixels: IntArray, w: Int, h: Int, n: Int): FloatArray =
-        FloatArray((n + 1) * (n + 1)).apply {
-            for (gy in 0..n) {
-                val py = ((gy * (h - 1)) / n).coerceIn(0, h - 1)
-                val rowOff = py * w
-                for (gx in 0..n) {
-                    val px = ((gx * (w - 1)) / n).coerceIn(0, w - 1)
-                    val pxVal = pixels[rowOff + px]
-                    val r = (pxVal shr 16) and 0xFF
-                    val g = (pxVal shr 8) and 0xFF
-                    val b = pxVal and 0xFF
-                    this[gy * (n + 1) + gx] = (r * 256f + g + b / 256f) - 32768f
-                }
-            }
-        }
-
     private fun renderHillshadeBitmap(elev: FloatArray, n: Int, z: Int, dark: Boolean): Bitmap {
         val stride = n + 1
         val out = IntArray(n * n)
@@ -171,10 +147,9 @@ class VtmHillshadeTileSource(
                 val x1 = (x + 1).coerceAtMost(n)
                 val dzdx = (elev[y * stride + x1] - elev[y * stride + x0]) * zFactor
                 val dzdy = (elev[y1 * stride + x] - elev[y0 * stride + x]) * zFactor
-                // NW illumination (azimuth 315 deg, altitude 45 deg)
                 val shade = (-dzdx * 0.5f - dzdy * 0.5f + 0.707f) / sqrt(dzdx * dzdx + dzdy * dzdy + 1f)
                 val delta = (shade - 0.707f).coerceIn(-0.7f, 0.7f)
-                val alpha = (kotlin.math.abs(delta) / 0.7f * maxAlpha).toInt().coerceIn(0, 255)
+                val alpha = (abs(delta) / 0.7f * maxAlpha).toInt().coerceIn(0, 255)
                 out[y * n + x] = if (delta < 0f) {
                     if (dark) Color.argb(alpha, 8, 16, 12) else Color.argb(alpha, 48, 72, 36)
                 } else {
@@ -188,9 +163,6 @@ class VtmHillshadeTileSource(
     }
 }
 
-/**
- * VTM OpenGL ES 2.0 Elevation Contour Line Layer powered by RustCoreBridge.extractContourLines.
- */
 class VtmContourLayer(
     private val context: Context,
     vtmMap: VtmMap,
@@ -311,7 +283,7 @@ class VtmContourLayer(
             val pixels = IntArray(w * h)
             bmp.getPixels(pixels, 0, w, 0, 0, w, h)
             val n = 36
-            val elev = decodeTerrarium(pixels, w, h, n)
+            val elev = decodeTerrariumGrid(pixels, w, h, n)
             TileGrid(z, x, y, n, elev).also { g -> synchronized(gridCache) { gridCache.put(key, g) } }
         } finally {
             if (!bmp.isRecycled) bmp.recycle()
@@ -409,3 +381,19 @@ class VtmContourLayer(
         }
     }
 }
+
+private fun decodeTerrariumGrid(pixels: IntArray, w: Int, h: Int, n: Int): FloatArray =
+    FloatArray((n + 1) * (n + 1)).apply {
+        for (gy in 0..n) {
+            val py = ((gy * (h - 1)) / n).coerceIn(0, h - 1)
+            val rowOff = py * w
+            for (gx in 0..n) {
+                val px = ((gx * (w - 1)) / n).coerceIn(0, w - 1)
+                val pxVal = pixels[rowOff + px]
+                val r = (pxVal shr 16) and 0xFF
+                val g = (pxVal shr 8) and 0xFF
+                val b = pxVal and 0xFF
+                this[gy * (n + 1) + gx] = (r * 256f + g + b / 256f) - 32768f
+            }
+        }
+    }

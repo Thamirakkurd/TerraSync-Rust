@@ -374,4 +374,51 @@ true
             ShiftPaceSummary(folderPph, estRem, rows)
         }.getOrNull()
     }
+
+    fun optimizeRouteOrder(
+        startLat: Double,
+        startLng: Double,
+        pins: List<PinItem>
+    ): Pair<List<PinItem>, Double>? {
+        if (!isAvailable() || pins.isEmpty()) return null
+        return runCatching {
+            val bb = ByteBuffer.allocate(20 + pins.size * 16).order(ByteOrder.LITTLE_ENDIAN)
+            bb.putDouble(startLat)
+            bb.putDouble(startLng)
+            bb.putInt(pins.size)
+            for (p in pins) {
+                bb.putDouble(p.lat)
+                bb.putDouble(p.lng)
+            }
+            val raw = nativeOptimizeRouteOrder(bb.array()) ?: return@runCatching null
+            val out = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
+            val totalMeters = out.double
+            val count = out.int
+            val ordered = ArrayList<PinItem>(count)
+            for (i in 0 until count) {
+                val idx = out.int
+                if (idx in pins.indices) ordered.add(pins[idx])
+            }
+            ordered to totalMeters
+        }.getOrNull()
+    }
+
+    fun splitPinsIntoTeams(pins: List<PinItem>, teamCount: Int): IntArray? {
+        if (!isAvailable() || pins.isEmpty() || teamCount < 1) return null
+        return runCatching {
+            val bb = ByteBuffer.allocate(8 + pins.size * 16).order(ByteOrder.LITTLE_ENDIAN)
+            bb.putInt(teamCount)
+            bb.putInt(pins.size)
+            for (p in pins) {
+                bb.putDouble(p.lat)
+                bb.putDouble(p.lng)
+            }
+            val raw = nativeSplitPinsIntoTeams(bb.array()) ?: return@runCatching null
+            val out = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
+            val count = out.int
+            val res = IntArray(count)
+            for (i in 0 until count) res[i] = out.int
+            res
+        }.getOrNull()
+    }
 }
