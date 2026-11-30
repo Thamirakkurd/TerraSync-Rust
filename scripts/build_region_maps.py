@@ -11,6 +11,8 @@ Steps (each a sub-command, so the workflow can run osmium/osmosis in between):
   cut    boundaries GeoJSON-seq + country .poly  -> <out>/<id>.geojson cut polygons,
                                                     <out>/regions.json (outlines, bboxes)
   index  regions.json + built .map files          -> maps.json (the list the app reads)
+         (+ countries.json from index_country_maps.py: whole-country files of the map
+         server, for countries without TerraSync regions)
 """
 
 import argparse
@@ -189,11 +191,17 @@ def cmd_index(args):
             "outline": m["outline"],
         })
         print(f"{name}: {size / 1048576:.1f} MB")
+    countries = []
+    if args.countries and os.path.exists(args.countries):
+        with open(args.countries, encoding="utf-8") as f:
+            countries = json.load(f)
+    print(f"{len(countries)} whole-country maps listed")
     index = {
         "version": 1,
         "generated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "attribution": "Map data © OpenStreetMap contributors (ODbL)",
         "regions": out,
+        "countries": countries,
     }
     with open(args.output, "w", encoding="utf-8") as f:
         json.dump(index, f, ensure_ascii=False, separators=(",", ":"))
@@ -214,6 +222,7 @@ def main():
     i.add_argument("--data-date", required=True)
     i.add_argument("--base-url", required=True)
     i.add_argument("--output", required=True)
+    i.add_argument("--countries", help="countries.json from index_country_maps.py (optional)")
     i.set_defaults(func=cmd_index)
     args = p.parse_args()
     args.func(args)

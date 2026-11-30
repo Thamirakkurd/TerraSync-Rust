@@ -137,13 +137,25 @@ jobs:
           done
           ls -lh out
 
+      - name: List the whole-country maps (countries without our own regions)
+        if: env.SKIP != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! python3 scripts/index_country_maps.py --skip asia/iraq.map --output work/countries.json; then
+            echo "Map server not reachable: keeping last month's country list."
+            gh release download "$RELEASE_TAG" -p maps.json -O - 2>/dev/null \
+              | python3 -c "import json,sys; json.dump(json.load(sys.stdin).get('countries', []), open('work/countries.json','w'))" \
+              || echo "[]" > work/countries.json
+          fi
+
       - name: Make the map list (maps.json)
         if: env.SKIP != '1'
         run: |
           python3 scripts/build_region_maps.py index --regions work/regions/regions.json \
             --maps-dir out --date "$MAP_DATE" --data-date "$DATA_DATE" \
             --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}" \
-            --output out/maps.json
+            --output out/maps.json --countries work/countries.json
           python3 -c "import json; d=json.load(open('out/maps.json')); print(json.dumps([{k: r[k] for k in ('file','bytes','dataDate')} for r in d['regions']], indent=1))"
 
       - name: Publish on the "maps" release
