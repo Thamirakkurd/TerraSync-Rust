@@ -190,7 +190,8 @@ class VtmBackend(
             private var downY = 0f
             private var movedThisTouch = false
 
-            override fun onInputEvent(e: Event, ev: VtmMotionEvent) {
+            // VTM's MapView fires input events with a null Event, so it must be nullable here.
+            override fun onInputEvent(e: Event?, ev: VtmMotionEvent) {
                 when (ev.action and 0xFF) {
                     VtmMotionEvent.ACTION_DOWN -> {
                         downX = ev.x
