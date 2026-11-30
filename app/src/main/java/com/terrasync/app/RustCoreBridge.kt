@@ -39,8 +39,6 @@ object RustCoreBridge {
         startLat: Double, startLng: Double, endLat: Double, endLng: Double, modeCode: Int
     ): ByteArray?
     @JvmStatic private external fun nativeEvictRoadGraph(tsrPath: String)
-        path: String, lastModified: Long, fileSize: Long, tileId: Long, tileIsGzipped: Boolean
-    ): ByteArray?
     @JvmStatic private external fun nativeExtractContours(
         elev: FloatArray, z: Int, x: Int, y: Int, n: Int, step: Int, majorStep: Int
     ): ByteArray?
