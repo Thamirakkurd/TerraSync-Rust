@@ -4,12 +4,14 @@ name: Build Offline Region Maps
 # the latest OpenStreetMap data for Iraq, cut into Kurdistan (Duhok, Erbil, Sulaymaniyah,
 # Halabja, Kirkuk) and the rest of Iraq, published on the "maps" release with maps.json,
 # the list the app reads (file, date, size, checksum, outline of each region).
-# Runs on the 1st of every month, or by hand from the Actions tab.
+# Runs on the 1st of every month, or by hand from the Actions tab. The 2nd and 3rd are spare
+# days: they build only if this month's maps are not published yet (the OSM download server
+# sometimes refuses GitHub's machines).
 
 on:
   workflow_dispatch:
   schedule:
-    - cron: "17 2 1 * *"
+    - cron: "17 2 1,2,3 * *"
 
 permissions:
   contents: write
@@ -30,16 +32,31 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Already built this month?
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          LAST=$(gh release download "$RELEASE_TAG" -p maps.json -O - 2>/dev/null \
+            | python3 -c "import json,sys; print(json.load(sys.stdin)['regions'][0]['date'][:7])" || true)
+          if [ "$LAST" = "$(date -u +%Y-%m)" ]; then
+            echo "Maps for $LAST are already published."
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
+
       - uses: actions/setup-python@v5
+        if: env.SKIP != '1'
         with:
           python-version: "3.12"
 
       - uses: actions/setup-java@v5
+        if: env.SKIP != '1'
         with:
           distribution: temurin
           java-version: 17
 
       - name: Install tools (osmium, shapely, Osmosis + Mapsforge map writer)
+        if: env.SKIP != '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -61,9 +78,10 @@ jobs:
           osmium --version | head -n 1
 
       - name: Download Iraq OpenStreetMap data
+        if: env.SKIP != '1'
         run: |
           mkdir -p work
-          # Geofabrik first (updated daily); openstreetmap.fr's extract if Geofabrik can't be reached.
+          # Geofabrik (updated daily).
           fetch() { # out, urls...
             local out="$1"; shift
             for url in "$@"; do
@@ -77,12 +95,10 @@ jobs:
           }
           fetch work/iraq.osm.pbf \
             "https://download.geofabrik.de/asia/iraq-latest.osm.pbf" \
-            "http://download.geofabrik.de/asia/iraq-latest.osm.pbf" \
-            "https://download.openstreetmap.fr/extracts/asia/iraq-latest.osm.pbf"
+            "http://download.geofabrik.de/asia/iraq-latest.osm.pbf"
           fetch work/iraq.poly \
             "https://download.geofabrik.de/asia/iraq.poly" \
-            "http://download.geofabrik.de/asia/iraq.poly" \
-            "https://download.openstreetmap.fr/polygons/asia/iraq.poly"
+            "http://download.geofabrik.de/asia/iraq.poly"
           ls -lh work
           DATA_DATE=$(osmium fileinfo -g header.option.osmosis_replication_timestamp work/iraq.osm.pbf || true)
           echo "DATA_DATE=${DATA_DATE:-unknown}" >> "$GITHUB_ENV"
@@ -90,6 +106,7 @@ jobs:
           echo "OSM data from: ${DATA_DATE:-unknown}"
 
       - name: Cut into regions
+        if: env.SKIP != '1'
         run: |
           osmium tags-filter work/iraq.osm.pbf r/boundary=administrative -o work/boundaries.osm.pbf -O
           osmium export work/boundaries.osm.pbf -f geojsonseq --geometry-types=polygon \
@@ -103,6 +120,7 @@ jobs:
           ls -lh work/region-*.osm.pbf
 
       - name: Write map files
+        if: env.SKIP != '1'
         run: |
           CP="$(find tools/osmosis -name '*.jar' | tr '\n' ':')tools/mapsforge-map-writer.jar"
           mkdir -p out
@@ -119,6 +137,7 @@ jobs:
           ls -lh out
 
       - name: Make the map list (maps.json)
+        if: env.SKIP != '1'
         run: |
           python3 scripts/build_region_maps.py index --regions work/regions/regions.json \
             --maps-dir out --date "$MAP_DATE" --data-date "$DATA_DATE" \
@@ -127,6 +146,7 @@ jobs:
           python3 -c "import json; d=json.load(open('out/maps.json')); print(json.dumps([{k: r[k] for k in ('file','bytes','dataDate')} for r in d['regions']], indent=1))"
 
       - name: Publish on the "maps" release
+        if: env.SKIP != '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
