@@ -169,7 +169,7 @@ open class VtmLineLayer(
                 uniform vec2 u_origin;
                 uniform float u_scale;
                 uniform vec2 u_viewport;
-                uniform float u_half;
+                uniform mediump float u_half;
                 attribute vec2 a_start;
                 attribute vec2 a_end;
                 attribute float a_side;
@@ -206,7 +206,7 @@ open class VtmLineLayer(
                 uniform vec2 u_origin;
                 uniform float u_scale;
                 uniform vec2 u_viewport;
-                uniform float u_half;
+                uniform mediump float u_half;
                 attribute vec2 a_center;
                 attribute vec2 a_corner;
                 varying vec2 v_px;
@@ -267,6 +267,7 @@ open class VtmLineLayer(
             GLES20.glDeleteShader(v)
             GLES20.glDeleteShader(f)
             if (st[0] == 0) {
+                android.util.Log.w("VtmLineLayer", "Line shader link failed: " + GLES20.glGetProgramInfoLog(prog))
                 GLES20.glDeleteProgram(prog)
                 return null
             }
@@ -280,6 +281,7 @@ open class VtmLineLayer(
             val st = IntArray(1)
             GLES20.glGetShaderiv(sh, GLES20.GL_COMPILE_STATUS, st, 0)
             if (st[0] == 0) {
+                android.util.Log.w("VtmLineLayer", "Line shader compile failed: " + GLES20.glGetShaderInfoLog(sh))
                 GLES20.glDeleteShader(sh)
                 return 0
             }

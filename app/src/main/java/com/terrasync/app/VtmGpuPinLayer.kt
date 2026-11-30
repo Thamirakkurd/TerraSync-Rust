@@ -84,13 +84,26 @@ class VtmGpuPinLayer(
         mRenderer = PinBatchRenderer()
     }
 
+    override fun onDetach() {
+        orderExecutor.shutdownNow()
+        super.onDetach()
+    }
+
     fun invalidatePinStyle() {
         atlasDirty = true
         mMap.updateMap(false)
     }
 
+    /** Bearing (degrees, in 15° steps) the current draw order was sorted for. */
+    @Volatile private var orderBucket: Int = 0
+    private val buildSeq = java.util.concurrent.atomic.AtomicInteger(0)
+    private val orderExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "terrasync-pin-order").apply { priority = Thread.MIN_PRIORITY; isDaemon = true }
+    }
+
     fun setPins(pins: List<PinItem>) {
         currentPins = pins
+        val seq = buildSeq.incrementAndGet()
         if (pins.isEmpty()) {
             synchronized(dataLock) {
                 vertexBuffer = null
@@ -99,12 +112,76 @@ class VtmGpuPinLayer(
             mMap.updateMap(false)
             return
         }
+        applyBuild(seq, buildBuffer(pins, orderBucket))
+    }
 
+    /**
+     * Called when the map turns: once the bearing moves to another 15° step, the draw order is
+     * sorted again off the main thread so pins lower on the screen stay on top.
+     */
+    fun onBearingChanged(bearingDeg: Float) {
+        val bucket = bucketFor(bearingDeg)
+        if (bucket == orderBucket) return
+        orderBucket = bucket
+        val pins = currentPins
+        if (pins.size < 2) return
+        val seq = buildSeq.incrementAndGet()
+        runCatching {
+            orderExecutor.execute {
+                if (buildSeq.get() != seq) return@execute
+                val built = buildBuffer(pins, bucket)
+                if (buildSeq.get() == seq) applyBuild(seq, built)
+            }
+        }
+    }
+
+    private fun bucketFor(bearingDeg: Float): Int {
+        val b = Math.round(bearingDeg / 15f) * 15
+        return ((b % 360) + 360) % 360
+    }
+
+    private class Built(val buf: FloatBuffer, val ax: Double, val ay: Double, val count: Int)
+
+    private fun applyBuild(seq: Int, built: Built) {
+        synchronized(dataLock) {
+            if (buildSeq.get() != seq) return
+            anchorX = built.ax
+            anchorY = built.ay
+            vertexBuffer = built.buf
+            pinCount = built.count
+        }
+        mMap.updateMap(false)
+    }
+
+    /**
+     * Vertex data for all pins, ordered from the top of the screen to the bottom for the given
+     * map bearing. Overlapping pins then stack like the old map: each pin's head covers the tip
+     * of the pin above it, so every status colour stays visible in crowded areas.
+     */
+    private fun buildBuffer(pins: List<PinItem>, bearingDeg: Int): Built {
+        val n = pins.size
         val ax = MercatorProjection.longitudeToX(pins[0].lng)
         val ay = MercatorProjection.latitudeToY(pins[0].lat)
-        val floats = FloatArray(pins.size * VERTICES_PER_PIN * FLOATS_PER_VERTEX)
+        val rad = Math.toRadians(bearingDeg.toDouble())
+        val sinB = kotlin.math.sin(rad)
+        val cosB = kotlin.math.cos(rad)
+        // Screen-down distance of each pin (Mercator y grows southwards), packed with its index
+        // into one Long so a primitive sort orders 40,000+ pins in a few milliseconds.
+        val keys = LongArray(n)
+        for (i in 0 until n) {
+            val p = pins[i]
+            val x = MercatorProjection.longitudeToX(p.lng) - ax
+            val y = MercatorProjection.latitudeToY(p.lat) - ay
+            val down = y * cosB + x * sinB // within about +-1.5
+            val q = ((down + 2.0) / 4.0 * Int.MAX_VALUE.toDouble()).toLong().coerceIn(0L, Int.MAX_VALUE.toLong())
+            keys[i] = (q shl 32) or i.toLong()
+        }
+        java.util.Arrays.sort(keys)
+
+        val floats = FloatArray(n * VERTICES_PER_PIN * FLOATS_PER_VERTEX)
         var j = 0
-        for (p in pins) {
+        for (k in keys) {
+            val p = pins[(k and 0xFFFFFFFFL).toInt()]
             val rx = (MercatorProjection.longitudeToX(p.lng) - ax).toFloat()
             val ry = (MercatorProjection.latitudeToY(p.lat) - ay).toFloat()
             val slot = when (PinStatus.fromRaw(p.status)) {
@@ -112,28 +189,20 @@ class VtmGpuPinLayer(
                 PinStatus.ISSUE -> 1f
                 PinStatus.PENDING -> 2f
             }
-            for (k in 0 until VERTICES_PER_PIN) {
+            for (c in 0 until VERTICES_PER_PIN) {
                 floats[j++] = rx
                 floats[j++] = ry
-                floats[j++] = QUAD_CORNERS[k * 2]
-                floats[j++] = QUAD_CORNERS[k * 2 + 1]
+                floats[j++] = QUAD_CORNERS[c * 2]
+                floats[j++] = QUAD_CORNERS[c * 2 + 1]
                 floats[j++] = slot
             }
         }
-
         val buf = ByteBuffer.allocateDirect(floats.size * 4)
             .order(ByteOrder.nativeOrder())
             .asFloatBuffer()
         buf.put(floats)
         buf.position(0)
-
-        synchronized(dataLock) {
-            anchorX = ax
-            anchorY = ay
-            vertexBuffer = buf
-            pinCount = pins.size
-        }
-        mMap.updateMap(false)
+        return Built(buf, ax, ay, n)
     }
 
     // Quad for the enlarged selected pin, with its status slot; position comes from the uniform.

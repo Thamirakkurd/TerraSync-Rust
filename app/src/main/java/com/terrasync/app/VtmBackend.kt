@@ -286,6 +286,7 @@ class VtmBackend(
                 // UPDATE_EVENT fires on every redraw (each GPS tick, each pin change); only react
                 // when the camera actually moved.
                 if (isDestroyed || e !== VtmMap.POSITION_EVENT) return
+                pinLayer?.onBearingChanged(mapPosition.bearing)
                 schedulePinLabels()
                 contourLayer?.scheduleUpdate(
                     mapPosition,
