@@ -210,7 +210,7 @@ class VtmHillshadeTileSource(
 
 /**
  * Elevation contours from Terrarium DEM tiles (lines extracted in Rust), drawn as smooth,
- * opaque lines by [VtmLineLayer], with height labels on the major (500 m) lines.
+ * opaque lines by [VtmLineLayer], with height labels on every second line (500 m lines first).
  * Opaque colours avoid darker dots where joins overlap a semi-transparent line.
  */
 class VtmContourLayer(
@@ -306,7 +306,7 @@ class VtmContourLayer(
             val minor = VtmLineLayer.Style(if (dark) Color.parseColor("#3A4A3D") else Color.parseColor("#B9C6A6"), 1.0f)
             val major = VtmLineLayer.Style(if (dark) Color.parseColor("#56705A") else Color.parseColor("#8FA37A"), 1.6f)
             val out = ArrayList<VtmLineLayer.Line>(256)
-            val majors = ArrayList<Pair<Int, List<Pair<Double, Double>>>>()
+            val labelLines = ArrayList<Triple<Boolean, Int, List<Pair<Double, Double>>>>()
             for ((z, x, y) in tiles) {
                 if (seq.get() != mySeq) return@execute
                 val grid = getOrLoadGrid(z, x, y) ?: continue
@@ -314,11 +314,13 @@ class VtmContourLayer(
                 for ((isMajor, level, pts) in lines) {
                     if (pts.size < 2) continue
                     out.add(VtmLineLayer.Line(pts, if (isMajor) major else minor))
-                    if (isMajor && showLabels) majors.add(level to pts)
+                    if (showLabels && (isMajor || level % (step * 2) == 0)) labelLines.add(Triple(isMajor, level, pts))
                 }
             }
             if (seq.get() != mySeq) return@execute
-            val labels = if (showLabels) buildLabels(majors, zoom, dark) else emptyList()
+            // Major lines claim label spots first.
+            labelLines.sortByDescending { it.first }
+            val labels = if (showLabels) buildLabels(labelLines.map { it.second to it.third }, zoom, dark) else emptyList()
             if (seq.get() != mySeq) return@execute
             lastViewportKey = vpKey
             setBatchedLines(out)
@@ -332,7 +334,7 @@ class VtmContourLayer(
     }
 
     /**
-     * One height label at the middle of each major contour that is long enough on screen,
+     * One height label at the middle of each labelled contour that is long enough on screen,
      * at most one per [LABEL_CELL_DP] grid cell and [MAX_LABELS] in total.
      */
     private fun buildLabels(
