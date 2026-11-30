@@ -71,7 +71,7 @@ object OfflineRoutingEngine {
     private const val FLAG_BIKE = 2
     private const val FLAG_WALK = 4
     internal const val PREBUILT_ROAD_PACK_BASE_URL =
-        "https://github.com/Thamirakkurd/TerraSync/releases/download/road-packs"
+        "https://github.com/Thamirakkurd/TerraSync-Rust/releases/download/road-packs"
 
     internal fun prebuiltPackUrl(packId: String): String =
         "$PREBUILT_ROAD_PACK_BASE_URL/${packFileName(packId)}"
