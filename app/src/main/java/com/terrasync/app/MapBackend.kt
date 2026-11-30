@@ -31,4 +31,24 @@ interface MapBackend {
     fun getZoom(): Double
     fun getBearing(): Double = 0.0
     fun getMetersPerPhysicalPixel(): Double?
+    /** Hooks for the hidden performance test; null when the map engine has none. */
+    fun perfHost(): MapPerfHost? = null
+}
+
+/** What the performance test needs from the map (all calls on the main thread). */
+interface MapPerfHost {
+    /** Moves the camera to [lat]/[lng] at [zoom] and [bearing] over [durationMs] (0 = jump), at constant speed. */
+    fun perfMoveTo(lat: Double, lng: Double, zoom: Double, bearing: Float, durationMs: Long)
+    /** Camera that fits the box, keeping [paddingFraction] of the view free on each side. */
+    fun perfFitZoom(minLat: Double, minLng: Double, maxLat: Double, maxLng: Double, paddingFraction: Double): Triple<Double, Double, Double>?
+    fun perfStartFrames()
+    /** Times (System.nanoTime) of the map frames drawn since [perfStartFrames]. */
+    fun perfStopFrames(): LongArray
+    /** One pin tap check at a screen point, exactly as a real tap does it. */
+    fun perfHitTest(x: Float, y: Float): Boolean
+    fun perfViewSize(): Pair<Int, Int>
+    /** Camera to put back after the test: lat, lng, zoom, bearing. */
+    fun perfCamera(): DoubleArray?
+    /** "Online map", "Offline map" or "Satellite", for the result. */
+    fun perfMapMode(): String
 }

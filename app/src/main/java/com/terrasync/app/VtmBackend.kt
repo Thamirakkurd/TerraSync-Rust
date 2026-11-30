@@ -101,6 +101,7 @@ class VtmBackend(
     private var pinLayer: VtmGpuPinLayer? = null
     private var pinLabels: VtmPinLabelLayer? = null
     private var teamLayer: VtmTeamLayer? = null
+    private var frameProbe: VtmFrameProbe? = null
     private var lastTeam: List<TeamMemberPosition> = emptyList()
     private val labelHandler = Handler(Looper.getMainLooper())
     private val labelRefresh = Runnable { refreshPinLabels() }
@@ -215,6 +216,9 @@ class VtmBackend(
         vtmMap.layers().add(team.layer)
         vtmMap.layers().add(routePill)
         vtmMap.layers().add(overlays)
+        val probe = VtmFrameProbe(vtmMap)
+        frameProbe = probe
+        vtmMap.layers().add(probe)
 
         val touchSlopPx = 10f * density
         vtmMap.layers().add(object : Layer(vtmMap), GestureListener, VtmMap.InputListener {
@@ -408,6 +412,7 @@ class VtmBackend(
         routePillLayer = null
         teamLayer = null
         overlayLayer = null
+        frameProbe = null
         pinLayer = null
         pinLabels = null
     }
@@ -846,6 +851,70 @@ class VtmBackend(
     override fun getZoom(): Double {
         val scale = vtmMapView?.map()?.mapPosition?.scale ?: return 11.0
         return if (scale > 0.0) ln(scale) / ln(2.0) else 11.0
+    }
+
+    override fun perfHost(): MapPerfHost = perfHostImpl
+
+    private val perfHostImpl = object : MapPerfHost {
+        override fun perfMoveTo(lat: Double, lng: Double, zoom: Double, bearing: Float, durationMs: Long) {
+            val m = vtmMapView?.map() ?: return
+            val pos = m.mapPosition
+            pos.setPosition(lat, lng)
+            pos.setZoom(zoom)
+            pos.setBearing(bearing)
+            pos.setTilt(0f)
+            if (durationMs <= 0L) {
+                m.animator().cancel()
+                m.setMapPosition(pos)
+            } else {
+                m.animator().animateTo(durationMs, pos, org.oscim.utils.animation.Easing.Type.LINEAR)
+            }
+            m.updateMap(true)
+        }
+
+        override fun perfFitZoom(
+            minLat: Double, minLng: Double, maxLat: Double, maxLng: Double, paddingFraction: Double
+        ): Triple<Double, Double, Double>? {
+            val mv = vtmMapView ?: return null
+            val w = mv.width
+            val h = mv.height
+            if (w <= 0 || h <= 0) return null
+            val pad = (1.0 - 2.0 * paddingFraction).coerceIn(0.2, 1.0)
+            val pos = org.oscim.core.MapPosition()
+            pos.setByBoundingBox(
+                org.oscim.core.BoundingBox(minLat, minLng, maxLat, maxLng),
+                (w * pad).toInt().coerceAtLeast(1),
+                (h * pad).toInt().coerceAtLeast(1)
+            )
+            return Triple(pos.latitude, pos.longitude, pos.zoom.coerceIn(3.0, 18.0))
+        }
+
+        override fun perfStartFrames() {
+            frameProbe?.start()
+        }
+
+        override fun perfStopFrames(): LongArray = frameProbe?.stop() ?: LongArray(0)
+
+        override fun perfHitTest(x: Float, y: Float): Boolean {
+            val mpp = getMetersPerPhysicalPixel() ?: return false
+            return pinLayer?.hitTest(x, y, mpp) != null
+        }
+
+        override fun perfViewSize(): Pair<Int, Int> {
+            val mv = vtmMapView ?: return 0 to 0
+            return mv.width to mv.height
+        }
+
+        override fun perfMapMode(): String = when {
+            getStyleMode() == MapStyleMode.SATELLITE -> "Satellite"
+            offlineVectorLayer != null -> "Offline map"
+            else -> "Online map"
+        }
+
+        override fun perfCamera(): DoubleArray? {
+            val pos = vtmMapView?.map()?.mapPosition ?: return null
+            return doubleArrayOf(pos.latitude, pos.longitude, pos.zoom, pos.bearing.toDouble())
+        }
     }
 
     override fun getMetersPerPhysicalPixel(): Double? {

@@ -313,6 +313,11 @@ internal fun MainActivity.buildAboutPage(): View {
         setTextColor(p.green)
         setTypeface(null, Typeface.BOLD)
         DesignSystem.applyTabularNumerals(this)
+        // Hidden: long-press runs the performance test.
+        setOnLongClickListener {
+            startPerformanceTest()
+            true
+        }
     })
     hero.addView(heroText)
     heroCard.addView(hero)

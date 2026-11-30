@@ -111,6 +111,7 @@ object DevicePrefs {
     private const val KEY_POI_LABEL_BEHAVIOR = "poi_label_behavior"
     private const val KEY_WORK_START_MIN = "work_hours_start_min"
     private const val KEY_WORK_END_MIN = "work_hours_end_min"
+    private const val KEY_LAST_PERF_SCORE = "last_perf_score"
     private const val KEY_OPERATOR_SETUP_DONE = "operator_setup_prompt_done"
     private const val KEY_SHOW_ZOOM_BUTTONS = "show_zoom_buttons"
     private const val KEY_MAP_PIN_STYLE = "map_pin_style"
@@ -329,6 +330,14 @@ object DevicePrefs {
     fun getWorkStartMinutes(ctx: Context): Int = prefs(ctx).getInt(KEY_WORK_START_MIN, 8 * 60).coerceIn(0, 23 * 60 + 59)
     fun setWorkStartMinutes(ctx: Context, minutes: Int) =
         prefs(ctx).edit().putInt(KEY_WORK_START_MIN, minutes.coerceIn(0, 23 * 60 + 59)).apply()
+
+    /** Score of the previous performance test run, to show the change. */
+    fun getLastPerfScore(ctx: Context): Int? =
+        prefs(ctx).getInt(KEY_LAST_PERF_SCORE, -1).takeIf { it >= 0 }
+
+    fun setLastPerfScore(ctx: Context, score: Int) {
+        prefs(ctx).edit().putInt(KEY_LAST_PERF_SCORE, score).apply()
+    }
 
     fun getWorkEndMinutes(ctx: Context): Int = prefs(ctx).getInt(KEY_WORK_END_MIN, 17 * 60).coerceIn(0, 23 * 60 + 59)
     fun setWorkEndMinutes(ctx: Context, minutes: Int) =

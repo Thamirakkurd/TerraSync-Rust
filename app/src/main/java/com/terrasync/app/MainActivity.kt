@@ -230,6 +230,7 @@ class MainActivity : AppCompatActivity() {
     internal var liveEditHistoryRefresh: (() -> Unit)? = null
 
     internal lateinit var supervisorOpsController: SupervisorOpsController
+    internal lateinit var performanceTestController: PerformanceTestController
 
     internal lateinit var teamLiveController: TeamLiveController
 
@@ -891,6 +892,24 @@ class MainActivity : AppCompatActivity() {
             isActivityAlive = { !isFinishing && !isDestroyed }
         )
         bookmarksPageController.teamLive = teamLiveController
+        performanceTestController = PerformanceTestController(
+            activity = this,
+            getBackend = { mapBackend },
+            getVisiblePins = ::getVisiblePins,
+            isNavigating = { viewModel.activeNavRoute != null },
+            stopFollowingGps = {
+                if (isFollowingGps) {
+                    isFollowingGps = false
+                    updateLocationIconTint()
+                    syncGpsPollingProfile()
+                }
+            },
+            closeFullPage = { closeFullPage() },
+            appVersion = { getInstalledVersionName() },
+            themedDialogBuilder = ::themedDialogBuilder,
+            showThemedDialog = { dlg, destructive -> showThemedDialog(dlg, destructive) },
+            isActivityAlive = { !isFinishing && !isDestroyed }
+        )
         repository.addSnapshotListener { snap ->
             if (::teamLiveController.isInitialized && !isFinishing && !isDestroyed) teamLiveController.onSnapshot(snap)
         }
@@ -964,6 +983,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 },
                 onUserMovedMap = {
+                    if (::performanceTestController.isInitialized) performanceTestController.onUserTouchedMap()
                     // Dragging the map ends GPS follow, so the next fix no longer pulls the view back.
                     if (isFollowingGps) {
                         isFollowingGps = false
@@ -2244,6 +2264,11 @@ class MainActivity : AppCompatActivity() {
         updateSystemBarContrast(forFullPage = true)
     }
 
+    /** Hidden performance test (long-press the version on the About page). */
+    internal fun startPerformanceTest() {
+        if (::performanceTestController.isInitialized) performanceTestController.start()
+    }
+
     internal fun closeFullPage() {
         pageOverlayContainer.animate().cancel()
         activePageCleanup?.invoke()
@@ -2475,6 +2500,7 @@ class MainActivity : AppCompatActivity() {
     }
     override fun onPause() {
         isActivityResumed = false
+        if (::performanceTestController.isInitialized) performanceTestController.onPause()
         if (::gpsController.isInitialized) gpsController.pause()
         mapBackend?.onPause()
         super.onPause()
@@ -2513,6 +2539,7 @@ class MainActivity : AppCompatActivity() {
         if (::mapToolsController.isInitialized) mapToolsController.destroy()
         if (::navigationController.isInitialized) navigationController.destroy()
         if (::teamLiveController.isInitialized) teamLiveController.destroy()
+        if (::performanceTestController.isInitialized) performanceTestController.destroy()
         if (::gpsController.isInitialized) gpsController.destroy()
         if (::repository.isInitialized) repository.stop()
         mapBackend?.onDestroy()
