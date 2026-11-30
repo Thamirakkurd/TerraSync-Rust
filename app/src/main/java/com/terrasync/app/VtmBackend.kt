@@ -19,7 +19,6 @@ import org.oscim.layers.tile.vector.VectorTileLayer
 import org.oscim.layers.tile.vector.labeling.LabelLayer
 import org.oscim.map.Map as VtmMap
 import org.oscim.theme.StreamRenderTheme
-import org.oscim.theme.VtmThemes
 import org.oscim.tiling.source.OkHttpEngine
 import org.oscim.tiling.source.bitmap.BitmapTileSource
 import org.oscim.tiling.source.mapfile.MapFileTileSource
@@ -94,7 +93,6 @@ class VtmBackend(
             }
         val httpFactory = OkHttpEngine.OkHttpFactory(clientBuilder)
 
-        // Crisp 512px @2x Retina online tiles for Day & Night when no offline .map is present
         val daySource = BitmapTileSource.builder()
             .url("https://a.basemaps.cartocdn.com")
             .tilePath("/rastertiles/voyager/{Z}/{X}/{Y}@2x.png")
@@ -132,7 +130,6 @@ class VtmBackend(
         vtmMap.layers().add(night)
         vtmMap.layers().add(sat)
 
-        // Auto-mount offline Mapsforge .map pack if present in filesDir/vtm_maps/
         val mapFile = findOfflineMapFile()
         if (mapFile != null) {
             runCatching {
@@ -219,14 +216,10 @@ class VtmBackend(
         if (lastAppliedDarkTheme == dark) return
         lastAppliedDarkTheme = dark
         val assetPath = if (dark) "vtm_themes/terrasync_night.xml" else "vtm_themes/terrasync_day.xml"
-        val loaded = runCatching {
+        runCatching {
             context.assets.open(assetPath).use { stream ->
                 vtmMap.setTheme(StreamRenderTheme("", stream))
             }
-            true
-        }.getOrDefault(false)
-        if (!loaded) {
-            runCatching { vtmMap.setTheme(VtmThemes.DEFAULT) }
         }
     }
 
