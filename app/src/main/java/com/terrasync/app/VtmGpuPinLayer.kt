@@ -63,10 +63,7 @@ class VtmGpuPinLayer(
             return
         }
 
-        val ordered = ArrayList<PinItem>(pins.size)
-        for (p in pins) if (PinStatus.fromRaw(p.status) == PinStatus.DONE) ordered.add(p)
-        for (p in pins) if (PinStatus.fromRaw(p.status) == PinStatus.ISSUE) ordered.add(p)
-        for (p in pins) if (PinStatus.fromRaw(p.status) == PinStatus.PENDING) ordered.add(p)
+        val ordered = pins
 
         val ax = MercatorProjection.longitudeToX(ordered[0].lng)
         val ay = MercatorProjection.latitudeToY(ordered[0].lat)

@@ -178,11 +178,13 @@ class VtmBackend(
                     val mpp = getMetersPerPhysicalPixel() ?: return false
                     val hit = pinLayer?.hitTest(e.x, e.y, mpp)
                     if (hit != null) {
+                        overlayLayer?.setTappedPoint(null, null)
                         AppExecutors.postMain {
                             if (!isDestroyed) onPinTapped(hit)
                         }
                         return true
                     }
+                    overlayLayer?.setTappedPoint(geo.latitude, geo.longitude)
                     AppExecutors.postMain {
                         if (!isDestroyed) onMapTapped(geo.latitude, geo.longitude)
                     }

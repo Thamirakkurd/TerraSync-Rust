@@ -166,6 +166,11 @@ class VtmOverlayLayer(
         mMap.updateMap(false)
     }
 
+    fun setTappedPoint(lat: Double?, lng: Double?) {
+        tappedPoint = if (lat != null && lng != null) lat to lng else null
+        mMap.updateMap(false)
+    }
+
     fun setGpsPose(lat: Double, lng: Double, bearing: Float) {
         gpsLat = lat
         gpsLng = lng
