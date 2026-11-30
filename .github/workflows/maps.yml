@@ -63,14 +63,26 @@ jobs:
       - name: Download Iraq OpenStreetMap data
         run: |
           mkdir -p work
-          for url in \
+          # Geofabrik first (updated daily); openstreetmap.fr's extract if Geofabrik can't be reached.
+          fetch() { # out, urls...
+            local out="$1"; shift
+            for url in "$@"; do
+              for ip in -4 -6 ""; do
+                echo "Trying $url ${ip:-(any)}"
+                if curl $ip -fsSL --retry 2 --retry-all-errors --retry-delay 10 --connect-timeout 25 \
+                    -A "TerraSync-MapBuilder/1.0" -o "$out" "$url"; then return 0; fi
+              done
+            done
+            return 1
+          }
+          fetch work/iraq.osm.pbf \
             "https://download.geofabrik.de/asia/iraq-latest.osm.pbf" \
-            "https://download.geofabrik.de/asia/iraq/iraq-latest.osm.pbf"; do
-            if curl -4 -fsSL --retry 3 --retry-all-errors --retry-delay 5 --connect-timeout 25 \
-                -A "TerraSync-MapBuilder/1.0" -o work/iraq.osm.pbf "$url"; then break; fi
-          done
-          curl -4 -fsSL --retry 3 --retry-delay 5 -A "TerraSync-MapBuilder/1.0" \
-            -o work/iraq.poly "https://download.geofabrik.de/asia/iraq.poly"
+            "http://download.geofabrik.de/asia/iraq-latest.osm.pbf" \
+            "https://download.openstreetmap.fr/extracts/asia/iraq-latest.osm.pbf"
+          fetch work/iraq.poly \
+            "https://download.geofabrik.de/asia/iraq.poly" \
+            "http://download.geofabrik.de/asia/iraq.poly" \
+            "https://download.openstreetmap.fr/polygons/asia/iraq.poly"
           ls -lh work
           DATA_DATE=$(osmium fileinfo -g header.option.osmosis_replication_timestamp work/iraq.osm.pbf || true)
           echo "DATA_DATE=${DATA_DATE:-unknown}" >> "$GITHUB_ENV"
