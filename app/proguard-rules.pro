@@ -27,3 +27,4 @@
 # Mapsforge VTM
 -keep class org.oscim.** { *; }
 -dontwarn org.oscim.**
+-dontwarn org.slf4j.impl.StaticLoggerBinder
