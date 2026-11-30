@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rendertheme xmlns="http://opensciencemap.org/rendertheme"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://opensciencemap.org/rendertheme https://raw.githubusercontent.com/mapsforge/vtm/master/resources/rendertheme.xsd"
+    version="1" map-background="#16181A">
+
+    <style-text id="road-label" k="name" font-style="bold" fill="#E2E6EA" stroke="#16181A" stroke-width="2.4" size="13" />
+    <style-text id="place-city" k="name" font-style="bold" fill="#F4F6F8" stroke="#111315" stroke-width="2.8" size="17" priority="1" />
+    <style-text id="place-town" k="name" font-style="bold" fill="#DCE1E6" stroke="#111315" stroke-width="2.4" size="14" priority="2" />
+    <style-text id="place-suburb" k="name" fill="#9DA5AE" stroke="#16181A" stroke-width="2.0" size="12" priority="3" />
+
+    <!-- Landuse & Nature -->
+    <m e="way" k="landuse" v="forest|meadow|grass|recreation_ground|village_green|orchard|park">
+        <area fill="#1B2720" />
+    </m>
+    <m e="way" k="leisure" v="park|garden|pitch|nature_reserve">
+        <area fill="#1D2B22" />
+    </m>
+    <m e="way" k="natural" v="wood|scrub|heath|grassland">
+        <area fill="#1A261F" />
+    </m>
+    <m e="way" k="landuse" v="residential|commercial|industrial|retail">
+        <area fill="#1B1E21" />
+    </m>
+
+    <!-- Water -->
+    <m e="way" k="natural" v="water">
+        <area fill="#152B40" />
+    </m>
+    <m e="way" k="waterway" v="riverbank">
+        <area fill="#152B40" />
+    </m>
+    <m e="way" k="waterway" v="river|canal">
+        <line stroke="#1E3F5E" width="2.2" />
+    </m>
+    <m e="way" k="waterway" v="stream">
+        <line stroke="#1B3752" width="1.2" />
+    </m>
+
+    <!-- Buildings -->
+    <m e="way" k="building" zoom-min="14">
+        <area fill="#23272B" stroke="#2F343A" stroke-width="0.6" />
+        <extrusion side-color="#22262A" top-color="#2B3036" line-color="#373D44" />
+    </m>
+
+    <!-- Roads -->
+    <m e="way" k="highway">
+        <m v="footway|path|pedestrian|steps" zoom-min="15">
+            <line stroke="#2D3238" width="1.0" />
+        </m>
+        <m v="service|track" zoom-min="14">
+            <line stroke="#2A2F35" width="1.3" />
+        </m>
+        <m v="residential|unclassified|living_street" zoom-min="13">
+            <line stroke="#22262B" width="3.0" />
+            <line stroke="#343A41" width="2.1" />
+            <text use="road-label" />
+        </m>
+        <m v="tertiary|tertiary_link" zoom-min="11">
+            <line stroke="#3E3A2D" width="4.2" />
+            <line stroke="#5C553E" width="3.1" />
+            <text use="road-label" />
+        </m>
+        <m v="secondary|secondary_link" zoom-min="10">
+            <line stroke="#5A4824" width="5.0" />
+            <line stroke="#8C6E2E" width="3.8" />
+            <text use="road-label" />
+        </m>
+        <m v="primary|primary_link|trunk|trunk_link" zoom-min="8">
+            <line stroke="#78501A" width="5.8" />
+            <line stroke="#B87A24" width="4.4" />
+            <text use="road-label" />
+        </m>
+        <m v="motorway|motorway_link" zoom-min="7">
+            <line stroke="#8A5212" width="6.4" />
+            <line stroke="#D18426" width="4.8" />
+            <text use="road-label" />
+        </m>
+    </m>
+
+    <!-- Place Labels -->
+    <m e="node" k="place">
+        <m v="city" zoom-min="6"><text use="place-city" /></m>
+        <m v="town" zoom-min="9"><text use="place-town" /></m>
+        <m v="village|suburb|neighbourhood|quarter" zoom-min="12"><text use="place-suburb" /></m>
+    </m>
+</rendertheme>

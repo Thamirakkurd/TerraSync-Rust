@@ -14,25 +14,33 @@ import org.oscim.event.GestureListener
 import org.oscim.event.MotionEvent as VtmMotionEvent
 import org.oscim.layers.Layer
 import org.oscim.layers.tile.bitmap.BitmapTileLayer
+import org.oscim.layers.tile.buildings.BuildingLayer
+import org.oscim.layers.tile.vector.VectorTileLayer
+import org.oscim.layers.tile.vector.labeling.LabelLayer
 import org.oscim.map.Map as VtmMap
+import org.oscim.theme.StreamRenderTheme
+import org.oscim.theme.VtmThemes
 import org.oscim.tiling.source.OkHttpEngine
 import org.oscim.tiling.source.bitmap.BitmapTileSource
+import org.oscim.tiling.source.mapfile.MapFileTileSource
+import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.math.cos
 import kotlin.math.ln
 import kotlin.math.pow
 
 /**
- * Phase 3A Mapsforge VTM backend:
- * - OSM & ArcGIS Satellite base layers
- * - Single-batch 120 FPS OpenGL VtmGpuPinLayer (3-step zoom sizing, status colors, selection halo)
- * - VtmOverlayLayer (KML tracks, routes, ruler line + waypoints, live GPS arrow)
- * - Tap hit-testing, Ruler tap, Long-press add-pin, Lasso screen->geo projection, and zoomToBounds
+ * Phase 3B Mapsforge VTM backend:
+ * - Offline Mapsforge .map vector tiles (filesDir/vtm_maps/*.map) with Organic Maps Day/Night XML themes,
+ *   3D BuildingLayer, and native Android RTL LabelLayer for Kurdish/Arabic
+ * - Crisp 512px @2x Retina online fallback (Carto Voyager Day / Dark Matter Night) + ArcGIS Satellite
+ * - Single-batch 120 FPS OpenGL VtmGpuPinLayer + VtmOverlayLayer (GPS, Routes, Ruler, Lasso, Tracks)
  */
 class VtmBackend(
     private val context: Context,
     private val container: FrameLayout,
     private val getStyleMode: () -> MapStyleMode,
+    private val isDarkTheme: () -> Boolean,
     private val getVisiblePins: () -> List<PinItem>,
     private val getSelectedPin: () -> PinItem?,
     private val getTracks: () -> Pair<List<TrackItem>, Set<String>>,
@@ -49,10 +57,16 @@ class VtmBackend(
     override val engine: MapEngine = MapEngine.VTM
 
     private var vtmMapView: VtmMapView? = null
-    private var osmLayer: BitmapTileLayer? = null
+    private var dayRasterLayer: BitmapTileLayer? = null
+    private var nightRasterLayer: BitmapTileLayer? = null
     private var satLayer: BitmapTileLayer? = null
+    private var offlineVectorLayer: VectorTileLayer? = null
+    private var buildingLayer: BuildingLayer? = null
+    private var labelLayer: LabelLayer? = null
     private var overlayLayer: VtmOverlayLayer? = null
     private var pinLayer: VtmGpuPinLayer? = null
+    private var activeOfflineMapPath: String? = null
+    private var lastAppliedDarkTheme: Boolean? = null
     private var isResumed = false
     private var isDestroyed = false
 
@@ -80,9 +94,18 @@ class VtmBackend(
             }
         val httpFactory = OkHttpEngine.OkHttpFactory(clientBuilder)
 
-        val osmSource = BitmapTileSource.builder()
-            .url("https://tile.openstreetmap.org")
-            .tilePath("/{Z}/{X}/{Y}.png")
+        // Crisp 512px @2x Retina online tiles for Day & Night when no offline .map is present
+        val daySource = BitmapTileSource.builder()
+            .url("https://a.basemaps.cartocdn.com")
+            .tilePath("/rastertiles/voyager/{Z}/{X}/{Y}@2x.png")
+            .zoomMin(1)
+            .zoomMax(19)
+            .httpFactory(httpFactory)
+            .build()
+
+        val nightSource = BitmapTileSource.builder()
+            .url("https://a.basemaps.cartocdn.com")
+            .tilePath("/dark_all/{Z}/{X}/{Y}@2x.png")
             .zoomMin(1)
             .zoomMax(19)
             .httpFactory(httpFactory)
@@ -98,17 +121,38 @@ class VtmBackend(
 
         val vtmMap = mv.map()
         val density = context.resources.displayMetrics.density
-        val osm = BitmapTileLayer(vtmMap, osmSource)
+        val day = BitmapTileLayer(vtmMap, daySource)
+        val night = BitmapTileLayer(vtmMap, nightSource)
         val sat = BitmapTileLayer(vtmMap, satSource)
+        dayRasterLayer = day
+        nightRasterLayer = night
+        satLayer = sat
+
+        vtmMap.layers().add(day)
+        vtmMap.layers().add(night)
+        vtmMap.layers().add(sat)
+
+        // Auto-mount offline Mapsforge .map pack if present in filesDir/vtm_maps/
+        val mapFile = findOfflineMapFile()
+        if (mapFile != null) {
+            runCatching {
+                val ts = MapFileTileSource().apply { setMapFile(mapFile.absolutePath) }
+                val vec = vtmMap.setBaseMap(ts)
+                val bld = BuildingLayer(vtmMap, vec)
+                val lbl = LabelLayer(vtmMap, vec)
+                offlineVectorLayer = vec
+                buildingLayer = bld
+                labelLayer = lbl
+                activeOfflineMapPath = mapFile.absolutePath
+                vtmMap.layers().add(bld)
+                vtmMap.layers().add(lbl)
+            }
+        }
+
         val overlays = VtmOverlayLayer(vtmMap, density)
         val pins = VtmGpuPinLayer(vtmMap, density)
-        osmLayer = osm
-        satLayer = sat
         overlayLayer = overlays
         pinLayer = pins
-
-        vtmMap.layers().add(osm)
-        vtmMap.layers().add(sat)
         vtmMap.layers().add(overlays)
         vtmMap.layers().add(pins)
 
@@ -163,6 +207,29 @@ class VtmBackend(
         renderMapData()
     }
 
+    private fun findOfflineMapFile(): File? {
+        val dir = File(context.filesDir, "vtm_maps")
+        if (!dir.exists()) return null
+        return dir.listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".map", ignoreCase = true) && it.length() > 1024L }
+            ?.maxByOrNull { it.lastModified() }
+    }
+
+    private fun applyVectorTheme(vtmMap: VtmMap, dark: Boolean) {
+        if (lastAppliedDarkTheme == dark) return
+        lastAppliedDarkTheme = dark
+        val assetPath = if (dark) "vtm_themes/terrasync_night.xml" else "vtm_themes/terrasync_day.xml"
+        val loaded = runCatching {
+            context.assets.open(assetPath).use { stream ->
+                vtmMap.setTheme(StreamRenderTheme("", stream))
+            }
+            true
+        }.getOrDefault(false)
+        if (!loaded) {
+            runCatching { vtmMap.setTheme(VtmThemes.DEFAULT) }
+        }
+    }
+
     override fun onResume() {
         if (isDestroyed || isResumed) return
         isResumed = true
@@ -184,17 +251,36 @@ class VtmBackend(
         }
         runCatching { vtmMapView?.onDestroy() }
         vtmMapView = null
-        osmLayer = null
+        dayRasterLayer = null
+        nightRasterLayer = null
         satLayer = null
+        offlineVectorLayer = null
+        buildingLayer = null
+        labelLayer = null
         overlayLayer = null
         pinLayer = null
     }
 
     override fun loadMapStyle() {
+        val vtmMap = vtmMapView?.map() ?: return
         val isSat = getStyleMode() == MapStyleMode.SATELLITE
-        osmLayer?.isEnabled = !isSat
-        satLayer?.isEnabled = isSat
-        vtmMapView?.map()?.updateMap(true)
+        val dark = isDarkTheme()
+        val hasOfflineVec = offlineVectorLayer != null
+
+        if (hasOfflineVec) {
+            applyVectorTheme(vtmMap, dark)
+            offlineVectorLayer?.isEnabled = !isSat
+            labelLayer?.isEnabled = !isSat
+            buildingLayer?.isEnabled = !isSat && DevicePrefs.is3dBuildingsEnabled(context)
+            dayRasterLayer?.isEnabled = false
+            nightRasterLayer?.isEnabled = false
+            satLayer?.isEnabled = isSat
+        } else {
+            dayRasterLayer?.isEnabled = !isSat && !dark
+            nightRasterLayer?.isEnabled = !isSat && dark
+            satLayer?.isEnabled = isSat
+        }
+        vtmMap.updateMap(true)
     }
 
     override fun renderMapData() {

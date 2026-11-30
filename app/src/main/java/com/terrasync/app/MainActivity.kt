@@ -933,6 +933,7 @@ class MainActivity : AppCompatActivity() {
                 context = this,
                 container = vtmMapContainer,
                 getStyleMode = { mapStyleMode },
+                isDarkTheme = { isDarkMapUi() },
                 getVisiblePins = { mapRenderer.getVisiblePins() },
                 getSelectedPin = { viewModel.selectedPinId?.let { viewModel.folderSnapshot.pinById[it] } },
                 getTracks = { viewModel.folderSnapshot.tracks to DevicePrefs.getHiddenLayerIds(this) },

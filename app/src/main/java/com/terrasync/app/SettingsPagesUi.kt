@@ -441,6 +441,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 checked = DevicePrefs.is3dBuildingsEnabled(this)
             ) { enabled ->
                 DevicePrefs.set3dBuildingsEnabled(this, enabled)
+                if (activeMapEngine == MapEngine.VTM) loadMapStyle()
                 map?.style?.let { st -> if (st.isFullyLoaded) apply3dBuildingsToggle(st) }
             }
 
