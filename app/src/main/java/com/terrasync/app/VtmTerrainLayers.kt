@@ -4,16 +4,22 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Paint
 import android.opengl.GLES20
 import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
 import okhttp3.Request
 import org.oscim.android.canvas.AndroidBitmap
+import org.oscim.core.GeoPoint as VtmGeoPoint
 import org.oscim.core.MapPosition
 import org.oscim.core.MercatorProjection
 import org.oscim.core.Tile
 import org.oscim.layers.Layer
+import org.oscim.layers.marker.ItemizedLayer
+import org.oscim.layers.marker.MarkerInterface
+import org.oscim.layers.marker.MarkerItem
+import org.oscim.layers.marker.MarkerSymbol
 import org.oscim.layers.tile.MapTile
 import org.oscim.layers.tile.bitmap.BitmapTileLayer
 import org.oscim.map.Map as VtmMap
@@ -164,25 +170,20 @@ class VtmHillshadeTileSource(
     }
 }
 
+/**
+ * Elevation contours from Terrarium DEM tiles (lines extracted in Rust), drawn as smooth,
+ * opaque lines by [VtmLineLayer], with height labels on the major (500 m) lines.
+ * Opaque colours avoid darker dots where joins overlap a semi-transparent line.
+ */
 class VtmContourLayer(
     private val context: Context,
     vtmMap: VtmMap,
     private val density: Float,
     private val isDarkTheme: () -> Boolean
-) : Layer(vtmMap) {
-
-    private data class ContourBatch(
-        val anchorX: Double,
-        val anchorY: Double,
-        val buf: FloatBuffer,
-        val count: Int,
-        val isMajor: Boolean
-    )
+) : VtmLineLayer(vtmMap, density) {
 
     private data class TileGrid(val z: Int, val x: Int, val y: Int, val n: Int, val elev: FloatArray)
 
-    private val lock = Any()
-    private var batches: List<ContourBatch> = emptyList()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "terrasync-vtm-contours").apply { priority = Thread.MIN_PRIORITY; isDaemon = true }
@@ -190,23 +191,29 @@ class VtmContourLayer(
     private val gridCache = LruCache<String, TileGrid>(24)
     private val seq = AtomicInteger(0)
     private var pendingRunnable: Runnable? = null
-    private var lastViewportKey = ""
+    @Volatile private var lastViewportKey = ""
 
-    init {
-        mRenderer = ContourRenderer()
-    }
+    /** Height labels; added to the map by VtmBackend right above the contour lines. */
+    val labelLayer: ItemizedLayer = ItemizedLayer(
+        vtmMap,
+        MarkerSymbol(AndroidBitmap(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)), MarkerSymbol.HotspotPlace.CENTER)
+    )
 
     fun clear() {
         pendingRunnable?.let { mainHandler.removeCallbacks(it) }
         pendingRunnable = null
         seq.incrementAndGet()
         lastViewportKey = ""
-        synchronized(lock) { batches = emptyList() }
+        clearLines()
+        labelLayer.removeAllItems()
         mMap.updateMap(false)
     }
 
     fun destroy() {
-        clear()
+        pendingRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingRunnable = null
+        seq.incrementAndGet()
+        lastViewportKey = ""
         gridCache.evictAll()
         executor.shutdownNow()
     }
@@ -249,38 +256,105 @@ class VtmContourLayer(
             zoom >= 13.0 -> 100
             else -> 200
         }
-        val vpKey = "${tiles.joinToString(",")}|$step"
+        val dark = isDarkTheme()
+        val showLabels = zoom >= LABEL_MIN_ZOOM
+        // Labels are spaced in pixels, so the zoom (rounded) is part of the key.
+        val vpKey = "${tiles.joinToString(",")}|$step|$dark|${if (showLabels) zoom.toInt() else -1}"
         if (vpKey == lastViewportKey) return
 
         val mySeq = seq.incrementAndGet()
         executor.execute {
             if (seq.get() != mySeq) return@execute
-            val out = ArrayList<ContourBatch>(128)
+            val minor = VtmLineLayer.Style(if (dark) Color.parseColor("#3A4A3D") else Color.parseColor("#B9C6A6"), 1.0f)
+            val major = VtmLineLayer.Style(if (dark) Color.parseColor("#56705A") else Color.parseColor("#8FA37A"), 1.6f)
+            val out = ArrayList<VtmLineLayer.Line>(256)
+            val majors = ArrayList<Pair<Int, List<Pair<Double, Double>>>>()
             for ((z, x, y) in tiles) {
                 if (seq.get() != mySeq) return@execute
                 val grid = getOrLoadGrid(z, x, y) ?: continue
                 val lines = RustCoreBridge.extractContourLines(grid.elev, grid.z, grid.x, grid.y, grid.n, step, 500) ?: continue
-                for ((isMajor, _, pts) in lines) {
+                for ((isMajor, level, pts) in lines) {
                     if (pts.size < 2) continue
-                    val ax = MercatorProjection.longitudeToX(pts[0].second)
-                    val ay = MercatorProjection.latitudeToY(pts[0].first)
-                    val arr = FloatArray(pts.size * 2)
-                    var j = 0
-                    for ((la, lnVal) in pts) {
-                        arr[j++] = (MercatorProjection.longitudeToX(lnVal) - ax).toFloat()
-                        arr[j++] = (MercatorProjection.latitudeToY(la) - ay).toFloat()
-                    }
-                    val buf = ByteBuffer.allocateDirect(arr.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
-                    buf.put(arr)
-                    buf.position(0)
-                    out.add(ContourBatch(ax, ay, buf, pts.size, isMajor))
+                    out.add(VtmLineLayer.Line(pts, if (isMajor) major else minor))
+                    if (isMajor && showLabels) majors.add(level to pts)
                 }
             }
             if (seq.get() != mySeq) return@execute
+            val labels = if (showLabels) buildLabels(majors, zoom, dark) else emptyList()
+            if (seq.get() != mySeq) return@execute
             lastViewportKey = vpKey
-            synchronized(lock) { batches = out }
-            mMap.updateMap(false)
+            setBatchedLines(out)
+            mainHandler.post {
+                if (seq.get() != mySeq) return@post
+                labelLayer.removeAllItems(false)
+                labelLayer.addItems(labels)
+                mMap.updateMap(true)
+            }
         }
+    }
+
+    /**
+     * One height label at the middle of each major contour that is long enough on screen,
+     * at most one per [LABEL_CELL_DP] grid cell and [MAX_LABELS] in total.
+     */
+    private fun buildLabels(
+        majors: List<Pair<Int, List<Pair<Double, Double>>>>, zoom: Double, dark: Boolean
+    ): List<MarkerInterface> {
+        val worldPx = Tile.SIZE.toDouble() * Math.pow(2.0, zoom)
+        val cellPx = LABEL_CELL_DP * density
+        val usedCells = HashSet<Long>()
+        val out = ArrayList<MarkerInterface>()
+        for ((level, pts) in majors) {
+            if (out.size >= MAX_LABELS) break
+            var lenPx = 0.0
+            for (i in 1 until pts.size) {
+                val dx = (MercatorProjection.longitudeToX(pts[i].second) - MercatorProjection.longitudeToX(pts[i - 1].second)) * worldPx
+                val dy = (MercatorProjection.latitudeToY(pts[i].first) - MercatorProjection.latitudeToY(pts[i - 1].first)) * worldPx
+                lenPx += Math.sqrt(dx * dx + dy * dy)
+            }
+            if (lenPx < MIN_LINE_PX * density) continue
+            val mid = pts[pts.size / 2]
+            val mx = MercatorProjection.longitudeToX(mid.second) * worldPx
+            val my = MercatorProjection.latitudeToY(mid.first) * worldPx
+            val cell = (Math.floor(mx / cellPx).toLong() shl 32) xor (Math.floor(my / cellPx).toLong() and 0xFFFFFFFFL)
+            if (!usedCells.add(cell)) continue
+            val item = MarkerItem("contour-$level-${out.size}", "$level", "", VtmGeoPoint(mid.first, mid.second))
+            item.setMarker(MarkerSymbol(AndroidBitmap(labelBitmap(level, dark)), MarkerSymbol.HotspotPlace.CENTER, true))
+            out.add(item)
+        }
+        return out
+    }
+
+    private fun labelBitmap(level: Int, dark: Boolean): Bitmap {
+        val text = "$level"
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 10f * context.resources.displayMetrics.scaledDensity
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+            color = if (dark) Color.parseColor("#A9B8A0") else Color.parseColor("#6B7A55")
+        }
+        val halo = Paint(fill).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2.4f * density
+            strokeJoin = Paint.Join.ROUND
+            color = if (dark) Color.parseColor("#1A1C1E") else Color.WHITE
+        }
+        val fm = fill.fontMetrics
+        val pad = halo.strokeWidth + 1f
+        val w = (fill.measureText(text) + pad * 2f).toInt().coerceAtLeast(1)
+        val h = ((fm.descent - fm.ascent) + pad * 2f).toInt().coerceAtLeast(1)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        val baseline = pad - fm.ascent
+        c.drawText(text, pad, baseline, halo)
+        c.drawText(text, pad, baseline, fill)
+        return bmp
+    }
+
+    private companion object {
+        const val LABEL_MIN_ZOOM = 12.5
+        const val LABEL_CELL_DP = 160f
+        const val MIN_LINE_PX = 120f
+        const val MAX_LABELS = 60
     }
 
     private fun getOrLoadGrid(z: Int, x: Int, y: Int): TileGrid? {
@@ -310,91 +384,6 @@ class VtmContourLayer(
         val n = 1 shl z
         val rad = Math.toRadians(lat.coerceIn(-85.0, 85.0))
         return floor((1.0 - ln(tan(rad) + 1.0 / cos(rad)) / PI) / 2.0 * n).toInt().coerceIn(0, n - 1)
-    }
-
-    private inner class ContourRenderer : LayerRenderer() {
-        private var program = 0
-        private var uMvp = -1
-        private var uOrigin = -1
-        private var uScale = -1
-        private var uColor = -1
-        private var aRelPos = -1
-
-        private fun ensureProgram(): Boolean {
-            if (program != 0) return true
-            val vs = """
-                uniform mat4 u_mvp;
-                uniform vec2 u_origin;
-                uniform float u_scale;
-                attribute vec2 a_rel_pos;
-                void main() {
-                    gl_Position = u_mvp * vec4(u_origin + a_rel_pos * u_scale, 0.0, 1.0);
-                }
-            """.trimIndent()
-            val fs = """
-                precision mediump float;
-                uniform vec4 u_color;
-                void main() { gl_FragColor = u_color; }
-            """.trimIndent()
-            val vsh = GLES20.glCreateShader(GLES20.GL_VERTEX_SHADER).also { GLES20.glShaderSource(it, vs); GLES20.glCompileShader(it) }
-            val fsh = GLES20.glCreateShader(GLES20.GL_FRAGMENT_SHADER).also { GLES20.glShaderSource(it, fs); GLES20.glCompileShader(it) }
-            val prog = GLES20.glCreateProgram()
-            GLES20.glAttachShader(prog, vsh)
-            GLES20.glAttachShader(prog, fsh)
-            GLES20.glLinkProgram(prog)
-            GLES20.glDeleteShader(vsh)
-            GLES20.glDeleteShader(fsh)
-            program = prog
-            uMvp = GLES20.glGetUniformLocation(prog, "u_mvp")
-            uOrigin = GLES20.glGetUniformLocation(prog, "u_origin")
-            uScale = GLES20.glGetUniformLocation(prog, "u_scale")
-            uColor = GLES20.glGetUniformLocation(prog, "u_color")
-            aRelPos = GLES20.glGetAttribLocation(prog, "a_rel_pos")
-            return true
-        }
-
-        override fun update(v: GLViewport) { if (!isReady) setReady(true) }
-
-        private fun setPremultipliedColor(r: Float, g: Float, b: Float, a: Float) {
-            GLES20.glUniform4f(uColor, r * a, g * a, b * a, a)
-        }
-
-        override fun render(v: GLViewport) {
-            val list = synchronized(lock) { batches }
-            if (list.isEmpty() || !ensureProgram()) return
-            val worldScale = Tile.SIZE.toDouble() * v.pos.scale
-            val dark = isDarkTheme()
-
-            GLState.useProgram(program)
-            GLState.blend(true)
-            GLState.test(false, false)
-            GLState.bindVertexBuffer(0)
-            GLState.bindElementBuffer(0)
-            v.viewproj.setAsUniform(uMvp)
-            GLES20.glUniform1f(uScale, worldScale.toFloat())
-            GLES20.glEnableVertexAttribArray(aRelPos)
-
-            for (b in list) {
-                GLES20.glUniform2f(uOrigin, ((b.anchorX - v.pos.x) * worldScale).toFloat(), ((b.anchorY - v.pos.y) * worldScale).toFloat())
-                // VTM blends with (GL_ONE, GL_ONE_MINUS_SRC_ALPHA), so colours must be premultiplied by alpha.
-                if (b.isMajor) {
-                    if (dark) setPremultipliedColor(0.369f, 0.482f, 0.392f, 0.55f)
-                    else setPremultipliedColor(0.431f, 0.533f, 0.357f, 0.58f)
-                    GLES20.glLineWidth((1.5f * density).coerceIn(1.5f, 4.5f))
-                } else {
-                    if (dark) setPremultipliedColor(0.275f, 0.365f, 0.298f, 0.36f)
-                    else setPremultipliedColor(0.561f, 0.647f, 0.490f, 0.38f)
-                    GLES20.glLineWidth((0.9f * density).coerceIn(1.0f, 2.8f))
-                }
-                b.buf.position(0)
-                GLES20.glVertexAttribPointer(aRelPos, 2, GLES20.GL_FLOAT, false, 8, b.buf)
-                GLES20.glDrawArrays(GLES20.GL_LINE_STRIP, 0, b.count)
-            }
-
-            GLES20.glDisableVertexAttribArray(aRelPos)
-            GLState.enableVertexArrays(-1, -1)
-            GLState.useProgram(-1)
-        }
     }
 }
 

@@ -22,7 +22,7 @@ import kotlin.math.sqrt
  * line also gets a small disc, which gives the round joins and caps. Dashes are cut on the CPU
  * every frame so their length stays constant in pixels at any zoom.
  */
-class VtmLineLayer(
+open class VtmLineLayer(
     vtmMap: VtmMap,
     private val density: Float
 ) : Layer(vtmMap) {
@@ -92,7 +92,55 @@ class VtmLineLayer(
         mMap.updateMap(false)
     }
 
-    fun clear() = setLines(emptyList())
+    fun clearLines() = setLines(emptyList())
+
+    /**
+     * Many solid lines sharing a few styles (contours): all lines of one style go into one
+     * buffer drawn with a single call, instead of one call per line.
+     */
+    fun setBatchedLines(lines: List<Line>) {
+        val byStyle = LinkedHashMap<Style, MutableList<List<Pair<Double, Double>>>>()
+        for (line in lines) {
+            if (line.points.size < 2) continue
+            byStyle.getOrPut(line.style) { ArrayList() }.add(line.points)
+        }
+        val out = ArrayList<Prepared>(byStyle.size)
+        for ((style, group) in byStyle) {
+            val first = group[0][0]
+            val ax = MercatorProjection.longitudeToX(first.second)
+            val ay = MercatorProjection.latitudeToY(first.first)
+            var segCount = 0
+            var ptCount = 0
+            for (pts in group) {
+                segCount += pts.size - 1
+                ptCount += pts.size
+            }
+            val seg = FloatArray(segCount * SEG_VERTS * SEG_FLOATS)
+            val disc = FloatArray(ptCount * DISC_VERTS * DISC_FLOATS)
+            var k = 0
+            var d = 0
+            for (pts in group) {
+                var px = 0f
+                var py = 0f
+                for ((i, p) in pts.withIndex()) {
+                    val x = (MercatorProjection.longitudeToX(p.second) - ax).toFloat()
+                    val y = (MercatorProjection.latitudeToY(p.first) - ay).toFloat()
+                    if (i > 0) k = putSegment(seg, k, px, py, x, y)
+                    d = putDisc(disc, d, x, y)
+                    px = x
+                    py = y
+                }
+            }
+            out.add(
+                Prepared(
+                    style, ax, ay, FloatArray(0),
+                    toBuffer(seg), segCount * SEG_VERTS, toBuffer(disc), ptCount * DISC_VERTS
+                )
+            )
+        }
+        synchronized(lock) { prepared = out }
+        mMap.updateMap(false)
+    }
 
     private inner class LineRenderer : LayerRenderer() {
         private var segProgram = 0

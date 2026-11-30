@@ -176,6 +176,7 @@ class VtmBackend(
         contourLayer = contours
         vtmMap.layers().add(hill)
         vtmMap.layers().add(contours)
+        vtmMap.layers().add(contours.labelLayer)
         val onlineBld = BuildingLayer(vtmMap, online)
         val onlineLbl = LabelLayer(vtmMap, online)
         onlineBuildingLayer = onlineBld
@@ -437,6 +438,7 @@ class VtmBackend(
         lastHillshadeKey = hillKey
         hillshadeLayer?.isEnabled = showHill
         contourLayer?.isEnabled = showContours
+        contourLayer?.labelLayer?.isEnabled = showContours
         if (showContours) contourLayer?.scheduleUpdate(vtmMap.mapPosition, true, true) else contourLayer?.clear()
         schedulePinLabels()
         vtmMap.updateMap(true)
