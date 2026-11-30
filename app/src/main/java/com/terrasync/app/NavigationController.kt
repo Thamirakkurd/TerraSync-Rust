@@ -471,20 +471,6 @@ class NavigationController(
         }
         b.setNavigationCamera(loc.latitude, loc.longitude, camBearing, 42f, targetZoom)
     }
-        val camBearing = when {
-            loc.hasBearing() && loc.speed > 1.0f -> loc.bearing.toDouble()
-            gpsController.displayedBearing != 0f -> gpsController.displayedBearing.toDouble()
-            else -> m.cameraPosition.bearing
-        }
-        val cam = CameraPosition.Builder()
-            .target(LatLng(loc.latitude, loc.longitude))
-            .zoom(targetZoom)
-            .tilt(45.0)
-            .bearing(camBearing)
-            .padding(0.0, dp(165).toDouble(), 0.0, dp(75).toDouble())
-            .build()
-        m.animateCamera(CameraUpdateFactory.newCameraPosition(cam), durationMs)
-    }
 
     private fun formatNavInstructionBidi(raw: String): String {
         val markers = arrayOf(" onto ", " towards ", " toward ", " on ", " at ")

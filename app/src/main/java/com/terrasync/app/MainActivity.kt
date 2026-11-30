@@ -402,7 +402,7 @@ class MainActivity : AppCompatActivity() {
             refreshAll()
             setOnMapPackInstalledListener {
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed && mapStyleMode == MapStyleMode.VECTOR && ::mapRenderer.isInitialized) {
+                    if (!isFinishing && !isDestroyed && mapStyleMode == MapStyleMode.VECTOR) {
                         loadMapStyle()
                     }
                 }
