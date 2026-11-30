@@ -127,8 +127,8 @@ jobs:
           for id in kurdistan iraq; do
             BBOX=$(python3 -c "import json,sys; print(next(r['writerBbox'] for r in json.load(open('work/regions/regions.json')) if r['id']==sys.argv[1]))" "$id")
             echo "Writing $id (bbox $BBOX)"
+            # The writer registers itself from its jar (osmosis-plugins.conf).
             java -Xmx5g -cp "$CP" org.openstreetmap.osmosis.core.Osmosis \
-              -plugin org.mapsforge.map.writer.osmosis.MapFileWriterPluginLoader \
               --rb file="work/region-$id.osm.pbf" \
               --mw file="out/$id-$MAP_DATE.map" type=hd threads=4 bbox="$BBOX" \
                 preferred-languages=en,ku,ckb,ar \
