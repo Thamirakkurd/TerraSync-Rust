@@ -98,9 +98,9 @@ jobs:
             --poly work/iraq.poly --out work/regions
           for id in kurdistan iraq; do
             osmium extract --strategy smart --set-bounds -p "work/regions/$id.geojson" \
-              work/iraq.osm.pbf -o "work/$id.osm.pbf" -O
+              work/iraq.osm.pbf -o "work/region-$id.osm.pbf" -O
           done
-          ls -lh work/*.osm.pbf
+          ls -lh work/region-*.osm.pbf
 
       - name: Write map files
         run: |
@@ -111,7 +111,7 @@ jobs:
             echo "Writing $id (bbox $BBOX)"
             java -Xmx5g -cp "$CP" org.openstreetmap.osmosis.core.Osmosis \
               -plugin org.mapsforge.map.writer.osmosis.MapFileWriterPluginLoader \
-              --rb file="work/$id.osm.pbf" \
+              --rb file="work/region-$id.osm.pbf" \
               --mw file="out/$id-$MAP_DATE.map" type=hd threads=4 bbox="$BBOX" \
                 preferred-languages=en,ku,ckb,ar \
                 comment="TerraSync $id, OpenStreetMap data $DATA_DATE"
