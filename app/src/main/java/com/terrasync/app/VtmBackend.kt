@@ -17,9 +17,11 @@ import org.oscim.event.GestureListener
 import org.oscim.event.MotionEvent as VtmMotionEvent
 import android.graphics.Color
 import org.oscim.core.GeoPoint as VtmGeoPoint
+import org.oscim.layers.marker.ItemizedLayer
+import org.oscim.layers.marker.MarkerItem
+import org.oscim.layers.marker.MarkerSymbol
+import org.oscim.android.canvas.AndroidBitmap
 import org.oscim.layers.Layer
-import org.oscim.layers.PathLayer
-import org.oscim.theme.styles.LineStyle
 import org.oscim.layers.tile.bitmap.BitmapTileLayer
 import org.oscim.layers.tile.buildings.BuildingLayer
 import org.oscim.layers.tile.vector.VectorTileLayer
@@ -56,7 +58,7 @@ class VtmBackend(
     private val getVisiblePins: () -> List<PinItem>,
     private val getSelectedPin: () -> PinItem?,
     private val getTracks: () -> Pair<List<TrackItem>, Set<String>>,
-    private val getRouteOverlay: () -> Pair<List<Pair<Double, Double>>?, String>,
+    private val getRouteOverlay: () -> RouteOverlay,
     private val getRulerPoints: () -> List<GeoPoint>,
     private val getGpsPose: () -> Triple<Double, Double, Float>?,
     private val isRulerMode: () -> Boolean,
@@ -83,8 +85,15 @@ class VtmBackend(
     private var offlineVectorLayer: VectorTileLayer? = null
     private var buildingLayer: BuildingLayer? = null
     private var labelLayer: LabelLayer? = null
-    private var routeCasingLayer: PathLayer? = null
-    private var routeFillLayer: PathLayer? = null
+    // Smooth lines: tracks under the pins; route and ruler line above them (v3 order).
+    private var trackLineLayer: VtmLineLayer? = null
+    private var routeLineLayer: VtmLineLayer? = null
+    private var routePillLayer: ItemizedLayer? = null
+    private var lastTracks: List<TrackItem>? = null
+    private var lastHidden: Set<String>? = null
+    private var lastRouteKey: String? = null
+    private var lastRuler: List<GeoPoint>? = null
+    private var lastRulerSize = -1
     private var overlayLayer: VtmOverlayLayer? = null
     private var pinLayer: VtmGpuPinLayer? = null
     private var pinLabels: VtmPinLabelLayer? = null
@@ -96,6 +105,14 @@ class VtmBackend(
     private var navPivotActive = false
     private var isResumed = false
     private var isDestroyed = false
+
+    /** Route to draw: geometry as (lng, lat); [etaLabel] is shown on the route while previewing. */
+    data class RouteOverlay(
+        val geometry: List<Pair<Double, Double>>?,
+        val colorHex: String,
+        val walking: Boolean,
+        val etaLabel: String?
+    )
 
     private companion object {
         const val CAMERA_ANIM_MS = 450L
@@ -168,21 +185,27 @@ class VtmBackend(
 
         mountOfflineMapIfChanged()
 
-        val rCasing = PathLayer(vtmMap, Color.WHITE, 9.5f * density)
-        val rFill = PathLayer(vtmMap, Color.parseColor("#1D79F1"), 6.0f * density)
-        val overlays = VtmOverlayLayer(vtmMap, density)
+        val trackLines = VtmLineLayer(vtmMap, density)
         val pins = VtmGpuPinLayer(context, vtmMap, density)
-        routeCasingLayer = rCasing
-        routeFillLayer = rFill
-        overlayLayer = overlays
-        pinLayer = pins
-        vtmMap.layers().add(rCasing)
-        vtmMap.layers().add(rFill)
-        vtmMap.layers().add(overlays)
-        vtmMap.layers().add(pins)
+        val routeLines = VtmLineLayer(vtmMap, density)
         val labels = VtmPinLabelLayer(context, vtmMap, density, isDarkTheme)
+        val overlays = VtmOverlayLayer(vtmMap, density)
+        val routePill = ItemizedLayer(
+            vtmMap,
+            MarkerSymbol(AndroidBitmap(android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)), MarkerSymbol.HotspotPlace.CENTER)
+        )
+        trackLineLayer = trackLines
+        pinLayer = pins
+        routeLineLayer = routeLines
         pinLabels = labels
+        overlayLayer = overlays
+        routePillLayer = routePill
+        vtmMap.layers().add(trackLines)
+        vtmMap.layers().add(pins)
+        vtmMap.layers().add(routeLines)
         vtmMap.layers().add(labels.layer)
+        vtmMap.layers().add(routePill)
+        vtmMap.layers().add(overlays)
 
         val touchSlopPx = 10f * density
         vtmMap.layers().add(object : Layer(vtmMap), GestureListener, VtmMap.InputListener {
@@ -370,8 +393,9 @@ class VtmBackend(
         offlineVectorLayer = null
         buildingLayer = null
         labelLayer = null
-        routeCasingLayer = null
-        routeFillLayer = null
+        trackLineLayer = null
+        routeLineLayer = null
+        routePillLayer = null
         overlayLayer = null
         pinLayer = null
         pinLabels = null
@@ -475,26 +499,107 @@ class VtmBackend(
 
     fun syncOverlays(followNavGps: Boolean) {
         val ov = overlayLayer ?: return
+        // syncOverlays runs on every GPS animation frame: only rebuild lines when their data changed.
         val (tracks, hidden) = getTracks()
-        ov.setTracks(tracks, hidden)
-        val (routeGeom, routeHex) = getRouteOverlay()
-        ov.setRoute(null, routeHex)
-        if (routeGeom != null && routeGeom.size >= 2) {
-            val pts = routeGeom.map { VtmGeoPoint(it.second, it.first) }
-            val density = context.resources.displayMetrics.density
-            routeFillLayer?.setStyle(LineStyle(Color.parseColor(routeHex), 6.0f * density))
-            routeCasingLayer?.setPoints(pts)
-            routeFillLayer?.setPoints(pts)
-        } else {
-            routeCasingLayer?.clearPath()
-            routeFillLayer?.clearPath()
+        if (tracks !== lastTracks || hidden != lastHidden) {
+            lastTracks = tracks
+            lastHidden = hidden
+            trackLineLayer?.setLines(buildTrackLines(tracks, hidden))
         }
-        ov.setRuler(getRulerPoints())
+        val ruler = getRulerPoints()
+        val route = getRouteOverlay()
+        val routeKey = route.geometry?.let { g ->
+            "${System.identityHashCode(g)}|${g.size}|${route.colorHex}|${route.walking}|${route.etaLabel}"
+        }
+        if (routeKey != lastRouteKey || ruler !== lastRuler || ruler.size != lastRulerSize) {
+            lastRouteKey = routeKey
+            lastRuler = ruler
+            lastRulerSize = ruler.size
+            routeLineLayer?.setLines(buildRouteLines(route, ruler))
+            updateRoutePill(route)
+        }
+        ov.setRuler(ruler)
         getGpsPose()?.let { (lat, lng, bearing) ->
             ov.setGpsPose(lat, lng, bearing)
             if (followNavGps) setNavigationCamera(lat, lng, bearing, 42f, 17.2)
         }
         pinLayer?.setSelectedPin(getSelectedPin())
+    }
+
+    private fun buildTrackLines(tracks: List<TrackItem>, hidden: Set<String>): List<VtmLineLayer.Line> {
+        val style = VtmLineLayer.Style(Color.parseColor("#06B6D4"), 3.6f)
+        val out = ArrayList<VtmLineLayer.Line>()
+        for (tr in tracks) {
+            if (tr.layerId in hidden) continue
+            val pts = ArrayList<Pair<Double, Double>>()
+            val raw = tr.coords
+            var start = 0
+            val len = raw.length
+            while (start < len) {
+                val semi = raw.indexOf(';', start).let { if (it < 0) len else it }
+                val comma = raw.indexOf(',', start)
+                if (comma in (start + 1) until semi) {
+                    val comma2 = raw.indexOf(',', comma + 1).let { if (it < 0 || it > semi) semi else it }
+                    val lng = raw.substring(start, comma).trim().toDoubleOrNull()
+                    val lat = raw.substring(comma + 1, comma2).trim().toDoubleOrNull()
+                    if (lng != null && lat != null && lat.isFinite() && lng.isFinite()) pts.add(lat to lng)
+                }
+                start = semi + 1
+            }
+            if (pts.size >= 2) out.add(VtmLineLayer.Line(pts, style))
+        }
+        return out
+    }
+
+    /** v3 styles: car/bike solid 6.2 dp on a 9.5 dp white casing; walking dashed 4.8 dp on 7.2 dp. */
+    private fun buildRouteLines(route: RouteOverlay, ruler: List<GeoPoint>): List<VtmLineLayer.Line> {
+        val out = ArrayList<VtmLineLayer.Line>(2)
+        val g = route.geometry
+        if (g != null && g.size >= 2) {
+            val color = runCatching { Color.parseColor(route.colorHex) }.getOrDefault(Color.parseColor("#1E88E5"))
+            val style = if (route.walking) {
+                VtmLineLayer.Style(color, 4.8f, Color.WHITE, 7.2f, dashDp = 11.5f, gapDp = 8.6f)
+            } else {
+                VtmLineLayer.Style(color, 6.2f, Color.WHITE, 9.5f)
+            }
+            out.add(VtmLineLayer.Line(g.map { it.second to it.first }, style))
+        }
+        if (ruler.size >= 2) {
+            out.add(VtmLineLayer.Line(ruler.map { it.lat to it.lng }, VtmLineLayer.Style(Color.parseColor("#F0651F"), 3.8f)))
+        }
+        return out
+    }
+
+    /** ETA pill at the route's halfway point (by distance), as in v3's route preview. */
+    private fun updateRoutePill(route: RouteOverlay) {
+        val layer = routePillLayer ?: return
+        layer.removeAllItems()
+        val g = route.geometry
+        val label = route.etaLabel
+        if (g != null && g.size >= 2 && !label.isNullOrBlank()) {
+            val segLen = DoubleArray(g.size - 1)
+            var total = 0.0
+            for (i in 0 until g.size - 1) {
+                segLen[i] = RoutingEngine.haversineMeters(g[i].second, g[i].first, g[i + 1].second, g[i + 1].first)
+                total += segLen[i]
+            }
+            var target = total / 2.0
+            var idx = 0
+            while (idx < segLen.size - 1 && target > segLen[idx]) {
+                target -= segLen[idx]
+                idx++
+            }
+            val f = if (segLen[idx] > 0.0) (target / segLen[idx]).coerceIn(0.0, 1.0) else 0.0
+            val lng = g[idx].first + (g[idx + 1].first - g[idx].first) * f
+            val lat = g[idx].second + (g[idx + 1].second - g[idx].second) * f
+            runCatching {
+                val bmp = MapBitmaps.createRoutePill(context, label, route.colorHex)
+                val item = MarkerItem("route-pill", label, "", VtmGeoPoint(lat, lng))
+                item.setMarker(MarkerSymbol(AndroidBitmap(bmp), MarkerSymbol.HotspotPlace.CENTER, true))
+                layer.addItem(item)
+            }
+        }
+        vtmMapView?.map()?.updateMap(true)
     }
 
     override fun setNavigationCamera(lat: Double, lng: Double, bearing: Float, tilt: Float, zoom: Double) {
@@ -576,7 +681,7 @@ class VtmBackend(
             val vec = vtmMap.setBaseMap(ts)
             val bld = BuildingLayer(vtmMap, vec)
             val lbl = LabelLayer(vtmMap, vec)
-            var at = routeCasingLayer?.let { layers.indexOf(it) } ?: -1
+            var at = trackLineLayer?.let { layers.indexOf(it) } ?: -1
             if (at < 0) at = layers.size
             layers.add(at, bld)
             layers.add(at + 1, lbl)

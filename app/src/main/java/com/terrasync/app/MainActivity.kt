@@ -899,7 +899,13 @@ class MainActivity : AppCompatActivity() {
                     val route = active ?: viewModel.previewRoute
                     val trimmed = if (::navigationController.isInitialized) navigationController.activeNavTrimmedGeom else null
                     val geom = if (active != null && (trimmed?.size ?: 0) >= 2) trimmed else route?.geometry
-                    geom to (route?.mode?.routeColorHex ?: viewModel.travelMode.routeColorHex)
+                    val mode = route?.mode ?: viewModel.travelMode
+                    VtmBackend.RouteOverlay(
+                        geometry = geom,
+                        colorHex = mode.routeColorHex,
+                        walking = mode == TravelMode.WALKING,
+                        etaLabel = if (active == null && route != null) formatEtaDuration(route.totalDurationSeconds) else null
+                    )
                 },
                 getRulerPoints = { viewModel.rulerPoints },
                 getGpsPose = { if (::gpsController.isInitialized) gpsController.currentPoseOrNull() else null },

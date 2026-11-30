@@ -317,7 +317,8 @@ class VtmOverlayLayer(
                 ray = rulerAnchorY
             }
             val hasGps = gpsLat.isFinite() && gpsLng.isFinite()
-            if (tLines.isEmpty() && rLines.isEmpty() && rl == null && rCnt == 0 && !hasGps && tappedPoint == null) return
+            // Lines (tracks, route, ruler line) are drawn by VtmLineLayer; this layer only draws points.
+            if (rCnt == 0 && !hasGps && tappedPoint == null) return
             if (!ensureProgram()) return
 
             val worldScale = Tile.SIZE.toDouble() * v.pos.scale
@@ -346,9 +347,6 @@ class VtmOverlayLayer(
                 GLES20.glDrawArrays(GLES20.GL_LINE_STRIP, 0, b.count)
             }
 
-            for (b in tLines) drawLine(b)
-            for (b in rLines) drawLine(b)
-            if (rl != null) drawLine(rl)
 
             if (rBuf != null && rCnt > 0) {
                 GLES20.glUniform2f(
@@ -405,7 +403,8 @@ class VtmOverlayLayer(
                 // angle is heading + map bearing (0 when the map is heading-up).
                 val relBearing = Math.toRadians((gpsBearing + v.pos.bearing).toDouble()).toFloat()
                 GLES20.glUniform1f(uAngle, relBearing)
-                GLES20.glUniform1f(uPointSize, (30f * density).coerceIn(28f, 96f))
+                // 40 dp, like v3's 38 dp bitmap arrow (the 30 dp version looked too small).
+                GLES20.glUniform1f(uPointSize, (40f * density).coerceIn(36f, 160f))
                 GLES20.glVertexAttribPointer(aRelPos, 2, GLES20.GL_FLOAT, false, 8, gpsBuf)
                 GLES20.glDrawArrays(GLES20.GL_POINTS, 0, 1)
             }
