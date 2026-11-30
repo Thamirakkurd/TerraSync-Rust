@@ -257,12 +257,46 @@ class SyncRepo(context: Context? = null) {
         commitChunk(0, 0)
     }
 
+    private val reattachPending = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    @Volatile private var lastJoinedLayerIds: Set<String> = emptySet()
+
+    /**
+     * A Firestore listener that fails is closed for good. When it failed because the phone was not
+     * signed in yet (the security rules need a signed-in user), sign in and attach the folder's
+     * listeners again, at most every 20 s per folder.
+     */
+    private fun scheduleLayerReattach(layerId: String, err: FirebaseFirestoreException) {
+        if (err.code != FirebaseFirestoreException.Code.PERMISSION_DENIED &&
+            err.code != FirebaseFirestoreException.Code.UNAUTHENTICATED
+        ) return
+        if (!reattachPending.add(layerId)) return
+        mainHandler.postDelayed({
+            ensureAuthenticated { uid ->
+                reattachPending.remove(layerId)
+                val cb = listenerCallback ?: return@ensureAuthenticated
+                if (uid.isNullOrBlank() || layerId !in lastJoinedLayerIds) return@ensureAuthenticated
+                synchronized(stateLock) { layerRegs.remove(layerId) }?.forEach { runCatching { it.remove() } }
+                syncJoinedLayers(lastJoinedLayerIds, cb)
+            }
+        }, 20_000L)
+    }
+
+    /**
+     * Folders made before owner ids were saved have no creatorUid. The phone that made one
+     * (matched by device id) writes its uid once, so the security rules know the owner.
+     */
+    fun claimLayerOwnerIfBlank(layerId: String) {
+        val uid = currentUid() ?: return
+        runCatching { db.collection("layers").document(layerId).update("creatorUid", uid) }
+    }
+
     fun syncJoinedLayers(
         joinedLayerIds: Set<String>,
         onUpdate: (List<LayerItem>, List<PinItem>, List<TrackItem>, Boolean) -> Unit
     ) {
         ensureNetworkMonitorRegistered()
         listenerCallback = onUpdate
+        lastJoinedLayerIds = joinedLayerIds.toSet()
 
         val removed = synchronized(stateLock) {
             val drop = layerRegs.keys - joinedLayerIds
@@ -305,6 +339,7 @@ class SyncRepo(context: Context? = null) {
                     if (err != null) {
                         updateConnectedFlag("layer:$layerId", false)
                         emit()
+                        scheduleLayerReattach(layerId, err)
                         return@addSnapshotListener
                     }
                     updateConnectedFlag("layer:$layerId", doc?.metadata?.isFromCache != true)
@@ -337,6 +372,7 @@ class SyncRepo(context: Context? = null) {
                     if (err != null) {
                         updateConnectedFlag("pins:$layerId", false)
                         emit()
+                        scheduleLayerReattach(layerId, err)
                         return@addSnapshotListener
                     }
                     updateConnectedFlag("pins:$layerId", snap?.metadata?.isFromCache != true)
@@ -402,6 +438,7 @@ class SyncRepo(context: Context? = null) {
                     if (err != null) {
                         updateConnectedFlag("tracks:$layerId", false)
                         emit()
+                        scheduleLayerReattach(layerId, err)
                         return@addSnapshotListener
                     }
                     updateConnectedFlag("tracks:$layerId", snap?.metadata?.isFromCache != true)

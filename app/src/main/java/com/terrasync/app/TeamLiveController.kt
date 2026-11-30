@@ -65,7 +65,11 @@ class TeamLiveController(
         if (LiveTeam.currentUid() != null) {
             for (layer in snap.layers) {
                 if (LocalFolderStore.isLocalLayerId(layer.id) || !memberChecked.add(layer.id)) continue
-                if (!repository.isLayerOwner(layer)) LiveTeam.registerMember(activity.applicationContext, layer.id)
+                if (!repository.isLayerOwner(layer)) {
+                    LiveTeam.registerMember(activity.applicationContext, layer.id)
+                } else if (layer.creatorUid.isBlank()) {
+                    repository.syncRepo.claimLayerOwnerIfBlank(layer.id)
+                }
             }
         }
         refreshListeners()
