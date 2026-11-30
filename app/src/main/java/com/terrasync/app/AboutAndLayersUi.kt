@@ -21,6 +21,7 @@ import android.widget.Toast
 private const val GITHUB_PROFILE_URL = "https://github.com/Thamirakkurd"
 private const val GITHUB_REPO_URL = "https://github.com/Thamirakkurd/TerraSync-Rust"
 private const val GITHUB_RELEASES_URL = "https://github.com/Thamirakkurd/TerraSync-Rust/releases"
+private const val OSM_COPYRIGHT_URL = "https://www.openstreetmap.org/copyright"
 
 internal fun MainActivity.showMapLayersSheet() {
     val p = currentPalette()
@@ -374,7 +375,9 @@ internal fun MainActivity.buildAboutPage(): View {
     val linkSpecs = listOf(
         listOf(AppStrings.aboutGithubProfile(this), "@Thamirakkurd", GITHUB_PROFILE_URL, R.drawable.ic_info),
         listOf(AppStrings.aboutRepoTitle(this), AppStrings.aboutRepoSub(this), GITHUB_REPO_URL, R.drawable.ic_layers),
-        listOf(AppStrings.aboutReleasesTitle(this), AppStrings.aboutReleasesSub(this), GITHUB_RELEASES_URL, R.drawable.ic_download)
+        listOf(AppStrings.aboutReleasesTitle(this), AppStrings.aboutReleasesSub(this), GITHUB_RELEASES_URL, R.drawable.ic_download),
+        // Credit required by the OpenStreetMap tile usage policy (and Esri for satellite imagery).
+        listOf("© OpenStreetMap contributors", "Map data (ODbL) · Imagery © Esri", OSM_COPYRIGHT_URL, R.drawable.ic_map)
     )
     linkSpecs.forEachIndexed { idx, spec ->
         if (idx > 0) {

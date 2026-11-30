@@ -3,7 +3,6 @@ package com.terrasync.app
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Rect
 import android.opengl.GLES20
 import android.opengl.GLUtils
 import org.oscim.core.MercatorProjection
@@ -19,11 +18,40 @@ import java.nio.FloatBuffer
 import kotlin.math.abs
 import kotlin.math.ln
 
+/**
+ * Draws every visible pin in one GPU call.
+ *
+ * Each pin is a screen-aligned quad (two triangles) sized in pixels and anchored on its
+ * coordinate. Quads replace the earlier GL_POINTS sprites: OpenGL ES drops a whole point
+ * as soon as its centre leaves the view, so pins vanished at the screen edge while their
+ * heads were still visible.
+ */
 class VtmGpuPinLayer(
     private val context: Context,
     vtmMap: VtmMap,
     private val density: Float
 ) : Layer(vtmMap) {
+
+    private companion object {
+        // Floats per vertex: relX, relY, cornerX, cornerY, atlasSlot.
+        const val FLOATS_PER_VERTEX = 5
+        const val VERTICES_PER_PIN = 6
+        const val STRIDE_BYTES = FLOATS_PER_VERTEX * 4
+
+        // On-screen pin size relative to the bitmap's native dp size (matches the previous look).
+        const val DRAW_SCALE = 0.93f
+
+        // Two triangles covering the unit square; corner (0,0) is bottom-left.
+        val QUAD_CORNERS = floatArrayOf(
+            0f, 0f, 1f, 0f, 1f, 1f,
+            0f, 0f, 1f, 1f, 0f, 1f
+        )
+    }
+
+    // Fraction of the pin's height that lies below its coordinate: the droplet centre
+    // (grid y = 26.80 of 31) marks the spot, as designed in MapBitmaps.
+    private val anchorFromBottom: Float =
+        MapBitmaps.BOOKMARK_PIN_TIP_BOTTOM_PAD_DP / MapBitmaps.BOOKMARK_PIN_CANVAS_H_DP
 
     @Volatile private var currentPins: List<PinItem> = emptyList()
     @Volatile private var selectedPin: PinItem? = null
@@ -31,12 +59,20 @@ class VtmGpuPinLayer(
 
     private val dataLock = Any()
     private var vertexBuffer: FloatBuffer? = null
-    private var vertexCount: Int = 0
+    private var pinCount: Int = 0
     private var anchorX: Double = 0.0
     private var anchorY: Double = 0.0
-    private var haloBuffer: FloatBuffer = ByteBuffer.allocateDirect(3 * 4)
+    private val haloBuffer: FloatBuffer = ByteBuffer.allocateDirect(VERTICES_PER_PIN * STRIDE_BYTES)
         .order(ByteOrder.nativeOrder())
         .asFloatBuffer()
+        .apply {
+            for (k in 0 until VERTICES_PER_PIN) {
+                put(0f); put(0f)
+                put(QUAD_CORNERS[k * 2]); put(QUAD_CORNERS[k * 2 + 1])
+                put(0f)
+            }
+            position(0)
+        }
 
     init {
         mRenderer = PinBatchRenderer()
@@ -52,7 +88,7 @@ class VtmGpuPinLayer(
         if (pins.isEmpty()) {
             synchronized(dataLock) {
                 vertexBuffer = null
-                vertexCount = 0
+                pinCount = 0
             }
             mMap.updateMap(false)
             return
@@ -60,17 +96,22 @@ class VtmGpuPinLayer(
 
         val ax = MercatorProjection.longitudeToX(pins[0].lng)
         val ay = MercatorProjection.latitudeToY(pins[0].lat)
-        val floats = FloatArray(pins.size * 3)
+        val floats = FloatArray(pins.size * VERTICES_PER_PIN * FLOATS_PER_VERTEX)
         var j = 0
         for (p in pins) {
-            val mx = MercatorProjection.longitudeToX(p.lng)
-            val my = MercatorProjection.latitudeToY(p.lat)
-            floats[j++] = (mx - ax).toFloat()
-            floats[j++] = (my - ay).toFloat()
-            floats[j++] = when (PinStatus.fromRaw(p.status)) {
+            val rx = (MercatorProjection.longitudeToX(p.lng) - ax).toFloat()
+            val ry = (MercatorProjection.latitudeToY(p.lat) - ay).toFloat()
+            val slot = when (PinStatus.fromRaw(p.status)) {
                 PinStatus.DONE -> 0f
                 PinStatus.ISSUE -> 1f
                 PinStatus.PENDING -> 2f
+            }
+            for (k in 0 until VERTICES_PER_PIN) {
+                floats[j++] = rx
+                floats[j++] = ry
+                floats[j++] = QUAD_CORNERS[k * 2]
+                floats[j++] = QUAD_CORNERS[k * 2 + 1]
+                floats[j++] = slot
             }
         }
 
@@ -84,7 +125,7 @@ class VtmGpuPinLayer(
             anchorX = ax
             anchorY = ay
             vertexBuffer = buf
-            vertexCount = pins.size
+            pinCount = pins.size
         }
         mMap.updateMap(false)
     }
@@ -117,28 +158,28 @@ class VtmGpuPinLayer(
     }
 
     /**
-     * Packs each pin into the UPPER HALF (y = 0..half) of a square cell so its bottom tip
-     * sits at y = 0.5 (the exact GL_POINT center = true GPS coordinate).
+     * Three equal cells (Done, Issue, Pending), each holding the pin bitmap at its native size,
+     * so the texture is drawn close to 1:1 on screen.
      */
     private fun buildPinAtlas(): Bitmap {
-        val cell = 128
-        val half = cell / 2
-        val atlas = Bitmap.createBitmap(cell * 3, cell, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(atlas)
         val style = DevicePrefs.getMapPinStyle(context)
         val hexes = arrayOf(PinStatus.DONE.colorHex, PinStatus.ISSUE.colorHex, PinStatus.PENDING.colorHex)
-        for (i in hexes.indices) {
-            val bmp = if (style == MapPinStyle.CONCEPT) {
-                MapBitmaps.createConceptDropletPin(context, hexes[i], scale = 1.0f)
+        val bitmaps = hexes.map { hex ->
+            if (style == MapPinStyle.CONCEPT) {
+                MapBitmaps.createConceptDropletPin(context, hex, scale = 1.0f)
             } else {
-                MapBitmaps.createBookmarkPin(context, hexes[i], scale = 1.0f)
+                MapBitmaps.createBookmarkPin(context, hex, scale = 1.0f)
             }
-            val scale = (half * 0.96f) / maxOf(bmp.width, bmp.height).coerceAtLeast(1)
-            val dw = (bmp.width * scale).toInt()
-            val dh = (bmp.height * scale).toInt()
-            val left = i * cell + (cell - dw) / 2
-            val top = (half - dh).coerceAtLeast(0)
-            canvas.drawBitmap(bmp, null, Rect(left, top, left + dw, top + dh), null)
+        }
+        val cellW = bitmaps.maxOf { it.width }.coerceAtLeast(1)
+        val cellH = bitmaps.maxOf { it.height }.coerceAtLeast(1)
+        val atlas = Bitmap.createBitmap(cellW * 3, cellH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(atlas)
+        for ((i, bmp) in bitmaps.withIndex()) {
+            // Bottom-aligned and centred, so every cell shares the same anchor row.
+            val left = i * cellW + (cellW - bmp.width) / 2f
+            val top = (cellH - bmp.height).toFloat()
+            canvas.drawBitmap(bmp, left, top, null)
             if (!bmp.isRecycled) bmp.recycle()
         }
         return atlas
@@ -150,10 +191,13 @@ class VtmGpuPinLayer(
         private var uMvp = -1
         private var uOrigin = -1
         private var uScale = -1
-        private var uPointSize = -1
+        private var uPxToNdc = -1
+        private var uSizePx = -1
+        private var uAnchorY = -1
         private var uMode = -1
         private var uAtlas = -1
         private var aRelPos = -1
+        private var aCorner = -1
         private var aSlot = -1
 
         private fun ensureAtlasTexture() {
@@ -176,19 +220,28 @@ class VtmGpuPinLayer(
 
         private fun ensureProgram(): Boolean {
             if (program != 0) return true
+            // The quad is offset in clip space (scaled by w) so it keeps a constant pixel size,
+            // including when the map is tilted during navigation.
             val vs = """
                 uniform mat4 u_mvp;
                 uniform vec2 u_origin;
                 uniform float u_scale;
-                uniform float u_point_size;
+                uniform vec2 u_px_to_ndc;
+                uniform vec2 u_size_px;
+                uniform float u_anchor_y;
                 attribute vec2 a_rel_pos;
+                attribute vec2 a_corner;
                 attribute float a_slot;
-                varying float v_slot;
+                varying vec2 v_uv;
+                varying vec2 v_corner;
                 void main() {
                     vec2 worldPos = u_origin + a_rel_pos * u_scale;
-                    gl_Position = u_mvp * vec4(worldPos, 0.0, 1.0);
-                    gl_PointSize = u_point_size;
-                    v_slot = a_slot;
+                    vec4 p = u_mvp * vec4(worldPos, 0.0, 1.0);
+                    vec2 offPx = vec2((a_corner.x - 0.5) * u_size_px.x, (a_corner.y - u_anchor_y) * u_size_px.y);
+                    p.xy += offPx * u_px_to_ndc * p.w;
+                    gl_Position = p;
+                    v_uv = vec2((a_slot + a_corner.x) / 3.0, 1.0 - a_corner.y);
+                    v_corner = a_corner;
                 }
             """.trimIndent()
 
@@ -196,18 +249,18 @@ class VtmGpuPinLayer(
                 precision mediump float;
                 uniform float u_mode;
                 uniform sampler2D u_atlas;
-                varying float v_slot;
+                varying vec2 v_uv;
+                varying vec2 v_corner;
                 void main() {
                     if (u_mode > 0.5) {
-                        vec2 p = gl_PointCoord * 2.0 - 1.0;
+                        vec2 p = v_corner * 2.0 - 1.0;
                         float r = length(p);
                         if (r > 1.0) discard;
                         float alpha = smoothstep(1.0, 0.72, r) * 0.45;
                         gl_FragColor = vec4(vec3(0.353, 0.659, 0.910) * alpha, alpha);
                         return;
                     }
-                    float u = (v_slot + gl_PointCoord.x) / 3.0;
-                    vec4 tex = texture2D(u_atlas, vec2(u, gl_PointCoord.y));
+                    vec4 tex = texture2D(u_atlas, v_uv);
                     if (tex.a < 0.05) discard;
                     gl_FragColor = tex;
                 }
@@ -232,10 +285,13 @@ class VtmGpuPinLayer(
             uMvp = GLES20.glGetUniformLocation(prog, "u_mvp")
             uOrigin = GLES20.glGetUniformLocation(prog, "u_origin")
             uScale = GLES20.glGetUniformLocation(prog, "u_scale")
-            uPointSize = GLES20.glGetUniformLocation(prog, "u_point_size")
+            uPxToNdc = GLES20.glGetUniformLocation(prog, "u_px_to_ndc")
+            uSizePx = GLES20.glGetUniformLocation(prog, "u_size_px")
+            uAnchorY = GLES20.glGetUniformLocation(prog, "u_anchor_y")
             uMode = GLES20.glGetUniformLocation(prog, "u_mode")
             uAtlas = GLES20.glGetUniformLocation(prog, "u_atlas")
             aRelPos = GLES20.glGetAttribLocation(prog, "a_rel_pos")
+            aCorner = GLES20.glGetAttribLocation(prog, "a_corner")
             aSlot = GLES20.glGetAttribLocation(prog, "a_slot")
             return true
         }
@@ -253,6 +309,16 @@ class VtmGpuPinLayer(
             return sh
         }
 
+        private fun bindVertices(buf: FloatBuffer) {
+            buf.position(0)
+            GLES20.glVertexAttribPointer(aRelPos, 2, GLES20.GL_FLOAT, false, STRIDE_BYTES, buf)
+            buf.position(2)
+            GLES20.glVertexAttribPointer(aCorner, 2, GLES20.GL_FLOAT, false, STRIDE_BYTES, buf)
+            buf.position(4)
+            GLES20.glVertexAttribPointer(aSlot, 1, GLES20.GL_FLOAT, false, STRIDE_BYTES, buf)
+            buf.position(0)
+        }
+
         override fun update(v: GLViewport) {
             if (!isReady) setReady(true)
         }
@@ -264,11 +330,14 @@ class VtmGpuPinLayer(
             val ay: Double
             synchronized(dataLock) {
                 buf = vertexBuffer ?: return
-                count = vertexCount
+                count = pinCount
                 ax = anchorX
                 ay = anchorY
             }
             if (count <= 0) return
+            val viewW = v.width
+            val viewH = v.height
+            if (viewW <= 0f || viewH <= 0f) return
             if (!ensureProgram()) return
             ensureAtlasTexture()
 
@@ -278,8 +347,8 @@ class VtmGpuPinLayer(
                 zoom < 11.5 -> 0.78f
                 else -> 1.0f
             }
-            // Quad is 2x visible pin height so pin fills upper half and tip lands on center
-            val pointPx = (66f * density * sizeMult).coerceIn(32f, 210f)
+            val pinW = MapBitmaps.BOOKMARK_PIN_CANVAS_W_DP * density * DRAW_SCALE * sizeMult
+            val pinH = MapBitmaps.BOOKMARK_PIN_CANVAS_H_DP * density * DRAW_SCALE * sizeMult
             val worldScale = Tile.SIZE.toDouble() * v.pos.scale
 
             GLState.useProgram(program)
@@ -294,30 +363,26 @@ class VtmGpuPinLayer(
 
             v.viewproj.setAsUniform(uMvp)
             GLES20.glUniform1f(uScale, worldScale.toFloat())
+            GLES20.glUniform2f(uPxToNdc, 2f / viewW, 2f / viewH)
             GLES20.glEnableVertexAttribArray(aRelPos)
+            GLES20.glEnableVertexAttribArray(aCorner)
             GLES20.glEnableVertexAttribArray(aSlot)
 
             val sel = selectedPin
             if (sel != null) {
                 val sx = MercatorProjection.longitudeToX(sel.lng)
                 val sy = MercatorProjection.latitudeToY(sel.lat)
-                haloBuffer.position(0)
-                haloBuffer.put(0f)
-                haloBuffer.put(0f)
-                haloBuffer.put(0f)
-                haloBuffer.position(0)
-
+                val haloPx = (36f * density).coerceIn(28f, 112f)
                 GLES20.glUniform2f(
                     uOrigin,
                     ((sx - v.pos.x) * worldScale).toFloat(),
                     ((sy - v.pos.y) * worldScale).toFloat()
                 )
-                GLES20.glUniform1f(uPointSize, (36f * density).coerceIn(28f, 112f))
+                GLES20.glUniform2f(uSizePx, haloPx, haloPx)
+                GLES20.glUniform1f(uAnchorY, 0.5f)
                 GLES20.glUniform1f(uMode, 1.0f)
-                GLES20.glVertexAttribPointer(aRelPos, 2, GLES20.GL_FLOAT, false, 12, haloBuffer)
-                haloBuffer.position(2)
-                GLES20.glVertexAttribPointer(aSlot, 1, GLES20.GL_FLOAT, false, 12, haloBuffer)
-                GLES20.glDrawArrays(GLES20.GL_POINTS, 0, 1)
+                bindVertices(haloBuffer)
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, VERTICES_PER_PIN)
             }
 
             GLES20.glUniform2f(
@@ -325,15 +390,14 @@ class VtmGpuPinLayer(
                 ((ax - v.pos.x) * worldScale).toFloat(),
                 ((ay - v.pos.y) * worldScale).toFloat()
             )
-            GLES20.glUniform1f(uPointSize, pointPx)
+            GLES20.glUniform2f(uSizePx, pinW, pinH)
+            GLES20.glUniform1f(uAnchorY, anchorFromBottom)
             GLES20.glUniform1f(uMode, 0.0f)
-            buf.position(0)
-            GLES20.glVertexAttribPointer(aRelPos, 2, GLES20.GL_FLOAT, false, 12, buf)
-            buf.position(2)
-            GLES20.glVertexAttribPointer(aSlot, 1, GLES20.GL_FLOAT, false, 12, buf)
-            GLES20.glDrawArrays(GLES20.GL_POINTS, 0, count)
+            bindVertices(buf)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, count * VERTICES_PER_PIN)
 
             GLES20.glDisableVertexAttribArray(aRelPos)
+            GLES20.glDisableVertexAttribArray(aCorner)
             GLES20.glDisableVertexAttribArray(aSlot)
             GLState.enableVertexArrays(-1, -1)
             GLState.useProgram(-1)

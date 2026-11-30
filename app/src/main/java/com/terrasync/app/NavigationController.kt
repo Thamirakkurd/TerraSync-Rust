@@ -78,6 +78,7 @@ class NavigationController(
         private set
 
     private var routeRequestSeq: Int = 0
+    private var routeBuildingToast: Toast? = null
     private var navLastSegIdx: Int = 0
     private var isRerouting: Boolean = false
     private var navCurrentStepIdx: Int = 0
@@ -191,7 +192,9 @@ class NavigationController(
         viewModel.travelMode = modeOverride
         DevicePrefs.setTravelMode(activity, modeOverride)
         val reqId = ++routeRequestSeq
-        Toast.makeText(activity, "Building ${modeOverride.label.lowercase()} route...", Toast.LENGTH_SHORT).show()
+        routeBuildingToast?.cancel()
+        routeBuildingToast = Toast.makeText(activity, "Building ${modeOverride.label.lowercase()} route...", Toast.LENGTH_SHORT)
+            .also { it.show() }
 
         RoutingEngine.fetchRoute(
             startLat, startLng, destLat, destLng, modeOverride, startBearing,
@@ -199,6 +202,9 @@ class NavigationController(
         ) { route, err ->
             AppExecutors.postMain {
                 if (!isActivityAlive() || reqId != routeRequestSeq) return@postMain
+                // The route card is about to show; don't leave the progress toast over its buttons.
+                routeBuildingToast?.cancel()
+                routeBuildingToast = null
                 if (route == null) {
                     Toast.makeText(activity, err ?: "Route failed", Toast.LENGTH_LONG).show()
                     return@postMain
