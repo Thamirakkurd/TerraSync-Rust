@@ -7,6 +7,7 @@ import okhttp3.OkHttpClient
 import org.oscim.android.MapView as VtmMapView
 import org.oscim.core.BoundingBox
 import org.oscim.core.MapPosition
+import org.oscim.core.MercatorProjection
 import org.oscim.core.Tile
 import org.oscim.event.Event
 import org.oscim.event.Gesture
@@ -26,11 +27,13 @@ import org.oscim.theme.StreamRenderTheme
 import org.oscim.tiling.source.OkHttpEngine
 import org.oscim.tiling.source.bitmap.BitmapTileSource
 import org.oscim.tiling.source.mapfile.MapFileTileSource
+import org.oscim.utils.animation.Easing
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.math.cos
 import kotlin.math.ln
 import kotlin.math.pow
+import kotlin.math.sin
 
 /**
  * Phase 3B Mapsforge VTM backend:
@@ -73,8 +76,18 @@ class VtmBackend(
     private var pinLayer: VtmGpuPinLayer? = null
     private var activeOfflineMapPath: String? = null
     private var lastAppliedDarkTheme: Boolean? = null
+    private var lastHillshadeKey: String? = null
+    private var navPivotActive = false
     private var isResumed = false
     private var isDestroyed = false
+
+    private companion object {
+        const val CAMERA_ANIM_MS = 450L
+        const val ZOOM_ANIM_MS = 220L
+        // Navigation keeps the car about 72% down the screen so more road ahead is visible.
+        const val NAV_PIVOT_Y = 0.45f
+        const val CAMERA_PREFS = "vtm_camera"
+    }
 
     fun attach(initialLat: Double, initialLng: Double, initialZoom: Double) {
         if (vtmMapView != null) return
@@ -178,7 +191,8 @@ class VtmBackend(
                         }
                         return true
                     }
-                    overlayLayer?.setTappedPoint(geo.latitude, geo.longitude)
+                    // The tap marker is placed by selectCoordinateOnMap(), which skips navigation,
+                    // lasso and full-screen taps; setting it here left a stray marker in those modes.
                     AppExecutors.postMain {
                         if (!isDestroyed) onMapTapped(geo.latitude, geo.longitude)
                     }
@@ -200,7 +214,9 @@ class VtmBackend(
 
         vtmMap.events.bind(object : VtmMap.UpdateListener {
             override fun onMapEvent(e: Event, mapPosition: MapPosition) {
-                if (isDestroyed) return
+                // UPDATE_EVENT fires on every redraw (each GPS tick, each pin change); only react
+                // when the camera actually moved.
+                if (isDestroyed || e !== VtmMap.POSITION_EVENT) return
                 contourLayer?.scheduleUpdate(
                     mapPosition,
                     DevicePrefs.isContoursEnabled(context),
@@ -212,9 +228,35 @@ class VtmBackend(
             }
         })
 
-        setCamera(initialLat, initialLng, initialZoom, animate = false)
+        val saved = loadSavedCamera()
+        if (saved != null) {
+            setCamera(saved.first, saved.second, saved.third, animate = false)
+        } else {
+            setCamera(initialLat, initialLng, initialZoom, animate = false)
+        }
         loadMapStyle()
         renderMapData()
+    }
+
+    private fun loadSavedCamera(): Triple<Double, Double, Double>? {
+        val p = context.getSharedPreferences(CAMERA_PREFS, Context.MODE_PRIVATE)
+        if (!p.contains("lat")) return null
+        val lat = p.getFloat("lat", Float.NaN).toDouble()
+        val lng = p.getFloat("lng", Float.NaN).toDouble()
+        val zoom = p.getFloat("zoom", Float.NaN).toDouble()
+        if (!lat.isFinite() || !lng.isFinite() || !zoom.isFinite()) return null
+        if (lat !in -85.0..85.0 || lng !in -180.0..180.0) return null
+        return Triple(lat, lng, zoom.coerceIn(3.0, 19.0))
+    }
+
+    private fun saveCamera() {
+        val pos = vtmMapView?.map()?.mapPosition ?: return
+        if (!pos.latitude.isFinite() || !pos.longitude.isFinite() || pos.scale <= 0.0) return
+        context.getSharedPreferences(CAMERA_PREFS, Context.MODE_PRIVATE).edit()
+            .putFloat("lat", pos.latitude.toFloat())
+            .putFloat("lng", pos.longitude.toFloat())
+            .putFloat("zoom", getZoom().toFloat())
+            .apply()
     }
 
     private fun findOfflineMapFile(): File? {
@@ -244,6 +286,7 @@ class VtmBackend(
 
     override fun onPause() {
         if (isDestroyed || !isResumed) return
+        if (!navPivotActive) runCatching { saveCamera() }
         isResumed = false
         runCatching { vtmMapView?.onPause() }
     }
@@ -281,8 +324,10 @@ class VtmBackend(
 
         if (hasOfflineVec) {
             applyVectorTheme(vtmMap, dark)
-            offlineVectorLayer?.isEnabled = !isSat
-            labelLayer?.isEnabled = !isSat
+            // Satellite is a hybrid: the imagery layer sits above the vector map (setBaseMap puts it
+            // at index 1), and the label layer stays on top, so names show over the imagery.
+            offlineVectorLayer?.isEnabled = true
+            labelLayer?.isEnabled = true
             buildingLayer?.isEnabled = !isSat && DevicePrefs.is3dBuildingsEnabled(context)
             dayRasterLayer?.isEnabled = false
             nightRasterLayer?.isEnabled = false
@@ -294,10 +339,27 @@ class VtmBackend(
         }
         val showHill = !isSat && DevicePrefs.isHillshadeEnabled(context)
         val showContours = !isSat && DevicePrefs.isContoursEnabled(context)
+        // Hillshade colours are baked into cached tiles, so a theme or strength change needs a fresh layer.
+        val hillKey = "$dark|${DevicePrefs.getHillshadeIntensity(context).id}"
+        if (lastHillshadeKey != null && lastHillshadeKey != hillKey) rebuildHillshadeLayer(vtmMap)
+        lastHillshadeKey = hillKey
         hillshadeLayer?.isEnabled = showHill
         contourLayer?.isEnabled = showContours
         if (showContours) contourLayer?.scheduleUpdate(vtmMap.mapPosition, true, true) else contourLayer?.clear()
         vtmMap.updateMap(true)
+    }
+
+    private fun rebuildHillshadeLayer(vtmMap: VtmMap) {
+        val old = hillshadeLayer ?: return
+        val layers = vtmMap.layers()
+        val idx = layers.indexOf(old)
+        if (idx < 0) return
+        runCatching {
+            val fresh = BitmapTileLayer(vtmMap, VtmHillshadeTileSource(context, isDarkTheme))
+            layers.remove(old)
+            layers.add(idx, fresh)
+            hillshadeLayer = fresh
+        }
     }
 
     override fun renderMapData() {
@@ -348,14 +410,41 @@ class VtmBackend(
     }
 
     override fun setNavigationCamera(lat: Double, lng: Double, bearing: Float, tilt: Float, zoom: Double) {
+        animateNavigationCamera(lat, lng, bearing, tilt, zoom, 0L)
+    }
+
+    /**
+     * [bearing] is a compass heading (0 = north, clockwise). VTM rotates the map the opposite way,
+     * so heading-up means map bearing = -heading. The rotation is wrapped to the short way round
+     * because VTM's animator interpolates the raw difference.
+     */
+    override fun animateNavigationCamera(
+        lat: Double, lng: Double, bearing: Float, tilt: Float, zoom: Double, durationMs: Long
+    ) {
+        if (!AppExecutors.isMainThread()) {
+            AppExecutors.postMain { if (!isDestroyed) animateNavigationCamera(lat, lng, bearing, tilt, zoom, durationMs) }
+            return
+        }
         val m = vtmMapView?.map() ?: return
+        if (!navPivotActive) {
+            m.viewport().setMapViewCenter(0f, NAV_PIVOT_Y)
+            navPivotActive = true
+        }
         val pos = m.mapPosition
+        val current = pos.bearing
+        var delta = (-bearing - current) % 360f
+        if (delta > 180f) delta -= 360f
+        if (delta < -180f) delta += 360f
         pos.setPosition(lat, lng)
-        pos.scale = 2.0.pow(zoom.coerceIn(2.0, 20.0))
-        pos.bearing = -bearing
+        pos.setScale(2.0.pow(zoom.coerceIn(2.0, 20.0)))
+        pos.bearing = current + delta
         pos.tilt = tilt.coerceIn(0f, 55f)
-        m.setMapPosition(pos)
-        m.updateMap(true)
+        if (durationMs <= 0L || !isResumed) {
+            m.setMapPosition(pos)
+            m.updateMap(true)
+        } else {
+            m.animator().animateTo(durationMs, pos)
+        }
     }
 
     override fun invalidatePinStyle() {
@@ -382,13 +471,19 @@ class VtmBackend(
             }
             return
         }
-        val key = mapFile.absolutePath + ":" + mapFile.length() + ":" + mapFile.lastModified()
+        val lang = preferredMapLanguage()
+        val key = mapFile.absolutePath + ":" + mapFile.length() + ":" + mapFile.lastModified() + ":" + (lang ?: "local")
         if (key == activeOfflineMapKey) return
         runCatching {
             val layers = vtmMap.layers()
             buildingLayer?.let { layers.remove(it) }
             labelLayer?.let { layers.remove(it) }
-            val ts = MapFileTileSource().apply { setMapFile(mapFile.absolutePath) }
+            // setBaseMap() inserts a new layer at index 1 and never removes the previous one.
+            offlineVectorLayer?.let { layers.remove(it) }
+            val ts = MapFileTileSource().apply {
+                setMapFile(mapFile.absolutePath)
+                if (lang != null) setPreferredLanguage(lang)
+            }
             val vec = vtmMap.setBaseMap(ts)
             val bld = BuildingLayer(vtmMap, vec)
             val lbl = LabelLayer(vtmMap, vec)
@@ -405,14 +500,63 @@ class VtmBackend(
         }
     }
 
+    /** Label language for the offline map; null keeps each place's default (local) name. */
+    private fun preferredMapLanguage(): String? = when (DevicePrefs.getMapLabelLanguage(context)) {
+        MapLabelLanguage.ENGLISH -> "en"
+        MapLabelLanguage.KURDISH -> "ku"
+        MapLabelLanguage.ARABIC -> "ar"
+        else -> null
+    }
+
+    // VTM's animator and viewport pivot must be used on the main thread; callers on other threads are re-posted.
     override fun setCamera(lat: Double, lng: Double, zoom: Double, animate: Boolean) {
+        if (!AppExecutors.isMainThread()) {
+            AppExecutors.postMain { if (!isDestroyed) setCamera(lat, lng, zoom, animate) }
+            return
+        }
         val m = vtmMapView?.map() ?: return
         val scale = 2.0.pow(zoom.coerceIn(2.0, 20.0))
-        m.setMapPosition(lat, lng, scale)
-        m.updateMap(true)
+        if (!animate || !isResumed) {
+            m.setMapPosition(lat, lng, scale)
+            m.updateMap(true)
+            return
+        }
+        val pos = m.mapPosition
+        pos.setPosition(lat, lng)
+        pos.setScale(scale)
+        m.animator().animateTo(CAMERA_ANIM_MS, pos, Easing.Type.SINE_INOUT)
+    }
+
+    override fun setCameraAboveInset(lat: Double, lng: Double, zoom: Double, bottomInsetPx: Int, animate: Boolean) {
+        if (!AppExecutors.isMainThread()) {
+            AppExecutors.postMain { if (!isDestroyed) setCameraAboveInset(lat, lng, zoom, bottomInsetPx, animate) }
+            return
+        }
+        val m = vtmMapView?.map() ?: return
+        val scale = 2.0.pow(zoom.coerceIn(2.0, 20.0))
+        val pos = m.mapPosition
+        // Move the camera target below the point by half the sheet height, along the screen's
+        // "down" direction expressed in map coordinates (rotated by the current bearing).
+        val shift = (bottomInsetPx.coerceAtLeast(0) * 0.5) / (Tile.SIZE.toDouble() * scale)
+        val b = Math.toRadians(pos.bearing.toDouble())
+        val x = MercatorProjection.longitudeToX(lng) + shift * sin(b)
+        val y = MercatorProjection.latitudeToY(lat) + shift * cos(b)
+        pos.x = x.coerceIn(0.0, 1.0)
+        pos.y = y.coerceIn(0.0, 1.0)
+        pos.setScale(scale)
+        if (!animate || !isResumed) {
+            m.setMapPosition(pos)
+            m.updateMap(true)
+        } else {
+            m.animator().animateTo(CAMERA_ANIM_MS, pos, Easing.Type.SINE_INOUT)
+        }
     }
 
     override fun zoomToBounds(minLat: Double, maxLat: Double, minLng: Double, maxLng: Double) {
+        if (!AppExecutors.isMainThread()) {
+            AppExecutors.postMain { if (!isDestroyed) zoomToBounds(minLat, maxLat, minLng, maxLng) }
+            return
+        }
         val m = vtmMapView?.map() ?: return
         val w = container.width.coerceAtLeast(300)
         val h = container.height.coerceAtLeast(300)
@@ -422,8 +566,12 @@ class VtmBackend(
         }
         val pos = MapPosition()
         pos.setByBoundingBox(BoundingBox(minLat, minLng, maxLat, maxLng), (w * 0.82).toInt(), (h * 0.72).toInt())
-        m.setMapPosition(pos)
-        m.updateMap(true)
+        if (isResumed) {
+            m.animator().animateTo(600L, pos, Easing.Type.SINE_INOUT)
+        } else {
+            m.setMapPosition(pos)
+            m.updateMap(true)
+        }
     }
 
     override fun fromScreenPoint(x: Float, y: Float): Pair<Double, Double>? {
@@ -432,21 +580,42 @@ class VtmBackend(
     }
 
     override fun zoomBy(delta: Double) {
+        if (!AppExecutors.isMainThread()) {
+            AppExecutors.postMain { if (!isDestroyed) zoomBy(delta) }
+            return
+        }
         val m = vtmMapView?.map() ?: return
+        if (isResumed) {
+            // animateZoom compounds with a zoom already in progress, so fast repeated taps add up.
+            m.animator().animateZoom(ZOOM_ANIM_MS, 2.0.pow(delta), 0f, 0f, Easing.Type.SINE_OUT)
+            return
+        }
         val pos = m.mapPosition
         val nextZoom = (getZoom() + delta).coerceIn(2.0, 20.0)
-        pos.scale = 2.0.pow(nextZoom)
+        pos.setScale(2.0.pow(nextZoom))
         m.setMapPosition(pos)
         m.updateMap(true)
     }
 
     override fun resetNorth() {
+        if (!AppExecutors.isMainThread()) {
+            AppExecutors.postMain { if (!isDestroyed) resetNorth() }
+            return
+        }
         val m = vtmMapView?.map() ?: return
+        if (navPivotActive) {
+            m.viewport().setMapViewCenter(0f, 0f)
+            navPivotActive = false
+        }
         val pos = m.mapPosition
         pos.bearing = 0f
         pos.tilt = 0f
-        m.setMapPosition(pos)
-        m.updateMap(true)
+        if (isResumed) {
+            m.animator().animateTo(CAMERA_ANIM_MS, pos, Easing.Type.SINE_INOUT)
+        } else {
+            m.setMapPosition(pos)
+            m.updateMap(true)
+        }
     }
 
     override fun getCenterLatLng(): Pair<Double, Double>? {

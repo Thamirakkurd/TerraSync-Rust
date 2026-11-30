@@ -42,7 +42,7 @@ import kotlin.math.sqrt
 import kotlin.math.tan
 
 object VtmTerrariumCache {
-    private const val DISK_CACHE_MAX_BYTES = 10L * 1024L * 1024L
+    private const val DISK_CACHE_MAX_BYTES = 40L * 1024L * 1024L
     private val diskLock = Any()
 
     private fun cacheDir(ctx: Context): File = File(ctx.cacheDir, "terrarium_dem").apply { mkdirs() }
@@ -88,12 +88,12 @@ object VtmTerrariumCache {
 class VtmHillshadeTileSource(
     private val context: Context,
     private val isDarkTheme: () -> Boolean
-) : TileSource(6, 13) {
+) : TileSource(6, 14) {
 
     override fun getDataSource(): ITileDataSource = object : ITileDataSource {
         override fun query(tile: MapTile, sink: ITileDataSink) {
             val z = tile.zoomLevel.toInt()
-            if (z < 6 || z > 13) {
+            if (z < 6 || z > 14) {
                 sink.completed(QueryResult.TILE_NOT_FOUND)
                 return
             }
@@ -110,7 +110,8 @@ class VtmHillshadeTileSource(
             try {
                 val w = src.width
                 val h = src.height
-                val n = 64
+                // Full tile resolution: a 64 px result was stretched up to 11x on screen.
+                val n = 256
                 val pixels = IntArray(w * h)
                 src.getPixels(pixels, 0, w, 0, 0, w, h)
                 val elev = decodeTerrariumGrid(pixels, w, h, n)
@@ -186,7 +187,7 @@ class VtmContourLayer(
     private val executor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "terrasync-vtm-contours").apply { priority = Thread.MIN_PRIORITY; isDaemon = true }
     }
-    private val gridCache = LruCache<String, TileGrid>(16)
+    private val gridCache = LruCache<String, TileGrid>(24)
     private val seq = AtomicInteger(0)
     private var pendingRunnable: Runnable? = null
     private var lastViewportKey = ""
@@ -228,16 +229,26 @@ class VtmContourLayer(
     }
 
     private fun triggerUpdate(lat: Double, lng: Double, zoom: Double) {
-        val tileZ = if (zoom >= 12.6) 11 else 10
+        val tileZ = when {
+            zoom >= 14.0 -> 12
+            zoom >= 12.6 -> 11
+            else -> 10
+        }
         val cx = lngToTileX(lng, tileZ)
         val cy = latToTileY(lat, tileZ)
-        val tiles = listOf(
-            Triple(tileZ, cx, cy),
-            Triple(tileZ, (cx + 1).coerceAtMost((1 shl tileZ) - 1), cy),
-            Triple(tileZ, cx, (cy + 1).coerceAtMost((1 shl tileZ) - 1)),
-            Triple(tileZ, (cx - 1).coerceAtLeast(0), cy)
-        ).distinct()
-        val step = if (zoom >= 13.0) 100 else 200
+        val maxIdx = (1 shl tileZ) - 1
+        // The 3 x 3 block around the centre tile, so the top edge and corners of the screen get contours too.
+        val tiles = LinkedHashSet<Triple<Int, Int, Int>>(12)
+        for (dy in -1..1) {
+            for (dx in -1..1) {
+                tiles.add(Triple(tileZ, (cx + dx).coerceIn(0, maxIdx), (cy + dy).coerceIn(0, maxIdx)))
+            }
+        }
+        val step = when {
+            zoom >= 15.0 -> 50
+            zoom >= 13.0 -> 100
+            else -> 200
+        }
         val vpKey = "${tiles.joinToString(",")}|$step"
         if (vpKey == lastViewportKey) return
 
@@ -282,7 +293,7 @@ class VtmContourLayer(
             if (w <= 0 || h <= 0) return null
             val pixels = IntArray(w * h)
             bmp.getPixels(pixels, 0, w, 0, 0, w, h)
-            val n = 36
+            val n = 80
             val elev = decodeTerrariumGrid(pixels, w, h, n)
             TileGrid(z, x, y, n, elev).also { g -> synchronized(gridCache) { gridCache.put(key, g) } }
         } finally {
@@ -344,6 +355,10 @@ class VtmContourLayer(
 
         override fun update(v: GLViewport) { if (!isReady) setReady(true) }
 
+        private fun setPremultipliedColor(r: Float, g: Float, b: Float, a: Float) {
+            GLES20.glUniform4f(uColor, r * a, g * a, b * a, a)
+        }
+
         override fun render(v: GLViewport) {
             val list = synchronized(lock) { batches }
             if (list.isEmpty() || !ensureProgram()) return
@@ -361,13 +376,14 @@ class VtmContourLayer(
 
             for (b in list) {
                 GLES20.glUniform2f(uOrigin, ((b.anchorX - v.pos.x) * worldScale).toFloat(), ((b.anchorY - v.pos.y) * worldScale).toFloat())
+                // VTM blends with (GL_ONE, GL_ONE_MINUS_SRC_ALPHA), so colours must be premultiplied by alpha.
                 if (b.isMajor) {
-                    if (dark) GLES20.glUniform4f(uColor, 0.369f, 0.482f, 0.392f, 0.55f)
-                    else GLES20.glUniform4f(uColor, 0.431f, 0.533f, 0.357f, 0.58f)
+                    if (dark) setPremultipliedColor(0.369f, 0.482f, 0.392f, 0.55f)
+                    else setPremultipliedColor(0.431f, 0.533f, 0.357f, 0.58f)
                     GLES20.glLineWidth((1.5f * density).coerceIn(1.5f, 4.5f))
                 } else {
-                    if (dark) GLES20.glUniform4f(uColor, 0.275f, 0.365f, 0.298f, 0.36f)
-                    else GLES20.glUniform4f(uColor, 0.561f, 0.647f, 0.490f, 0.38f)
+                    if (dark) setPremultipliedColor(0.275f, 0.365f, 0.298f, 0.36f)
+                    else setPremultipliedColor(0.561f, 0.647f, 0.490f, 0.38f)
                     GLES20.glLineWidth((0.9f * density).coerceIn(1.0f, 2.8f))
                 }
                 b.buf.position(0)

@@ -58,11 +58,13 @@ class VtmGpuPinLayer(
             return
         }
 
-        val ax = MercatorProjection.longitudeToX(pins[0].lng)
-        val ay = MercatorProjection.latitudeToY(pins[0].lat)
-        val floats = FloatArray(pins.size * 3)
+        // Draw northern pins first so a pin further south (lower on screen) overlaps the one behind it.
+        val ordered = pins.sortedByDescending { it.lat }
+        val ax = MercatorProjection.longitudeToX(ordered[0].lng)
+        val ay = MercatorProjection.latitudeToY(ordered[0].lat)
+        val floats = FloatArray(ordered.size * 3)
         var j = 0
-        for (p in pins) {
+        for (p in ordered) {
             val mx = MercatorProjection.longitudeToX(p.lng)
             val my = MercatorProjection.latitudeToY(p.lat)
             floats[j++] = (mx - ax).toFloat()

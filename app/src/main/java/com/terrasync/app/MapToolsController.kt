@@ -485,8 +485,8 @@ class MapToolsController(
         }
     }
 
-    fun centerUpperHalf(target: LatLng, zoom: Double, @Suppress("UNUSED_PARAMETER") bottomPadDp: Int = 270) {
-        getBackend()?.setCamera(target.latitude, target.longitude, zoom, animate = true)
+    fun centerUpperHalf(target: LatLng, zoom: Double, bottomPadDp: Int = 270) {
+        getBackend()?.setCameraAboveInset(target.latitude, target.longitude, zoom, dp(bottomPadDp), animate = true)
     }
 
     fun resetMapPadding() {}

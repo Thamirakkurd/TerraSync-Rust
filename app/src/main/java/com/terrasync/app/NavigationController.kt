@@ -455,7 +455,7 @@ class NavigationController(
         showInScreenSheet(310, true, true)
     }
 
-    fun moveCameraForNavigation(loc: Location, @Suppress("UNUSED_PARAMETER") durationMs: Int = 500) {
+    fun moveCameraForNavigation(loc: Location, durationMs: Int = 500) {
         if (!isActivityResumed()) return
         val b = getBackend() ?: return
         val speedKmh = if (loc.hasSpeed()) loc.speed * 3.6f else 0f
@@ -469,7 +469,10 @@ class NavigationController(
             gpsController.displayedBearing != 0f -> gpsController.displayedBearing
             else -> -b.getBearing().toFloat()
         }
-        b.setNavigationCamera(loc.latitude, loc.longitude, camBearing, 42f, targetZoom)
+        // Glide for slightly longer than the ~600 ms GPS interval so the camera never stops between
+        // fixes; each new fix restarts the glide from wherever the camera is.
+        val glideMs = durationMs.coerceAtLeast(800).toLong()
+        b.animateNavigationCamera(loc.latitude, loc.longitude, camBearing, 42f, targetZoom, glideMs)
     }
 
     private fun formatNavInstructionBidi(raw: String): String {

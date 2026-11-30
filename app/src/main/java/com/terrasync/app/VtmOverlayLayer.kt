@@ -401,7 +401,9 @@ class VtmOverlayLayer(
                 )
                 GLES20.glUniform4f(uColor, 0.114f, 0.475f, 0.945f, 1.0f) // #1D79F1
                 GLES20.glUniform1f(uMode, 2.0f)
-                val relBearing = Math.toRadians((gpsBearing - v.pos.bearing).toDouble()).toFloat()
+                // VTM map bearing is the negative of a compass heading, so the arrow's on-screen
+                // angle is heading + map bearing (0 when the map is heading-up).
+                val relBearing = Math.toRadians((gpsBearing + v.pos.bearing).toDouble()).toFloat()
                 GLES20.glUniform1f(uAngle, relBearing)
                 GLES20.glUniform1f(uPointSize, (30f * density).coerceIn(28f, 96f))
                 GLES20.glVertexAttribPointer(aRelPos, 2, GLES20.GL_FLOAT, false, 8, gpsBuf)

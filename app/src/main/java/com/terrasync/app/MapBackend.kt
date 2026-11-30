@@ -12,7 +12,12 @@ interface MapBackend {
     fun syncOverlays() {}
     fun setSelectedCoordinate(lat: Double?, lng: Double?) {}
     fun setCamera(lat: Double, lng: Double, zoom: Double, animate: Boolean = false)
+    /** Centers [lat]/[lng] in the part of the map left visible above a bottom sheet of [bottomInsetPx]. */
+    fun setCameraAboveInset(lat: Double, lng: Double, zoom: Double, bottomInsetPx: Int, animate: Boolean = true) =
+        setCamera(lat, lng, zoom, animate)
     fun setNavigationCamera(lat: Double, lng: Double, bearing: Float, tilt: Float, zoom: Double) {}
+    fun animateNavigationCamera(lat: Double, lng: Double, bearing: Float, tilt: Float, zoom: Double, durationMs: Long) =
+        setNavigationCamera(lat, lng, bearing, tilt, zoom)
     fun invalidatePinStyle() {}
     fun reloadOfflineMap() {}
     fun zoomToBounds(minLat: Double, maxLat: Double, minLng: Double, maxLng: Double) {}
