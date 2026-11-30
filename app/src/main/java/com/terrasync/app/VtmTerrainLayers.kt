@@ -120,20 +120,7 @@ class VtmHillshadeTileSource(
                 val n = 64
                 val pixels = IntArray(w * h)
                 src.getPixels(pixels, 0, w, 0, 0, w, h)
-                val elev = RustCoreBridge.decodeTerrariumGrid(pixels, w, h, n) ?: FloatArray((n + 1) * (n + 1)).also { arr ->
-                    for (gy in 0..n) {
-                        val py = ((gy * (h - 1)) / n).coerceIn(0, h - 1)
-                        val rowOff = py * w
-                        for (gx in 0..n) {
-                            val px = ((gx * (w - 1)) / n).coerceIn(0, w - 1)
-                            val pxVal = pixels[rowOff + px]
-                            val r = (pxVal shr 16) and 0xFF
-                            val g = (pxVal shr 8) and 0xFF
-                            val b = pxVal and 0xFF
-                            arr[gy * (n + 1) + gx] = (r * 256f + g + b / 256f) - 32768f
-                        }
-                    }
-                }
+                val elev = decodeTerrarium(pixels, w, h, n)
                 val outBmp = renderHillshadeBitmap(elev, n, z, isDarkTheme())
                 sink.setTileImage(AndroidBitmap(outBmp))
                 sink.completed(QueryResult.SUCCESS)
@@ -150,6 +137,23 @@ class VtmHillshadeTileSource(
 
     override fun open(): OpenResult = OpenResult.SUCCESS
     override fun close() {}
+
+    
+    private fun decodeTerrarium(pixels: IntArray, w: Int, h: Int, n: Int): FloatArray =
+        FloatArray((n + 1) * (n + 1)).apply {
+            for (gy in 0..n) {
+                val py = ((gy * (h - 1)) / n).coerceIn(0, h - 1)
+                val rowOff = py * w
+                for (gx in 0..n) {
+                    val px = ((gx * (w - 1)) / n).coerceIn(0, w - 1)
+                    val pxVal = pixels[rowOff + px]
+                    val r = (pxVal shr 16) and 0xFF
+                    val g = (pxVal shr 8) and 0xFF
+                    val b = pxVal and 0xFF
+                    this[gy * (n + 1) + gx] = (r * 256f + g + b / 256f) - 32768f
+                }
+            }
+        }
 
     private fun renderHillshadeBitmap(elev: FloatArray, n: Int, z: Int, dark: Boolean): Bitmap {
         val stride = n + 1
@@ -307,7 +311,7 @@ class VtmContourLayer(
             val pixels = IntArray(w * h)
             bmp.getPixels(pixels, 0, w, 0, 0, w, h)
             val n = 36
-            val elev = RustCoreBridge.decodeTerrariumGrid(pixels, w, h, n) ?: return null
+            val elev = decodeTerrarium(pixels, w, h, n)
             TileGrid(z, x, y, n, elev).also { g -> synchronized(gridCache) { gridCache.put(key, g) } }
         } finally {
             if (!bmp.isRecycled) bmp.recycle()
