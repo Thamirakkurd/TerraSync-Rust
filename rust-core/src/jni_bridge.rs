@@ -1,5 +1,5 @@
 use jni::objects::{JByteArray, JByteBuffer, JClass, JDoubleArray, JFloatArray, JIntArray, JString};
-use jni::sys::{jboolean, jbyteArray, jdouble, jdoubleArray, jfloat, jfloatArray, jint, jlong, jsize};
+use jni::sys::{jboolean, jbyteArray, jdouble, jdoubleArray, jfloat, jfloatArray, jint, jintArray, jlong, jsize};
 use jni::JNIEnv;
 
 #[no_mangle]
@@ -668,15 +668,18 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeDecodeMvt<'lo
     match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
 }
 
-/// Stores the visible pins for the GPU pin layer; returns [anchorX, anchorY] (Web Mercator)
-/// or null when there are none. `slots`: 0 Done, 1 Issue, 2 Pending.
+/// Stores the visible pins for the GPU pin layer as Kotlin's list number `generation`;
+/// returns [anchorX, anchorY] (Web Mercator) or null when there are none.
+/// `slots`: 0 Done, 1 Issue, 2 Pending; `named`: 1 when the pin has a name to label.
 #[no_mangle]
 pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeSetRenderPins<'local>(
     env: JNIEnv<'local>,
     _class: JClass<'local>,
+    generation: jint,
     lat: JDoubleArray<'local>,
     lng: JDoubleArray<'local>,
     slots: JByteArray<'local>,
+    named: JByteArray<'local>,
 ) -> jdoubleArray {
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let n = env.get_array_length(&lat).ok()? as usize;
@@ -688,7 +691,8 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeSetRenderPins
             env.get_double_array_region(&lng, 0, &mut lo).ok()?;
         }
         let sl = env.convert_byte_array(&slots).ok()?;
-        if crate::pin_render::set_pins(&la, &lo, &sl) == 0 { return None; }
+        let nm = env.convert_byte_array(&named).ok()?;
+        if crate::pin_render::set_pins(generation, &la, &lo, &sl, &nm) == 0 { return None; }
         let (ax, ay) = crate::pin_render::anchor()?;
         let arr = env.new_double_array(2).ok()?;
         env.set_double_array_region(&arr, 0, &[ax, ay]).ok()?;
@@ -724,4 +728,51 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeClearRenderPi
     _class: JClass,
 ) {
     let _ = std::panic::catch_unwind(crate::pin_render::clear);
+}
+
+/// The pin under a tap: its index in Kotlin's list number `generation`, -1 when none is
+/// within `radius_m`, -2 when the stored pins are another list (Kotlin then scans itself).
+#[no_mangle]
+pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativePinHitTest(
+    _env: JNIEnv,
+    _class: JClass,
+    generation: jint,
+    lat: jdouble,
+    lng: jdouble,
+    radius_m: jdouble,
+) -> jint {
+    let result = std::panic::catch_unwind(|| crate::pin_render::hit_test(generation, lat, lng, radius_m));
+    match result {
+        Ok(Ok(Some(i))) => i as jint,
+        Ok(Ok(None)) => -1,
+        _ => -2,
+    }
+}
+
+/// Indices (in Kotlin's list number `generation`) of the named pins inside the lat/lng box,
+/// nearest to the centre point first; null when the stored pins are another list.
+#[no_mangle]
+pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativePinLabelCandidates<'local>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    generation: jint,
+    min_lat: jdouble,
+    max_lat: jdouble,
+    min_lng: jdouble,
+    max_lng: jdouble,
+    center_lat: jdouble,
+    center_lng: jdouble,
+) -> jintArray {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        let found = crate::pin_render::label_candidates(
+            generation, min_lat, max_lat, min_lng, max_lng, center_lat, center_lng,
+        ).ok()?;
+        let ints: Vec<jint> = found.iter().map(|&i| i as jint).collect();
+        let arr = env.new_int_array(ints.len() as jsize).ok()?;
+        if !ints.is_empty() {
+            env.set_int_array_region(&arr, 0, &ints).ok()?;
+        }
+        Some(arr.into_raw())
+    }));
+    match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
 }

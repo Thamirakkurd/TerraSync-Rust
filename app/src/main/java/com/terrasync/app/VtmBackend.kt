@@ -491,7 +491,7 @@ class VtmBackend(
         val labels = pinLabels ?: return
         runCatching {
             labels.update(
-                pinLayer?.pins ?: emptyList(),
+                pinLayer,
                 DevicePrefs.isShowBookmarkTitles(context),
                 getSelectedPin()?.id
             )
@@ -905,22 +905,40 @@ class VtmBackend(
             return mv.width to mv.height
         }
 
-        private var labelsHiddenFor: Pair<Boolean, Boolean>? = null
+        /** Layers a check switched off, by check, to switch back on afterwards. */
+        private val hiddenForCheck = HashMap<String, List<Layer>>()
 
-        override fun perfSetMapLabels(on: Boolean) {
-            if (!on) {
-                if (labelsHiddenFor == null) {
-                    labelsHiddenFor = (onlineLabelLayer?.isEnabled == true) to (labelLayer?.isEnabled == true)
-                }
-                onlineLabelLayer?.isEnabled = false
-                labelLayer?.isEnabled = false
-            } else {
-                val saved = labelsHiddenFor ?: return
-                labelsHiddenFor = null
-                onlineLabelLayer?.isEnabled = saved.first
-                labelLayer?.isEnabled = saved.second
-            }
+        private fun hideForCheck(key: String, layers: List<Layer?>) {
+            if (hiddenForCheck.containsKey(key)) return
+            val hidden = layers.filterNotNull().filter { it.isEnabled }
+            hidden.forEach { it.isEnabled = false }
+            hiddenForCheck[key] = hidden
             vtmMapView?.map()?.updateMap(true)
+        }
+
+        private fun showAfterCheck(key: String) {
+            val hidden = hiddenForCheck.remove(key) ?: return
+            hidden.forEach { it.isEnabled = true }
+            vtmMapView?.map()?.updateMap(true)
+        }
+
+        override fun perfSetPinsVisible(on: Boolean) {
+            if (on) showAfterCheck("pins") else hideForCheck("pins", listOf(pinLayer, pinLabels?.layer))
+        }
+
+        override fun perfSetMapVisible(on: Boolean) {
+            if (on) {
+                showAfterCheck("map")
+            } else {
+                hideForCheck(
+                    "map",
+                    listOf(
+                        onlineVectorLayer, onlineBuildingLayer, onlineLabelLayer,
+                        offlineVectorLayer, buildingLayer, labelLayer,
+                        satLayer, hillshadeLayer, contourLayer, contourLayer?.labelLayer
+                    )
+                )
+            }
         }
 
         override fun perfMapMode(): String = when {

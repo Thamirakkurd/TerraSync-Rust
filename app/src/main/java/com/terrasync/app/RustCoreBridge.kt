@@ -24,9 +24,13 @@ object RustCoreBridge {
 
     @JvmStatic private external fun nativePing(): Int
     @JvmStatic private external fun nativeDecodeMvt(data: ByteArray, locale: String?, tileSize: Int): ByteArray?
-    @JvmStatic private external fun nativeSetRenderPins(lat: DoubleArray, lng: DoubleArray, slots: ByteArray): DoubleArray?
+    @JvmStatic private external fun nativeSetRenderPins(generation: Int, lat: DoubleArray, lng: DoubleArray, slots: ByteArray, named: ByteArray): DoubleArray?
     @JvmStatic private external fun nativeBuildPinVertices(bearingDeg: Float, out: ByteBuffer): Int
     @JvmStatic private external fun nativeClearRenderPins()
+    @JvmStatic private external fun nativePinHitTest(generation: Int, lat: Double, lng: Double, radiusM: Double): Int
+    @JvmStatic private external fun nativePinLabelCandidates(
+        generation: Int, minLat: Double, maxLat: Double, minLng: Double, maxLng: Double, centerLat: Double, centerLng: Double
+    ): IntArray?
     @JvmStatic private external fun nativeDecodePolyline6(encoded: String): ByteArray?
     @JvmStatic private external fun nativeLoadNavRoute(routeId: Long, coordsLngLat: DoubleArray): Boolean
     @JvmStatic private external fun nativeTrackNavRoute(routeId: Long, expectedLen: Int, lat: Double, lng: Double, lastSegIdx: Int): ByteArray?
@@ -112,13 +116,38 @@ object RustCoreBridge {
     }
 
     /**
-     * Pins for the GPU pin layer (rust-core/src/pin_render.rs). Returns the anchor
+     * Pins for the GPU pin layer (rust-core/src/pin_render.rs), stored as the layer's list
+     * number [generation]. [named]: 1 when the pin has a name to label. Returns the anchor
      * (Web-Mercator x, y) their vertex positions are relative to, or null when empty or failed.
      */
-    fun setRenderPins(lat: DoubleArray, lng: DoubleArray, slots: ByteArray): DoubleArray? {
+    fun setRenderPins(generation: Int, lat: DoubleArray, lng: DoubleArray, slots: ByteArray, named: ByteArray): DoubleArray? {
         if (!loaded) return null
-        return runCatching { nativeSetRenderPins(lat, lng, slots) }.getOrNull()
+        return runCatching { nativeSetRenderPins(generation, lat, lng, slots, named) }.getOrNull()
     }
+
+    /**
+     * Pin under a tap among the stored pins: its index in list [generation], -1 when none is
+     * within [radiusM], or [PIN_LIST_NOT_READY] when Rust holds another list (scan in Kotlin).
+     */
+    fun pinHitTest(generation: Int, lat: Double, lng: Double, radiusM: Double): Int {
+        if (!loaded) return PIN_LIST_NOT_READY
+        return runCatching { nativePinHitTest(generation, lat, lng, radiusM) }.getOrDefault(PIN_LIST_NOT_READY)
+    }
+
+    /**
+     * Indices in list [generation] of the named pins inside the box, nearest to the centre
+     * point first; null when Rust holds another list or failed.
+     */
+    fun pinLabelCandidates(
+        generation: Int, minLat: Double, maxLat: Double, minLng: Double, maxLng: Double, centerLat: Double, centerLng: Double
+    ): IntArray? {
+        if (!loaded) return null
+        return runCatching {
+            nativePinLabelCandidates(generation, minLat, maxLat, minLng, maxLng, centerLat, centerLng)
+        }.getOrNull()
+    }
+
+    const val PIN_LIST_NOT_READY = -2
 
     /** Writes the stored pins' quads, sorted for [bearingDeg], into a direct buffer; pin count or -1. */
     fun buildPinVertices(bearingDeg: Float, out: ByteBuffer): Int {

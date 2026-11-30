@@ -18,7 +18,7 @@ import java.nio.FloatBuffer
 import kotlin.math.abs
 
 /**
- * Draws every visible pin in one GPU call.
+ * Draws every visible pin in one GPU call, from a copy kept in graphics memory.
  *
  * Each pin is a screen-aligned quad (two triangles) sized in pixels and anchored on its
  * coordinate. Quads replace the earlier GL_POINTS sprites: OpenGL ES drops a whole point
@@ -81,6 +81,8 @@ class VtmGpuPinLayer(
     private val dataLock = Any()
     private var vertexBuffer: FloatBuffer? = null
     private var pinCount: Int = 0
+    /** Bumped under [dataLock] whenever [vertexBuffer] or [pinCount] change. */
+    private var dataVersion: Int = 0
     private var anchorX: Double = 0.0
     private var anchorY: Double = 0.0
     private val haloBuffer: FloatBuffer = ByteBuffer.allocateDirect(VERTICES_PER_PIN * STRIDE_BYTES)
@@ -121,6 +123,12 @@ class VtmGpuPinLayer(
     // direct buffers (front is drawn, back is written), so turning the map allocates nothing. ---
     private val useRust = RustCoreBridge.isAvailable()
     private val pinsSeq = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** A pin list and its number; Rust answers taps and label picks only for that number. */
+    private class RustPinSet(val seq: Int, val pins: List<PinItem>)
+
+    /** Last list handed to Rust (set on the main thread together with [currentPins]). */
+    @Volatile private var rustSet: RustPinSet? = null
     private val bearingBuildQueued = java.util.concurrent.atomic.AtomicBoolean(false)
     private val rustBytes = arrayOfNulls<ByteBuffer>(2)
     private val rustFloats = arrayOfNulls<FloatBuffer>(2)
@@ -139,6 +147,7 @@ class VtmGpuPinLayer(
             synchronized(dataLock) {
                 vertexBuffer = null
                 pinCount = 0
+                dataVersion++
             }
             mMap.updateMap(false)
             return
@@ -180,10 +189,12 @@ class VtmGpuPinLayer(
     private fun setPinsRust(pins: List<PinItem>) {
         currentPins = pins
         val seq = pinsSeq.incrementAndGet()
+        rustSet = RustPinSet(seq, pins)
         val n = pins.size
         val lat = DoubleArray(n)
         val lng = DoubleArray(n)
         val slots = ByteArray(n)
+        val named = ByteArray(n)
         for (i in 0 until n) {
             val p = pins[i]
             lat[i] = p.lat
@@ -193,6 +204,7 @@ class VtmGpuPinLayer(
                 PinStatus.ISSUE -> 1
                 PinStatus.PENDING -> 2
             }
+            named[i] = if (p.name.isBlank()) 0 else 1
         }
         runCatching {
             orderExecutor.execute {
@@ -202,7 +214,7 @@ class VtmGpuPinLayer(
                     RustCoreBridge.clearRenderPins()
                     null
                 } else {
-                    RustCoreBridge.setRenderPins(lat, lng, slots)
+                    RustCoreBridge.setRenderPins(seq, lat, lng, slots, named)
                 }
                 rustBuild()
             }
@@ -216,6 +228,7 @@ class VtmGpuPinLayer(
             synchronized(dataLock) {
                 vertexBuffer = null
                 pinCount = 0
+                dataVersion++
             }
             mMap.updateMap(false)
             return
@@ -236,6 +249,7 @@ class VtmGpuPinLayer(
             vertexBuffer = rustFloats[back]
             pinCount = count
             rustFront = back
+            dataVersion++
         }
         mMap.updateMap(false)
     }
@@ -254,6 +268,7 @@ class VtmGpuPinLayer(
             anchorY = built.ay
             vertexBuffer = built.buf
             pinCount = built.count
+            dataVersion++
         }
         mMap.updateMap(false)
     }
@@ -342,6 +357,14 @@ class VtmGpuPinLayer(
         // Offset tap slightly downward because pin body rises above its bottom tip
         val tapGeo = mMap.viewport().fromScreenPoint(screenX, screenY + 10f * density) ?: return null
         val radiusM = (26f * density * mpp).coerceAtLeast(12.0)
+        // Rust (pin_render.rs) looks only near the tap, through a latitude index. While it is
+        // still storing a newer list, the scan below answers instead (same rules).
+        val set = rustSet
+        if (useRust && set != null && set.pins === pins) {
+            val idx = RustCoreBridge.pinHitTest(set.seq, tapGeo.latitude, tapGeo.longitude, radiusM)
+            if (idx == -1) return null
+            if (idx >= 0) pins.getOrNull(idx)?.let { return it }
+        }
         val latTol = radiusM / 110_540.0
         val lngTol = radiusM / (111_320.0 * kotlin.math.cos(Math.toRadians(tapGeo.latitude)).coerceAtLeast(0.2))
 
@@ -356,6 +379,24 @@ class VtmGpuPinLayer(
             }
         }
         return bestPin
+    }
+
+    /**
+     * Named pins inside the lat/lng box, nearest to the centre point first, picked by Rust
+     * (pin_render.rs) for the name labels; null when Rust is not ready (the labels then scan
+     * [pins] themselves).
+     */
+    fun namedPinsNearestFirst(
+        minLat: Double, maxLat: Double, minLng: Double, maxLng: Double, centerLat: Double, centerLng: Double
+    ): List<PinItem>? {
+        if (!useRust) return null
+        val set = rustSet ?: return null
+        if (set.pins !== currentPins) return null
+        val idx = RustCoreBridge.pinLabelCandidates(set.seq, minLat, maxLat, minLng, maxLng, centerLat, centerLng)
+            ?: return null
+        val out = ArrayList<PinItem>(idx.size)
+        for (i in idx) out.add(set.pins.getOrNull(i) ?: return null)
+        return out
     }
 
     /**
@@ -448,6 +489,11 @@ class VtmGpuPinLayer(
         private var aRelPos = -1
         private var aCorner = -1
         private var aSlot = -1
+
+        // Graphics-memory copy of the pins' vertices: see bindPinVbo().
+        private var vboId = 0
+        private var vboVersion = -1
+        private var vboFailed = false
 
         private fun ensureAtlasTexture() {
             if (textureId != 0 && !atlasDirty) return
@@ -589,6 +635,49 @@ class VtmGpuPinLayer(
             buf.position(0)
         }
 
+        /**
+         * Draws the pins from a copy in graphics memory, sent again only when the pins or their
+         * 15° draw order change. Drawn straight from the app's memory, the driver copied every
+         * pin's vertices (120 bytes each), on screen or not, on every frame.
+         * Call under [dataLock]. False when the copy can't be used: then draw the old way.
+         */
+        private fun bindPinVbo(buf: FloatBuffer, count: Int, version: Int): Boolean {
+            if (vboFailed) return false
+            if (vboId == 0) {
+                val ids = IntArray(1)
+                GLES20.glGenBuffers(1, ids, 0)
+                if (ids[0] == 0) {
+                    vboFailed = true
+                    return false
+                }
+                vboId = ids[0]
+            }
+            GLState.bindVertexBuffer(vboId)
+            if (vboVersion != version) {
+                // Clear errors left by earlier drawing, so the check below is about this upload.
+                for (k in 0 until 8) if (GLES20.glGetError() == GLES20.GL_NO_ERROR) break
+                buf.position(0)
+                // A whole new store each time, so frames still being drawn keep the old one.
+                GLES20.glBufferData(
+                    GLES20.GL_ARRAY_BUFFER, count * VERTICES_PER_PIN * STRIDE_BYTES, buf, GLES20.GL_STATIC_DRAW
+                )
+                if (GLES20.glGetError() != GLES20.GL_NO_ERROR) {
+                    // Out of graphics memory or refused: keep drawing the old way from now on.
+                    GLState.bindVertexBuffer(0)
+                    GLES20.glDeleteBuffers(1, intArrayOf(vboId), 0)
+                    vboId = 0
+                    vboVersion = -1
+                    vboFailed = true
+                    return false
+                }
+                vboVersion = version
+            }
+            GLES20.glVertexAttribPointer(aRelPos, 2, GLES20.GL_FLOAT, false, STRIDE_BYTES, 0)
+            GLES20.glVertexAttribPointer(aCorner, 2, GLES20.GL_FLOAT, false, STRIDE_BYTES, 8)
+            GLES20.glVertexAttribPointer(aSlot, 1, GLES20.GL_FLOAT, false, STRIDE_BYTES, 16)
+            return true
+        }
+
         override fun update(v: GLViewport) {
             if (!isReady) setReady(true)
         }
@@ -674,8 +763,13 @@ class VtmGpuPinLayer(
                         ((anchorX - v.pos.x) * worldScale).toFloat(),
                         ((anchorY - v.pos.y) * worldScale).toFloat()
                     )
-                    bindVertices(drawBuf)
+                    if (!bindPinVbo(drawBuf, drawCount, dataVersion)) {
+                        GLState.bindVertexBuffer(0)
+                        bindVertices(drawBuf)
+                    }
                     GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, drawCount * VERTICES_PER_PIN)
+                    // The halo and the selected pin are drawn from the app's memory.
+                    GLState.bindVertexBuffer(0)
                 }
             }
 

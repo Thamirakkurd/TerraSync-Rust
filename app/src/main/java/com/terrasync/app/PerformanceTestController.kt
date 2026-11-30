@@ -110,7 +110,8 @@ class PerformanceTestController(
         handler.removeCallbacksAndMessages(null)
         val host = getBackend()?.perfHost()
         host?.perfStopFrames()
-        host?.perfSetMapLabels(true)
+        host?.perfSetPinsVisible(true)
+        host?.perfSetMapVisible(true)
         restoreCamera(host)
         if (isActivityAlive()) toast(message)
     }
@@ -137,6 +138,7 @@ class PerformanceTestController(
         )
         val pins = getVisiblePins()
         val host = getBackend()?.perfHost()
+        var allPins: Phase? = null
         if (pins.isNotEmpty() && host != null) {
             var minLat = 90.0; var maxLat = -90.0; var minLng = 180.0; var maxLng = -180.0
             for (p in pins) {
@@ -152,27 +154,36 @@ class PerformanceTestController(
                 val zoom = z.coerceAtMost(16.0)
                 // Pan a quarter of the visible width and back.
                 val span = (maxLng - minLng).coerceAtLeast(0.002) * 0.25
-                out += Phase(
+                val phase = Phase(
                     "All pins on screen (${String.format(Locale.US, "%,d", pins.size)})",
                     Step(cLat, cLng, zoom, 0f, 0), 2_000,
                     listOf(Step(cLat, cLng + span, zoom, 0f, 2_500), Step(cLat, cLng, zoom, 0f, 2_500))
                 )
+                allPins = phase
+                out += phase
             }
         }
-        // Checks to find what slows turning the map: the same turn closer in (fewer things on
-        // screen), and the same turn with the map's own text labels hidden.
+        // Checks to see where the time goes: the "All pins" view with only the map, then with
+        // only the pins, and the turn with the map hidden.
         if (host != null) {
+            allPins?.let { phase ->
+                out += phase.copy(
+                    name = "Check: all pins view, pins hidden", settleMs = 1_500, check = true,
+                    before = { host.perfSetPinsVisible(false) },
+                    after = { host.perfSetPinsVisible(true) }
+                )
+                out += phase.copy(
+                    name = "Check: all pins view, map hidden", settleMs = 1_500, check = true,
+                    before = { host.perfSetMapVisible(false) },
+                    after = { host.perfSetMapVisible(true) }
+                )
+            }
             out += Phase(
-                "Check: rotate at street zoom", Step(lat, lng, 17.5, 0f, 0), 1_500,
-                listOf(Step(lat, lng, 17.5, 170f, 2_500), Step(lat, lng, 17.5, 0f, 2_500)),
-                check = true
-            )
-            out += Phase(
-                "Check: rotate, map labels off", Step(lat, lng, 16.5, 0f, 0), 1_500,
+                "Check: rotate, map hidden", Step(lat, lng, 16.5, 0f, 0), 1_500,
                 listOf(Step(lat, lng, 16.5, 170f, 2_500), Step(lat, lng, 16.5, 0f, 2_500)),
                 check = true,
-                before = { host.perfSetMapLabels(false) },
-                after = { host.perfSetMapLabels(true) }
+                before = { host.perfSetMapVisible(false) },
+                after = { host.perfSetMapVisible(true) }
             )
         }
         return out

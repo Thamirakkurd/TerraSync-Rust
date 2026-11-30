@@ -26,7 +26,9 @@ import kotlin.math.min
  *
  * Labels are chosen when the camera settles: pins inside the view, nearest to the screen
  * centre first, skipping any label that would overlap one already placed, up to [MAX_LABELS].
- * They are drawn by VTM as billboard markers, so they move with the map without lag.
+ * Rust (pin_render.rs, through [VtmGpuPinLayer.namedPinsNearestFirst]) lists the named pins
+ * in view in that order. They are drawn by VTM as billboard markers, so they move with the
+ * map without lag.
  */
 class VtmPinLabelLayer(
     private val context: Context,
@@ -74,7 +76,8 @@ class VtmPinLabelLayer(
     }
 
     /** Call on the main thread when the camera settles or the pins change. */
-    fun update(pins: List<PinItem>, enabled: Boolean, selectedId: String?) {
+    fun update(pinLayer: VtmGpuPinLayer?, enabled: Boolean, selectedId: String?) {
+        val pins = pinLayer?.pins.orEmpty()
         if (!enabled || pins.isEmpty()) {
             clear()
             return
@@ -103,32 +106,62 @@ class VtmPinLabelLayer(
 
         val cxScreen = w / 2f
         val cyScreen = h / 2f
-        val candidates = ArrayList<Triple<PinItem, Float, Float>>()
-        for (p in pins) {
-            if (p.lat < minLat || p.lat > maxLat || p.lng < minLng || p.lng > maxLng) continue
-            if (p.name.isBlank()) continue
-            vp.toScreenPoint(VtmGeoPoint(p.lat, p.lng), false, point)
-            val sx = point.x.toFloat()
-            val sy = point.y.toFloat()
-            if (sx < 0f || sx > w || sy < 0f || sy > h) continue
-            candidates.add(Triple(p, sx, sy))
-        }
-        candidates.sortBy { (p, sx, sy) ->
-            if (p.id == selectedId) -1f else (sx - cxScreen) * (sx - cxScreen) + (sy - cyScreen) * (sy - cyScreen)
-        }
-
         val dark = isDarkTheme()
         val placed = ArrayList<FloatArray>(MAX_LABELS)
         val chosen = ArrayList<Pair<PinItem, Bitmap>>(MAX_LABELS)
-        for ((p, sx, sy) in candidates) {
-            if (chosen.size >= MAX_LABELS) break
+
+        fun place(p: PinItem, sx: Float, sy: Float) {
             val bmp = labelBitmap(p, dark)
             val left = sx - bmp.width / 2f
             val top = sy
             val rect = floatArrayOf(left, top, left + bmp.width, top + bmp.height)
-            if (placed.any { r -> r[0] < rect[2] && rect[0] < r[2] && r[1] < rect[3] && rect[1] < r[3] }) continue
+            if (placed.any { r -> r[0] < rect[2] && rect[0] < r[2] && r[1] < rect[3] && rect[1] < r[3] }) return
             placed.add(rect)
             chosen.add(p to bmp)
+        }
+
+        // Named pins in the box, nearest to the screen centre first (Rust), or null.
+        val centre = vp.fromScreenPoint(cxScreen, cyScreen)
+        val nearest = if (centre == null) null else pinLayer?.namedPinsNearestFirst(
+            minLat, maxLat, minLng, maxLng, centre.latitude, centre.longitude
+        )
+        if (nearest != null && pos.tilt == 0f) {
+            // Flat map: nearest on the ground is nearest on screen, so this order is final and
+            // pins are put on screen only until the labels are full.
+            fun placeIfOnScreen(p: PinItem) {
+                vp.toScreenPoint(VtmGeoPoint(p.lat, p.lng), false, point)
+                val sx = point.x.toFloat()
+                val sy = point.y.toFloat()
+                if (sx < 0f || sx > w || sy < 0f || sy > h) return
+                place(p, sx, sy)
+            }
+            if (selectedId != null) {
+                for (p in nearest) if (p.id == selectedId) placeIfOnScreen(p)
+            }
+            for (p in nearest) {
+                if (chosen.size >= MAX_LABELS) break
+                if (p.id == selectedId) continue
+                placeIfOnScreen(p)
+            }
+        } else {
+            // Tilted map (navigation) or no Rust list: order by the actual screen distance.
+            val candidates = ArrayList<Triple<PinItem, Float, Float>>()
+            for (p in nearest ?: pins) {
+                if (p.lat < minLat || p.lat > maxLat || p.lng < minLng || p.lng > maxLng) continue
+                if (p.name.isBlank()) continue
+                vp.toScreenPoint(VtmGeoPoint(p.lat, p.lng), false, point)
+                val sx = point.x.toFloat()
+                val sy = point.y.toFloat()
+                if (sx < 0f || sx > w || sy < 0f || sy > h) continue
+                candidates.add(Triple(p, sx, sy))
+            }
+            candidates.sortBy { (p, sx, sy) ->
+                if (p.id == selectedId) -1f else (sx - cxScreen) * (sx - cxScreen) + (sy - cyScreen) * (sy - cyScreen)
+            }
+            for ((p, sx, sy) in candidates) {
+                if (chosen.size >= MAX_LABELS) break
+                place(p, sx, sy)
+            }
         }
 
         val key = buildString {
