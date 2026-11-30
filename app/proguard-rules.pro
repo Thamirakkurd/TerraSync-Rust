@@ -14,11 +14,6 @@
 
 # MapLibre GL, Firebase, AndroidX Car App & OkHttp bundle their own consumer rules;
 # keep MapLibre native/HTTP hooks surgically instead of blanket SDK wildcards.
--keepclasseswithmembers class org.maplibre.** {
-    native <methods>;
-}
--keep class org.maplibre.android.module.http.** { *; }
--dontwarn org.maplibre.**
 -dontwarn com.google.firebase.**
 -dontwarn androidx.car.app.**
 -dontwarn okhttp3.**

@@ -82,32 +82,6 @@ object RoutingEngine {
             .build()
     }
 
-    /**
-     * Dedicated high-concurrency HTTP/2 client for MapLibre live & offline tile/glyph downloads.
-     * Matches MapLibre Native's DEFAULT_MAXIMUM_CONCURRENT_REQUESTS (20) and wires
-     * [MapTileInterceptor] for local PMTiles serving, Kurdish MVT shaping, and bundled Kurdish SDF glyphs.
-     */
-    val mapTileOkHttpClient: OkHttpClient by lazy {
-        val dispatcher = Dispatcher().apply {
-            maxRequests = 64
-            maxRequestsPerHost = 20
-        }
-        OkHttpClient.Builder()
-            .dispatcher(dispatcher)
-            .connectionPool(ConnectionPool(20, 60, TimeUnit.SECONDS))
-            .retryOnConnectionFailure(true)
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(15, TimeUnit.SECONDS)
-            .addInterceptor { chain ->
-                val req = chain.request().newBuilder()
-                    .header("User-Agent", userAgent)
-                    .build()
-                chain.proceed(req)
-            }
-            .addInterceptor(MapTileInterceptor { appContext })
-            .build()
-    }
 
     private fun isNetworkAvailable(ctx: Context?): Boolean = NetworkState.hasValidatedInternet(ctx)
 

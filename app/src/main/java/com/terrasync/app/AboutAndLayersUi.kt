@@ -246,7 +246,7 @@ internal fun MainActivity.showMapLayersSheet() {
                     palette = p
                 ) { enabled ->
                     DevicePrefs.setHillshadeEnabled(this, enabled)
-                    map?.style?.let { st -> if (st.isFullyLoaded) applyHillshadeSettings(st) }
+                    loadMapStyle()
                 }
             )
             overlayCard.addView(
@@ -258,7 +258,7 @@ internal fun MainActivity.showMapLayersSheet() {
                     palette = p
                 ) { enabled ->
                     DevicePrefs.set3dBuildingsEnabled(this, enabled)
-                    map?.style?.let { st -> if (st.isFullyLoaded) apply3dBuildingsToggle(st) }
+                    loadMapStyle()
                 }
             )
             overlayCard.addView(
@@ -270,13 +270,7 @@ internal fun MainActivity.showMapLayersSheet() {
                     palette = p
                 ) { enabled ->
                     DevicePrefs.setContoursEnabled(this, enabled)
-                    val m = map
-                    val st = m?.style
-                    if (st != null && st.isFullyLoaded) {
-                        contourManager.attachLayers(st, isDarkMapUi(), enabled)
-                        contourManager.setVisible(st, enabled)
-                        if (enabled) contourManager.scheduleUpdate(m, true, mapStyleMode == MapStyleMode.VECTOR)
-                    }
+                    loadMapStyle()
                 }
             )
             listCol.addView(overlayCard)
@@ -313,7 +307,7 @@ internal fun MainActivity.buildAboutPage(): View {
         setTypeface(null, Typeface.BOLD)
     })
     heroText.addView(TextView(this).apply {
-        text = "Version ${getInstalledVersionName()} • " + if (RustCoreBridge.isAvailable()) "Rust Core + MapLibre GL" else "Kotlin + MapLibre GL"
+        text = "Version ${getInstalledVersionName()} • " + if (RustCoreBridge.isAvailable()) "Rust Core + Mapsforge VTM" else "Kotlin + Mapsforge VTM"
         textSize = 12.5f
         setTextColor(p.green)
         setTypeface(null, Typeface.BOLD)

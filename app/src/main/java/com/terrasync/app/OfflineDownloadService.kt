@@ -16,7 +16,6 @@ import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import org.maplibre.android.storage.FileSource
 
 class OfflineDownloadService : Service() {
 
@@ -51,7 +50,6 @@ class OfflineDownloadService : Service() {
     @Volatile private var lastNotifyMs = 0L
     @Volatile private var isStopping = false
     @Volatile private var isInForeground = false
-    @Volatile private var fileSourceActivated = false
 
     override fun onCreate() {
         super.onCreate()
@@ -59,10 +57,6 @@ class OfflineDownloadService : Service() {
         ensureChannel()
         offlineMaps.setServiceListener {
             handleManagerUpdate()
-        }
-        runCatching {
-            FileSource.getInstance(applicationContext).activate()
-            fileSourceActivated = true
         }
     }
 
@@ -110,10 +104,6 @@ class OfflineDownloadService : Service() {
         isInForeground = false
         if (::offlineMaps.isInitialized) {
             offlineMaps.setServiceListener(null)
-        }
-        if (fileSourceActivated) {
-            fileSourceActivated = false
-            runCatching { FileSource.getInstance(applicationContext).deactivate() }
         }
         super.onDestroy()
     }

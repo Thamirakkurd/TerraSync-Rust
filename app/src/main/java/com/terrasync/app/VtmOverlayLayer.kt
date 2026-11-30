@@ -217,6 +217,13 @@ class VtmOverlayLayer(
                         return;
                     }
                     vec2 p = gl_PointCoord * 2.0 - 1.0;
+                    if (u_mode > 2.5) {
+                        float r = length(p);
+                        if (r > 1.0) discard;
+                        float a = smoothstep(1.0, 0.72, r) * u_color.a;
+                        gl_FragColor = vec4(u_color.rgb, a);
+                        return;
+                    }
                     if (u_mode < 1.5) {
                         float r = length(p);
                         if (r > 1.0) discard;
@@ -369,9 +376,9 @@ class VtmOverlayLayer(
                     ((tx - v.pos.x) * worldScale).toFloat(),
                     ((ty - v.pos.y) * worldScale).toFloat()
                 )
-                GLES20.glUniform1f(uMode, 1.0f)
+                GLES20.glUniform1f(uMode, 3.0f)
                 GLES20.glVertexAttribPointer(aRelPos, 2, GLES20.GL_FLOAT, false, 8, gpsBuf)
-                GLES20.glUniform4f(uColor, 0.114f, 0.475f, 0.945f, 0.30f)
+                GLES20.glUniform4f(uColor, 0.114f, 0.475f, 0.945f, 0.32f)
                 GLES20.glUniform1f(uPointSize, (22f * density).coerceIn(24f, 64f))
                 GLES20.glDrawArrays(GLES20.GL_POINTS, 0, 1)
                 GLES20.glUniform4f(uColor, 0.114f, 0.475f, 0.945f, 1.0f)

@@ -121,7 +121,6 @@ dependencies {
     implementation("androidx.coordinatorlayout:coordinatorlayout:1.2.0")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("com.google.android.material:material:1.12.0")
-    implementation("org.maplibre.gl:android-sdk:13.7.1")
     implementation("org.mapsforge:vtm:0.25.0")
     implementation("org.mapsforge:vtm-android:0.25.0")
     implementation("org.mapsforge:vtm-http:0.25.0")

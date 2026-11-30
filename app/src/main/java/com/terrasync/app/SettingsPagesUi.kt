@@ -340,22 +340,6 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
         SettingsSection.MAP_SHADERS -> {
             val mapCard = DesignSystem.createGroupedCard(this, p, radiusDp = 16f, paddingHDp = 14, paddingVDp = 6)
 
-            addSegmentedBlock(
-                mapCard,
-                title = "Map Engine",
-                subtitle = "Switch between MapLibre GL and Mapsforge VTM Beta (restarts map)",
-                options = MapEngine.entries.map { it.id to it.label },
-                selectedId = DevicePrefs.getMapEngine(this).id,
-                activeColor = { p.accentPrimary }
-            ) { chosenId ->
-                val nextEngine = MapEngine.fromId(chosenId)
-                if (DevicePrefs.getMapEngine(this) != nextEngine) {
-                    DevicePrefs.setMapEngine(this, nextEngine)
-                    Toast.makeText(this, "Switching map engine to ${nextEngine.label}...", Toast.LENGTH_SHORT).show()
-                    recreate()
-                }
-            }
-            mapCard.addView(DesignSystem.createHairlineDivider(this, p))
 
             addSegmentedBlock(
                 mapCard,
@@ -401,7 +385,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 checked = DevicePrefs.isHillshadeEnabled(this)
             ) { enabled ->
                 DevicePrefs.setHillshadeEnabled(this, enabled)
-                map?.style?.let { st -> if (st.isFullyLoaded) applyHillshadeSettings(st) }
+                loadMapStyle()
             }
 
             mapCard.addView(DesignSystem.createHairlineDivider(this, p))
@@ -415,7 +399,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
             ) { id ->
                 val next = HillshadeIntensity.fromId(id)
                 DevicePrefs.setHillshadeIntensity(this, next)
-                map?.style?.let { st -> if (st.isFullyLoaded) applyHillshadeSettings(st) }
+                loadMapStyle()
             }
 
             addCardSwitch(
@@ -425,13 +409,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 checked = DevicePrefs.isContoursEnabled(this)
             ) { enabled ->
                 DevicePrefs.setContoursEnabled(this, enabled)
-                val m = map
-                val st = m?.style
-                if (st != null && st.isFullyLoaded) {
-                    contourManager.attachLayers(st, isDarkMapUi(), enabled)
-                    contourManager.setVisible(st, enabled)
-                    if (enabled) contourManager.scheduleUpdate(m, true, mapStyleMode == MapStyleMode.VECTOR)
-                }
+                loadMapStyle()
             }
 
             addCardSwitch(
@@ -441,8 +419,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 checked = DevicePrefs.is3dBuildingsEnabled(this)
             ) { enabled ->
                 DevicePrefs.set3dBuildingsEnabled(this, enabled)
-                if (activeMapEngine == MapEngine.VTM) loadMapStyle()
-                map?.style?.let { st -> if (st.isFullyLoaded) apply3dBuildingsToggle(st) }
+                loadMapStyle()
             }
 
             mapCard.addView(DesignSystem.createHairlineDivider(this, p))
@@ -550,12 +527,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                         syncPinStyleCards(popSelected = true)
                         DevicePrefs.setMapPinStyle(this, styleOption)
                         mapBackend?.invalidatePinStyle()
-                        map?.style?.let { st ->
-                            if (st.isFullyLoaded) {
-                                MapCartography.registerPinBitmaps(this, st)
-                                renderMapData()
-                            }
-                        }
+                        renderMapData()
                     }
                 }
                 pinCards += PinStyleCardUi(styleOption, styleCard, previewCluster, lblView)
@@ -594,7 +566,6 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 checked = DevicePrefs.isClusterDensePins(this)
             ) { enabled ->
                 DevicePrefs.setClusterDensePins(this, enabled)
-                lastPinsRenderKey = null
                 renderMapData()
             }
             body.addView(mapCard)
@@ -711,11 +682,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                         if (DevicePrefs.getMapLabelLanguage(this@buildSettingsSubPage) == lang) return@setOnClickListener
                         DevicePrefs.setMapLabelLanguage(this@buildSettingsSubPage, lang)
                         syncMapLangBtns(lang)
-                        map?.style?.let { st ->
-                            if (st.isFullyLoaded && mapStyleMode == MapStyleMode.VECTOR) {
-                                MapCartography.applyOrganicCartography(this@buildSettingsSubPage, st, isDarkMapUi())
-                            }
-                        }
+                        loadMapStyle()
                     }
                 }
                 mapLangBtns[lang] = btn
@@ -775,11 +742,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                         if (DevicePrefs.getPoiLabelBehavior(this@buildSettingsSubPage) == behavior) return@setOnClickListener
                         DevicePrefs.setPoiLabelBehavior(this@buildSettingsSubPage, behavior)
                         syncPoiBtns(behavior)
-                        map?.style?.let { st ->
-                            if (st.isFullyLoaded && mapStyleMode == MapStyleMode.VECTOR) {
-                                MapCartography.applyOrganicCartography(this@buildSettingsSubPage, st, isDarkMapUi())
-                            }
-                        }
+                        loadMapStyle()
                     }
                 }
                 poiBtns[behavior] = btn
@@ -1642,7 +1605,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
 
             aboutCard.addView(DesignSystem.createHairlineDivider(this, p))
             aboutCard.addView(TextView(this).apply {
-                text = "TerraSync v${getInstalledVersionName()} • ${DevicePrefs.getMapEngine(this@buildSettingsSubPage).label}"
+                text = "TerraSync v${getInstalledVersionName()} • Mapsforge VTM"
                 textSize = 14f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(txtPrimary)

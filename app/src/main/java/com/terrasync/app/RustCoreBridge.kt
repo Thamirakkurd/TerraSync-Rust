@@ -1,9 +1,6 @@
 package com.terrasync.app
 
 import android.location.Location
-import org.maplibre.geojson.Feature
-import org.maplibre.geojson.LineString
-import org.maplibre.geojson.Point
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
@@ -148,26 +145,30 @@ object RustCoreBridge {
         runCatching { nativeEvictPmTiles(path) }
     }
 
-    fun extractContours(
-        elev: FloatArray, z: Int, x: Int, y: Int, n: Int, step: Int, majorStep: Int, out: MutableList<Feature>
-    ): Boolean {
-        if (!loaded) return false
-        val payload = runCatching { nativeExtractContours(elev, z, x, y, n, step, majorStep) }.getOrNull() ?: return false
+    fun extractContourLines(
+        elev: FloatArray, z: Int, x: Int, y: Int, n: Int, step: Int, majorStep: Int
+    ): List<Triple<Boolean, Int, List<Pair<Double, Double>>>>? {
+        if (!loaded) return null
+        val payload = runCatching { nativeExtractContours(elev, z, x, y, n, step, majorStep) }.getOrNull() ?: return null
         return runCatching {
             val buf = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN)
             val lineCount = buf.int.coerceAtLeast(0)
+            val out = ArrayList<Triple<Boolean, Int, List<Pair<Double, Double>>>>(lineCount)
             repeat(lineCount) {
                 val isMajor = buf.get().toInt() != 0
                 val level = buf.int
                 val ptCount = buf.int.coerceAtLeast(0)
-                val pts = ArrayList<Point>(ptCount)
-                repeat(ptCount) { pts.add(Point.fromLngLat(buf.double, buf.double)) }
-                if (pts.size >= 2) {
-                    out.add(Feature.fromGeometry(LineString.fromLngLats(pts)).apply {
-                        addBooleanProperty("isMajor", isMajor)
-                        addStringProperty("ele", level.toString())
-                    })
+                val pts = ArrayList<Pair<Double, Double>>(ptCount)
+                repeat(ptCount) {
+                    val lng = buf.double
+                    val lat = buf.double
+                    pts.add(lat to lng)
                 }
+                if (pts.size >= 2) out.add(Triple(isMajor, level, pts))
+            }
+            out
+        }.getOrNull()
+    }
             }
             true
         }.getOrDefault(false)
@@ -1039,7 +1040,7 @@ object RustCoreBridge {
         pinsLen: Int,
         tracksLen: Int,
         layerId: String = ""
-    ): List<org.maplibre.android.geometry.LatLng>? {
+    ): List<LatLng>? {
         if (!loaded) return null
         return runCatching {
             val res = nativeComputeResidentBounds(version, pinsLen, tracksLen, layerId) ?: return@runCatching null
@@ -1051,11 +1052,11 @@ object RustCoreBridge {
             val maxLat = bb.double
             val maxLng = bb.double
             if (cnt == 1 || (maxLat - minLat < 1e-7 && maxLng - minLng < 1e-7)) {
-                listOf(org.maplibre.android.geometry.LatLng(minLat, minLng))
+                listOf(LatLng(minLat, minLng))
             } else {
                 listOf(
-                    org.maplibre.android.geometry.LatLng(minLat, minLng),
-                    org.maplibre.android.geometry.LatLng(maxLat, maxLng)
+                    LatLng(minLat, minLng),
+                    LatLng(maxLat, maxLng)
                 )
             }
         }.getOrNull()

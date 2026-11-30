@@ -72,15 +72,6 @@ enum class MapPinStyle(val id: String, val label: String) {
     }
 }
 
-enum class MapEngine(val id: String, val label: String) {
-    MAPLIBRE("maplibre", "MapLibre GL"),
-    VTM("vtm", "VTM (Beta)");
-
-    companion object {
-        fun fromId(id: String?): MapEngine =
-            entries.firstOrNull { it.id == id } ?: MAPLIBRE
-    }
-}
 
 object DevicePrefs {
     private const val PREFS = "terrasync_prefs_v2"
@@ -123,7 +114,6 @@ object DevicePrefs {
     private const val KEY_WORK_HOURS_PRESETS = "work_hours_presets"
     private const val KEY_CLUSTER_DENSE_PINS = "cluster_dense_pins"
     private const val KEY_PENDING_ROAD_CHAIN = "pending_road_chain_packs"
-    private const val KEY_MAP_ENGINE = "map_engine"
 
     val ALL_STATUSES = setOf("pending", "done", "issue")
     internal val DEFAULT_WORK_HOUR_PRESETS: List<Pair<Int, Int>> = listOf(
@@ -502,16 +492,4 @@ object DevicePrefs {
         return DEFAULT_WORK_HOUR_PRESETS
     }
 
-    fun getMapEngine(ctx: Context): MapEngine =
-        MapEngine.fromId(prefs(ctx).getString(KEY_MAP_ENGINE, MapEngine.MAPLIBRE.id))
-
-    fun setMapEngine(ctx: Context, engine: MapEngine) =
-        prefs(ctx).edit().putString(KEY_MAP_ENGINE, engine.id).apply()
-
-    fun isKurdishGlyphCacheMigratedV2(ctx: Context): Boolean =
-        prefs(ctx).getBoolean("kurdish_glyph_cache_migrated_v4", false)
-
-    fun markKurdishGlyphCacheMigratedV2(ctx: Context) {
-        prefs(ctx).edit().putBoolean("kurdish_glyph_cache_migrated_v4", true).apply()
-    }
 }

@@ -1,5 +1,7 @@
 package com.terrasync.app
 
+data class LatLng(val latitude: Double, val longitude: Double)
+
 enum class MapStyleMode(val id: Int, val label: String) {
     VECTOR(1, "Vector Street"),
     SATELLITE(2, "Satellite Hybrid");

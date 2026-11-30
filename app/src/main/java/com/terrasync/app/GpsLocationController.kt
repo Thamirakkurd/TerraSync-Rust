@@ -21,8 +21,6 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
-import org.maplibre.android.camera.CameraUpdateFactory
-import org.maplibre.android.geometry.LatLng
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -33,7 +31,7 @@ import kotlin.math.roundToInt
 class GpsLocationController(
     private val context: Context,
     private val viewModel: MapViewModel,
-    private val renderer: MapLayerRenderer,
+    private val getBackend: () -> MapBackend?,
     private val speedBadge: LinearLayout,
     private val tvSpeedValue: TextView,
     private val tvSpeedUnit: TextView,
@@ -162,7 +160,7 @@ class GpsLocationController(
                 displayedLat = bestLast.latitude
                 displayedLng = bestLast.longitude
                 if (bestLast.hasBearing()) displayedBearing = bestLast.bearing
-                renderer.updateGpsLayerFeature(displayedLat, displayedLng, displayedBearing)
+                getBackend()?.syncOverlays()
                 updateSpeedBadge(bestLast)
             }
         } else {
@@ -339,7 +337,7 @@ class GpsLocationController(
                     displayedLat = prevLat + (loc.latitude - prevLat) * t
                     displayedLng = prevLng + (loc.longitude - prevLng) * t
                     displayedBearing = (prevBearing + deltaBearing * t + 360f) % 360f
-                    renderer.updateGpsLayerFeature(displayedLat, displayedLng, displayedBearing)
+                    getBackend()?.syncOverlays()
                 }
                 start()
             }
@@ -348,7 +346,7 @@ class GpsLocationController(
             displayedLng = loc.longitude
             displayedBearing = targetBearing
             if (prevLoc == null || movedMeters >= 0.1 || abs(deltaBearing) >= 0.5f) {
-                renderer.updateGpsLayerFeature(displayedLat, displayedLng, displayedBearing)
+                getBackend()?.syncOverlays()
             }
         }
 
@@ -357,7 +355,7 @@ class GpsLocationController(
         if (activeRoute != null && destPt != null) {
             onActiveNavigationLocation?.invoke(loc, activeRoute, LatLng(destPt.lat, destPt.lng))
         } else if (isActivityResumed() && viewModel.isFollowingGps && DevicePrefs.isAutoFollow(context)) {
-            renderer.map?.animateCamera(CameraUpdateFactory.newLatLng(LatLng(loc.latitude, loc.longitude)), 600)
+            getBackend()?.let { b -> b.setCamera(loc.latitude, loc.longitude, b.getZoom(), animate = true) }
         }
     }
 

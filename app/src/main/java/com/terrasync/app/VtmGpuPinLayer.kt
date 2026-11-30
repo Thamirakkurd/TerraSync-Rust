@@ -19,11 +19,6 @@ import java.nio.FloatBuffer
 import kotlin.math.abs
 import kotlin.math.ln
 
-/**
- * Single-batch OpenGL ES 2.0 pin renderer for Mapsforge VTM.
- * Uses TerraSync's exact MapBitmaps pin artwork packed into a 3-slot GPU texture atlas
- * (Done / Issue / Pending) for pixel-perfect pins at 120 FPS.
- */
 class VtmGpuPinLayer(
     private val context: Context,
     vtmMap: VtmMap,
@@ -63,15 +58,11 @@ class VtmGpuPinLayer(
             return
         }
 
-        val ordered = pins
-
-        val ax = MercatorProjection.longitudeToX(ordered[0].lng)
-        val ay = MercatorProjection.latitudeToY(ordered[0].lat)
-
-        // 3 floats per pin: relX, relY, slotIndex (0=Done, 1=Issue, 2=Pending)
-        val floats = FloatArray(ordered.size * 3)
+        val ax = MercatorProjection.longitudeToX(pins[0].lng)
+        val ay = MercatorProjection.latitudeToY(pins[0].lat)
+        val floats = FloatArray(pins.size * 3)
         var j = 0
-        for (p in ordered) {
+        for (p in pins) {
             val mx = MercatorProjection.longitudeToX(p.lng)
             val my = MercatorProjection.latitudeToY(p.lat)
             floats[j++] = (mx - ax).toFloat()
@@ -93,7 +84,7 @@ class VtmGpuPinLayer(
             anchorX = ax
             anchorY = ay
             vertexBuffer = buf
-            vertexCount = ordered.size
+            vertexCount = pins.size
         }
         mMap.updateMap(false)
     }
@@ -106,8 +97,9 @@ class VtmGpuPinLayer(
     fun hitTest(screenX: Float, screenY: Float, mpp: Double): PinItem? {
         val pins = currentPins
         if (pins.isEmpty()) return null
-        val tapGeo = mMap.viewport().fromScreenPoint(screenX, screenY) ?: return null
-        val radiusM = (28f * density * mpp).coerceAtLeast(12.0)
+        // Offset tap slightly downward because pin body rises above its bottom tip
+        val tapGeo = mMap.viewport().fromScreenPoint(screenX, screenY + 10f * density) ?: return null
+        val radiusM = (26f * density * mpp).coerceAtLeast(12.0)
         val latTol = radiusM / 110_540.0
         val lngTol = radiusM / (111_320.0 * kotlin.math.cos(Math.toRadians(tapGeo.latitude)).coerceAtLeast(0.2))
 
@@ -124,8 +116,13 @@ class VtmGpuPinLayer(
         return bestPin
     }
 
+    /**
+     * Packs each pin into the UPPER HALF (y = 0..half) of a square cell so its bottom tip
+     * sits at y = 0.5 (the exact GL_POINT center = true GPS coordinate).
+     */
     private fun buildPinAtlas(): Bitmap {
         val cell = 128
+        val half = cell / 2
         val atlas = Bitmap.createBitmap(cell * 3, cell, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(atlas)
         val style = DevicePrefs.getMapPinStyle(context)
@@ -136,13 +133,13 @@ class VtmGpuPinLayer(
             } else {
                 MapBitmaps.createBookmarkPin(context, hexes[i], scale = 1.0f)
             }
-            // Fit inside upper-center of cell so bottom tip sits near center
-            val scale = (cell * 0.88f) / maxOf(bmp.width, bmp.height).coerceAtLeast(1)
+            val scale = (half * 0.96f) / maxOf(bmp.width, bmp.height).coerceAtLeast(1)
             val dw = (bmp.width * scale).toInt()
             val dh = (bmp.height * scale).toInt()
             val left = i * cell + (cell - dw) / 2
-            val top = (cell - dh) / 2
+            val top = (half - dh).coerceAtLeast(0)
             canvas.drawBitmap(bmp, null, Rect(left, top, left + dw, top + dh), null)
+            if (!bmp.isRecycled) bmp.recycle()
         }
         return atlas
     }
@@ -205,7 +202,7 @@ class VtmGpuPinLayer(
                         vec2 p = gl_PointCoord * 2.0 - 1.0;
                         float r = length(p);
                         if (r > 1.0) discard;
-                        float alpha = smoothstep(1.0, 0.78, r) * 0.42;
+                        float alpha = smoothstep(1.0, 0.72, r) * 0.45;
                         gl_FragColor = vec4(0.353, 0.659, 0.910, alpha);
                         return;
                     }
@@ -281,7 +278,8 @@ class VtmGpuPinLayer(
                 zoom < 11.5 -> 0.78f
                 else -> 1.0f
             }
-            val pointPx = (36f * density * sizeMult).coerceIn(18f, 116f)
+            // Quad is 2x visible pin height so pin fills upper half and tip lands on center
+            val pointPx = (66f * density * sizeMult).coerceIn(32f, 210f)
             val worldScale = Tile.SIZE.toDouble() * v.pos.scale
 
             GLState.useProgram(program)
@@ -314,7 +312,7 @@ class VtmGpuPinLayer(
                     ((sx - v.pos.x) * worldScale).toFloat(),
                     ((sy - v.pos.y) * worldScale).toFloat()
                 )
-                GLES20.glUniform1f(uPointSize, (44f * density).coerceIn(32f, 136f))
+                GLES20.glUniform1f(uPointSize, (36f * density).coerceIn(28f, 112f))
                 GLES20.glUniform1f(uMode, 1.0f)
                 GLES20.glVertexAttribPointer(aRelPos, 2, GLES20.GL_FLOAT, false, 12, haloBuffer)
                 haloBuffer.position(2)

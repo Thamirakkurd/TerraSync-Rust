@@ -20,10 +20,6 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.button.MaterialButton
-import org.maplibre.android.camera.CameraPosition
-import org.maplibre.android.camera.CameraUpdateFactory
-import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.geometry.LatLngBounds
 import java.util.Locale
 
 /**
@@ -33,7 +29,7 @@ import java.util.Locale
 class NavigationController(
     private val activity: AppCompatActivity,
     private val viewModel: MapViewModel,
-    private val renderer: MapLayerRenderer,
+    private val getBackend: () -> MapBackend?,
     private val gpsController: GpsLocationController,
     private val topCluster: LinearLayout,
     private val routeFromBanner: LinearLayout,
@@ -104,7 +100,7 @@ class NavigationController(
         if (viewModel.previewRoute != null && viewModel.activeNavRoute == null) {
             routeRequestSeq++
             viewModel.previewRoute = null
-            renderer.renderRouteOverlay()
+            getBackend()?.syncOverlays()
         }
     }
 
@@ -130,7 +126,7 @@ class NavigationController(
             viewModel.isFollowingGps = true
             gpsController.updateLocationIconTint()
             loc?.let {
-                renderer.map?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(it.latitude, it.longitude), 16.5))
+                getBackend()?.setCamera(it.latitude, it.longitude, 16.5, animate = true)
             }
         }
     }
@@ -210,18 +206,16 @@ class NavigationController(
                 viewModel.previewRoute = route
                 viewModel.activeNavDest = GeoPoint(destLat, destLng)
                 viewModel.activeNavDestTitle = destTitle
-                renderer.renderRouteOverlay()
+                getBackend()?.syncOverlays()
 
-                val pts = route.geometry.map { LatLng(it.second, it.first) }
-                if (pts.size >= 2) {
-                    runCatching {
-                        val b = LatLngBounds.Builder()
-                        pts.forEach { b.include(it) }
-                        renderer.map?.animateCamera(
-                            CameraUpdateFactory.newLatLngBounds(b.build(), dp(72), dp(96), dp(72), dp(310)),
-                            600
-                        )
+                if (route.geometry.size >= 2) {
+                    var minLat = Double.POSITIVE_INFINITY; var maxLat = Double.NEGATIVE_INFINITY
+                    var minLng = Double.POSITIVE_INFINITY; var maxLng = Double.NEGATIVE_INFINITY
+                    route.geometry.forEach { (lng, lat) ->
+                        if (lat < minLat) minLat = lat; if (lat > maxLat) maxLat = lat
+                        if (lng < minLng) minLng = lng; if (lng > maxLng) maxLng = lng
                     }
+                    getBackend()?.zoomToBounds(minLat, maxLat, minLng, maxLng)
                 }
                 showRoutePreviewCard(route, startLabel, destLat, destLng, destTitle)
             }
@@ -334,7 +328,7 @@ class NavigationController(
         header.addView(DesignSystem.createSheetCloseButton(activity, p) {
             routeRequestSeq++
             viewModel.previewRoute = null
-            renderer.renderRouteOverlay()
+            getBackend()?.syncOverlays()
             hideInScreenSheet()
         })
         sheetContent.addView(header)
@@ -461,15 +455,22 @@ class NavigationController(
         showInScreenSheet(310, true, true)
     }
 
-    fun moveCameraForNavigation(loc: Location, durationMs: Int = 500) {
+    fun moveCameraForNavigation(loc: Location, @Suppress("UNUSED_PARAMETER") durationMs: Int = 500) {
         if (!isActivityResumed()) return
-        val m = renderer.map ?: return
+        val b = getBackend() ?: return
         val speedKmh = if (loc.hasSpeed()) loc.speed * 3.6f else 0f
         val targetZoom = when {
             speedKmh >= 75f -> 15.6
             speedKmh >= 45f -> 16.3
             else -> 17.0
         }
+        val camBearing = when {
+            loc.hasBearing() && loc.speed > 1.0f -> loc.bearing
+            gpsController.displayedBearing != 0f -> gpsController.displayedBearing
+            else -> b.getBearing().toFloat()
+        }
+        b.setNavigationCamera(loc.latitude, loc.longitude, camBearing, 42f, targetZoom)
+    }
         val camBearing = when {
             loc.hasBearing() && loc.speed > 1.0f -> loc.bearing.toDouble()
             gpsController.displayedBearing != 0f -> gpsController.displayedBearing.toDouble()
@@ -520,7 +521,7 @@ class NavigationController(
         gpsController.updateLocationIconTint()
         gpsController.syncGpsPollingProfile(forceRestart = true)
         gpsController.updateSpeedBadge(loc)
-        renderer.renderRouteOverlay()
+        getBackend()?.syncOverlays()
         NavigationForegroundService.onStopRequested = {
             if (isActivityAlive() && viewModel.activeNavRoute != null) {
                 stopNavigation()
@@ -548,7 +549,7 @@ class NavigationController(
         val prog = RoutingEngine.trackRouteProgress(loc.latitude, loc.longitude, route, navLastSegIdx)
         navLastSegIdx = prog.segmentIndex
         activeNavTrimmedGeom = prog.remainingGeometry
-        renderer.updateActiveRouteLine(prog.remainingGeometry)
+        getBackend()?.syncOverlays()
 
         val remainingRoadMeters = prog.remainingMeters
         if (route.steps.isNotEmpty()) {
@@ -626,7 +627,7 @@ class NavigationController(
                     navLastSegIdx = 0
                     navCurrentStepIdx = if (newRoute.steps.size > 1) 1 else 0
                     lastSpokenStepIdx = -1
-                    renderer.renderRouteOverlay()
+                    getBackend()?.syncOverlays()
                     gpsController.currentLocation?.let { latest ->
                         updateNavigationProgress(latest, newRoute, dest)
                     }
@@ -673,17 +674,8 @@ class NavigationController(
         applyNavigationChrome(false)
         gpsController.syncGpsPollingProfile()
         gpsController.updateSpeedBadge(gpsController.currentLocation)
-        renderer.renderRouteOverlay()
-        renderer.map?.let { m ->
-            val cam = CameraPosition.Builder()
-                .target(m.cameraPosition.target)
-                .zoom(m.cameraPosition.zoom)
-                .tilt(0.0)
-                .bearing(0.0)
-                .padding(0.0, 0.0, 0.0, 0.0)
-                .build()
-            m.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 400)
-        }
+        getBackend()?.syncOverlays()
+        getBackend()?.resetNorth()
     }
 
     private fun formatForSpeech(text: String): String {

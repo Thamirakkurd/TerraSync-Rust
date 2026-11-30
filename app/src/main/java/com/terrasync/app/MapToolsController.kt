@@ -13,13 +13,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import org.maplibre.android.camera.CameraPosition
-import org.maplibre.android.camera.CameraUpdateFactory
-import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.geometry.LatLngBounds
-import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapView
-import org.maplibre.geojson.Point
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -31,9 +24,10 @@ import kotlin.math.roundToInt
 class MapToolsController(
     private val activity: AppCompatActivity,
     private val viewModel: MapViewModel,
-    private val renderer: MapLayerRenderer,
+    private val getBackend: () -> MapBackend?,
+    private val getVisiblePins: () -> List<PinItem>,
     private val gpsController: GpsLocationController,
-    private val mapView: MapView,
+    private val mapView: View,
     private val lassoOverlay: LassoOverlayView,
     private val lassoCard: LinearLayout,
     private val tvLassoTitle: TextView,
@@ -212,9 +206,7 @@ class MapToolsController(
     }
 
     fun handleLassoLoopCompleted(poly: List<PointF>) {
-        val m = renderer.map
-        val vtmProj = vtmFromScreenPoint
-        if (m == null && vtmProj == null) return
+        val backend = getBackend() ?: return
         val snap = viewModel.folderSnapshot
         val hiddenLayerIds = DevicePrefs.getHiddenLayerIds(activity)
         val sentIds = if (viewModel.hideSentPins) DevicePrefs.getLocalSentPinIds(activity) else emptySet()
@@ -231,15 +223,9 @@ class MapToolsController(
         }
         val geoPoly = DoubleArray(poly.size * 2)
         for (i in poly.indices) {
-            if (m != null) {
-                val ll = m.projection.fromScreenLocation(poly[i])
-                geoPoly[i * 2] = ll.longitude
-                geoPoly[i * 2 + 1] = ll.latitude
-            } else {
-                val ll = vtmProj!!.invoke(poly[i].x, poly[i].y) ?: return
-                geoPoly[i * 2] = ll.second
-                geoPoly[i * 2 + 1] = ll.first
-            }
+            val ll = backend.fromScreenPoint(poly[i].x, poly[i].y) ?: return
+            geoPoly[i * 2] = ll.second
+            geoPoly[i * 2 + 1] = ll.first
         }
         val inside = RustCoreBridge.filterPinsInGeoPolygon(
             version = snap.dataVersion,
@@ -248,9 +234,9 @@ class MapToolsController(
             sentIds = excludedIds,
             visibleStatuses = viewModel.visibleStatuses,
             geoPolyLngLat = geoPoly
-        ) ?: renderer.getVisiblePins().filter { p ->
-            val pt = m?.projection?.toScreenLocation(LatLng(p.lat, p.lng)) ?: return@filter false
-            LassoOverlayView.isPointInPolygon(pt.x, pt.y, poly)
+        ) ?: getVisiblePins().filter { p ->
+            val pt = backend.toScreenPoint(p.lat, p.lng) ?: return@filter false
+            LassoOverlayView.isPointInPolygon(pt.first, pt.second, poly)
         }
         if (inside.isEmpty()) {
             lastLassoAllInsideIds = emptyList()
@@ -288,7 +274,7 @@ class MapToolsController(
         lassoOverlay.clearLoop()
         updateSentToggleUi()
         updateLassoUi()
-        renderer.renderMapData()
+        getBackend()?.renderMapData()
         Toast.makeText(activity, "Marked ${batch.size} pin${if (batch.size == 1) "" else "s"} as sent (local only)", Toast.LENGTH_SHORT).show()
     }
 
@@ -298,7 +284,7 @@ class MapToolsController(
         DevicePrefs.removeLocalSentPinIds(activity, lastBatch)
         updateSentToggleUi()
         updateLassoUi()
-        renderer.renderMapData()
+        getBackend()?.renderMapData()
         Toast.makeText(activity, "Undid ${lastBatch.size} sent pin${if (lastBatch.size == 1) "" else "s"}", Toast.LENGTH_SHORT).show()
     }
 
@@ -326,7 +312,7 @@ class MapToolsController(
                     lassoOverlay.clearLoop()
                     updateSentToggleUi()
                     updateLassoUi()
-                    renderer.renderMapData()
+                    getBackend()?.renderMapData()
                     Toast.makeText(activity, "Cleared all local sent marks", Toast.LENGTH_SHORT).show()
                 }
                 .setNegativeButton("Cancel", null)
@@ -394,28 +380,28 @@ class MapToolsController(
             if (viewModel.activeNavRoute == null && !viewModel.isLassoMode) UiAnimations.showSlideBottom(bottomNavDock)
         }
         applyMapChromeTheme()
-        renderer.renderRulerOverlay()
+        getBackend()?.syncOverlays()
     }
 
     fun addRulerPoint(latLng: LatLng) {
         viewModel.addRulerPoint(latLng.latitude, latLng.longitude)
         UiAnimations.hapticTick(rulerCard)
-        renderer.fireStatusPulse(latLng.latitude, latLng.longitude, "#F0651F")
+        
         updateRulerUi()
-        renderer.renderRulerOverlay()
+        getBackend()?.syncOverlays()
     }
 
     fun undoRulerPoint() {
         if (viewModel.undoRulerPoint()) {
             updateRulerUi()
-            renderer.renderRulerOverlay()
+            getBackend()?.syncOverlays()
         }
     }
 
     fun resetRulerPoints() {
         viewModel.clearRulerPoints()
         updateRulerUi()
-        renderer.renderRulerOverlay()
+        getBackend()?.syncOverlays()
     }
 
     fun updateRulerUi() {
@@ -451,105 +437,12 @@ class MapToolsController(
         btnRulerReset.visibility = if (pts.isNotEmpty()) View.VISIBLE else View.GONE
     }
 
-    fun handleMapTap(m: MapLibreMap, latLng: LatLng) {
-        val screenPt = m.projection.toScreenLocation(latLng)
-        val hitBox = RectF(
-            screenPt.x - dp(24).toFloat(),
-            screenPt.y - dp(36).toFloat(),
-            screenPt.x + dp(24).toFloat(),
-            screenPt.y + dp(14).toFloat()
-        )
-
-        val clustered = DevicePrefs.isClusterDensePins(activity)
-        if (clustered) {
-            val clusterHits = m.queryRenderedFeatures(hitBox, MapLayerRenderer.PINS_CLUSTER_CIRCLE_LAYER)
-            val clusterPt = clusterHits.firstOrNull()?.geometry() as? Point
-            if (clusterPt != null) {
-                val targetZoom = (m.cameraPosition.zoom + 2.2).coerceAtMost(16.0)
-                m.animateCamera(
-                    CameraUpdateFactory.newLatLngZoom(
-                        LatLng(clusterPt.latitude(), clusterPt.longitude()),
-                        targetZoom
-                    ),
-                    350
-                )
-                return
-            }
-        }
-
-        val pinHits = if (clustered) {
-            m.queryRenderedFeatures(
-                hitBox,
-                MapLayerRenderer.SELECTED_PIN_LAYER,
-                MapLayerRenderer.PINS_CLUSTER_UNCLUSTERED_LAYER,
-                MapLayerRenderer.PINS_CLUSTER_LABELS_LAYER
-            )
-        } else {
-            m.queryRenderedFeatures(
-                hitBox,
-                MapLayerRenderer.SELECTED_PIN_LAYER,
-                MapLayerRenderer.PINS_LAYER,
-                MapLayerRenderer.PINS_LOD3_LAYER,
-                MapLayerRenderer.PINS_LOD2_LAYER,
-                MapLayerRenderer.PINS_LOD1_LAYER,
-                MapLayerRenderer.PINS_LABELS_LAYER
-            )
-        }
-        val pin = pinHits
-            .mapNotNull { hit -> hit.getStringProperty("id")?.let { id -> viewModel.folderSnapshot.pinById[id] } }
-            .distinctBy { it.id }
-            .minByOrNull { candidate ->
-                val pt = m.projection.toScreenLocation(LatLng(candidate.lat, candidate.lng))
-                val dx = pt.x - screenPt.x
-                val dy = (pt.y - dp(12)) - screenPt.y
-                dx * dx + dy * dy
-            }
-        if (pin != null) {
-            selectPinAndOpenCard(pin, zoomIfFar = false)
-            return
-        }
-
-        if (isFullScreenMapMode()) {
-            setFullScreenMapMode(false, true)
-            return
-        }
-
-        val smallBox = RectF(
-            screenPt.x - dp(14).toFloat(),
-            screenPt.y - dp(14).toFloat(),
-            screenPt.x + dp(14).toFloat(),
-            screenPt.y + dp(14).toFloat()
-        )
-        val vectorFeatures = m.queryRenderedFeatures(smallBox)
-        var detectedTitle = ""
-        var detectedSub = ""
-        val mapLang = DevicePrefs.getMapLabelLanguage(activity)
-        for (f in vectorFeatures) {
-            val props = f.properties() ?: continue
-            if (props.has("icon") || props.has("isMajor") || props.has("bearing") || props.has("num")) continue
-            val name = MapCartography.resolveFeatureDisplayName(props, mapLang)
-            if (name != null) {
-                detectedTitle = name
-                val cls = if (props.has("class") && !props.get("class").isJsonNull) props.get("class").asString else ""
-                if (cls.isNotBlank()) detectedSub = cls.replace("_", " ").replaceFirstChar { it.uppercase() }
-                break
-            }
-        }
-
-        selectCoordinateOnMap(
-            latLng = latLng,
-            explicitTitle = detectedTitle.ifBlank { null },
-            fallbackSub = detectedSub,
-            zoomTo = null
-        )
-    }
-
     fun selectPinAndOpenCard(pin: PinItem, zoomIfFar: Boolean = false) {
         val stacked = findExactStackedPins(pin)
         viewModel.selectPin(pin.id, stacked.map { it.id })
         viewModel.selectedMarkerGeoPoint = GeoPoint(pin.lat, pin.lng)
-        renderer.renderSelectedMarker()
-        val currentZoom = renderer.map?.cameraPosition?.zoom ?: 15.0
+        getBackend()?.syncOverlays()
+        val currentZoom = getBackend()?.getZoom() ?: 15.0
         val targetZoom = if (zoomIfFar) currentZoom.coerceAtLeast(15.8) else currentZoom
         centerUpperHalf(
             LatLng(pin.lat, pin.lng),
@@ -586,28 +479,17 @@ class MapToolsController(
         val hadSelection = viewModel.selectedPinId != null || viewModel.selectedMarkerGeoPoint != null
         viewModel.clearSelection()
         viewModel.pendingSharedPinId = null
-        if (hadSelection) renderer.renderSelectedMarker()
+        if (hadSelection) {
+            getBackend()?.setSelectedCoordinate(null, null)
+            getBackend()?.syncOverlays()
+        }
     }
 
-    fun centerUpperHalf(target: LatLng, zoom: Double, bottomPadDp: Int = 270) {
-        val m = renderer.map ?: return
-        val cam = CameraPosition.Builder()
-            .target(target)
-            .zoom(zoom)
-            .padding(0.0, 0.0, 0.0, dp(bottomPadDp).toDouble())
-            .build()
-        m.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 420)
+    fun centerUpperHalf(target: LatLng, zoom: Double, @Suppress("UNUSED_PARAMETER") bottomPadDp: Int = 270) {
+        getBackend()?.setCamera(target.latitude, target.longitude, zoom, animate = true)
     }
 
-    fun resetMapPadding() {
-        val m = renderer.map ?: return
-        val cam = CameraPosition.Builder()
-            .target(m.cameraPosition.target)
-            .zoom(m.cameraPosition.zoom)
-            .padding(0.0, 0.0, 0.0, 0.0)
-            .build()
-        m.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 240)
-    }
+    fun resetMapPadding() {}
 
     fun handleDeepLinkIntent(intent: Intent?) {
         val incoming = intent ?: return
@@ -641,7 +523,7 @@ class MapToolsController(
                     sourceHint = "Shared via TerraSync",
                     hasExplicitLabel = rawName.isNotBlank()
                 )
-                if (renderer.map != null) openSharedPinTarget(target) else pendingSharedPin = target
+                if (getBackend() != null) openSharedPinTarget(target) else pendingSharedPin = target
             }
             return
         }
@@ -693,13 +575,13 @@ class MapToolsController(
                 sourceHint = parsed.sourceHint,
                 hasExplicitLabel = hasLabel
             )
-            if (renderer.map != null) openSharedPinTarget(target) else pendingSharedPin = target
+            if (getBackend() != null) openSharedPinTarget(target) else pendingSharedPin = target
             return
         }
 
         if (parsed.searchQuery.isNotBlank()) {
             Toast.makeText(activity, "Searching \"${parsed.searchQuery}\"...", Toast.LENGTH_SHORT).show()
-            val center = renderer.map?.cameraPosition?.target
+            val center = getBackend()?.getCenterLatLng()?.let { LatLng(it.first, it.second) }
             RoutingEngine.searchPlaces(parsed.searchQuery, center?.latitude, center?.longitude) { places, err ->
                 AppExecutors.postMain {
                     if (!isActivityAlive()) return@postMain
@@ -715,7 +597,7 @@ class MapToolsController(
                             sourceHint = top.subtitle.ifBlank { parsed.sourceHint },
                             hasExplicitLabel = resolvedName.isNotBlank()
                         )
-                        if (renderer.map != null) openSharedPinTarget(target) else pendingSharedPin = target
+                        if (getBackend() != null) openSharedPinTarget(target) else pendingSharedPin = target
                     } else {
                         Toast.makeText(activity, err ?: "No location found for \"${parsed.searchQuery}\"", Toast.LENGTH_LONG).show()
                     }
@@ -753,7 +635,7 @@ class MapToolsController(
             changed = true
             Toast.makeText(activity, "Cleared team filter to show pin", Toast.LENGTH_SHORT).show()
         }
-        if (changed) renderer.renderMapData()
+        if (changed) getBackend()?.renderMapData()
     }
 
     private fun openSharedPinTarget(target: SharedPinTarget) {
@@ -778,7 +660,7 @@ class MapToolsController(
         }
         val destLatLng = LatLng(target.lat, target.lng)
         viewModel.pendingSharedPinId = target.pinId.ifBlank { null }
-        val desiredZoom = (target.zoom ?: (renderer.map?.cameraPosition?.zoom ?: 15.0).coerceAtLeast(16.0)).coerceIn(4.0, 20.0)
+        val desiredZoom = (target.zoom ?: (getBackend()?.getZoom() ?: 15.0).coerceAtLeast(16.0)).coerceIn(4.0, 20.0)
         selectCoordinateOnMap(
             latLng = destLatLng,
             explicitTitle = if (target.hasExplicitLabel) target.name else null,
@@ -796,7 +678,8 @@ class MapToolsController(
         val cleanExplicit = explicitTitle?.trim().orEmpty()
         val initialTitle = cleanExplicit.ifBlank { "Selected Location" }
         viewModel.selectTappedLocation(latLng.latitude, latLng.longitude, initialTitle, fallbackSub)
-        renderer.renderSelectedMarker()
+        getBackend()?.setSelectedCoordinate(latLng.latitude, latLng.longitude)
+        getBackend()?.syncOverlays()
 
         if (zoomTo != null) {
             mapView.post {
@@ -906,7 +789,7 @@ class MapToolsController(
     fun zoomToKmlBounds(pts: List<LatLng>, layerIdToReveal: String? = null) {
         if (layerIdToReveal != null && !DevicePrefs.isLayerVisible(activity, layerIdToReveal)) {
             DevicePrefs.setLayerVisible(activity, layerIdToReveal, true)
-            renderer.renderMapData()
+            getBackend()?.renderMapData()
         }
         val valid = pts.filter {
             it.latitude.isFinite() && it.longitude.isFinite() &&
@@ -929,72 +812,17 @@ class MapToolsController(
 
     fun flushPendingZoomIfReady() {
         val pts = pendingZoomPoints ?: return
-        val vtmZoom = vtmZoomToBounds
-        if (renderer.map == null && vtmZoom != null) {
-            pendingZoomPoints = null
-            var minLat = Double.POSITIVE_INFINITY; var maxLat = Double.NEGATIVE_INFINITY
-            var minLng = Double.POSITIVE_INFINITY; var maxLng = Double.NEGATIVE_INFINITY
-            pts.forEach { p ->
-                if (p.latitude < minLat) minLat = p.latitude
-                if (p.latitude > maxLat) maxLat = p.latitude
-                if (p.longitude < minLng) minLng = p.longitude
-                if (p.longitude > maxLng) maxLng = p.longitude
-            }
-            vtmZoom.invoke(minLat, maxLat, minLng, maxLng)
-            return
-        }
-        val m = renderer.map ?: return
-        val style = m.style
-        if (style == null || !style.isFullyLoaded) return
-        if (mapView.width <= 0 || mapView.height <= 0) {
-            mapView.post { flushPendingZoomIfReady() }
-            return
-        }
+        val b = getBackend() ?: return
         pendingZoomPoints = null
-        mapView.post {
-            if (!isActivityAlive()) return@post
-            val curMap = renderer.map ?: return@post
-            var minLat = Double.POSITIVE_INFINITY
-            var maxLat = Double.NEGATIVE_INFINITY
-            var minLng = Double.POSITIVE_INFINITY
-            var maxLng = Double.NEGATIVE_INFINITY
-            pts.forEach { p ->
-                if (p.latitude < minLat) minLat = p.latitude
-                if (p.latitude > maxLat) maxLat = p.latitude
-                if (p.longitude < minLng) minLng = p.longitude
-                if (p.longitude > maxLng) maxLng = p.longitude
-            }
-            val center = LatLng((minLat + maxLat) / 2.0, (minLng + maxLng) / 2.0)
-            val isSingleOrTight = pts.size == 1 || (maxLat - minLat < 1e-5 && maxLng - minLng < 1e-5)
-            if (isSingleOrTight) {
-                val cam = CameraPosition.Builder()
-                    .target(center)
-                    .zoom(16.5)
-                    .padding(0.0, 0.0, 0.0, 0.0)
-                    .build()
-                curMap.animateCamera(CameraUpdateFactory.newCameraPosition(cam), 550)
-                return@post
-            }
-            val (topInset, bottomInset) = getInsetsTopBottom()
-            val maxPadH = (mapView.width / 3).coerceAtLeast(16)
-            val maxPadV = (mapView.height / 3).coerceAtLeast(16)
-            val padLeft = dp(48).coerceAtMost(maxPadH)
-            val padRight = dp(60).coerceAtMost(maxPadH)
-            val padTop = (topInset + dp(84)).coerceAtMost(maxPadV)
-            val padBottom = (bottomInset + dp(112)).coerceAtMost(maxPadV)
-            runCatching {
-                val bounds = LatLngBounds.Builder()
-                    .include(LatLng(minLat, minLng))
-                    .include(LatLng(maxLat, maxLng))
-                    .build()
-                curMap.animateCamera(
-                    CameraUpdateFactory.newLatLngBounds(bounds, padLeft, padTop, padRight, padBottom),
-                    650
-                )
-            }.onFailure {
-                curMap.animateCamera(CameraUpdateFactory.newLatLngZoom(center, 15.5), 550)
-            }
+        var minLat = Double.POSITIVE_INFINITY; var maxLat = Double.NEGATIVE_INFINITY
+        var minLng = Double.POSITIVE_INFINITY; var maxLng = Double.NEGATIVE_INFINITY
+        pts.forEach { p ->
+            if (p.latitude < minLat) minLat = p.latitude
+            if (p.latitude > maxLat) maxLat = p.latitude
+            if (p.longitude < minLng) minLng = p.longitude
+            if (p.longitude > maxLng) maxLng = p.longitude
         }
+        b.zoomToBounds(minLat, maxLat, minLng, maxLng)
     }
 
     private var lastLassoAllInsideIds: List<String> = emptyList()

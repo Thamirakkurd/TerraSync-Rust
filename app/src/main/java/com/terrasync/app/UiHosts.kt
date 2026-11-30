@@ -4,7 +4,6 @@ import android.content.Intent
 import android.view.View
 import android.widget.LinearLayout
 import androidx.appcompat.app.AlertDialog
-import org.maplibre.android.geometry.LatLng
 
 /**
  * Focused host interfaces to replace 25-45 lambda controller constructors incrementally.

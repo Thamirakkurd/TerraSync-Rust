@@ -57,12 +57,13 @@ class VtmBackend(
     private val onCameraChanged: (Double) -> Unit
 ) : MapBackend {
 
-    override val engine: MapEngine = MapEngine.VTM
 
     private var vtmMapView: VtmMapView? = null
     private var dayRasterLayer: BitmapTileLayer? = null
     private var nightRasterLayer: BitmapTileLayer? = null
     private var satLayer: BitmapTileLayer? = null
+    private var hillshadeLayer: BitmapTileLayer? = null
+    private var contourLayer: VtmContourLayer? = null
     private var offlineVectorLayer: VectorTileLayer? = null
     private var buildingLayer: BuildingLayer? = null
     private var labelLayer: LabelLayer? = null
@@ -135,6 +136,12 @@ class VtmBackend(
         vtmMap.layers().add(day)
         vtmMap.layers().add(night)
         vtmMap.layers().add(sat)
+        val hill = BitmapTileLayer(vtmMap, VtmHillshadeTileSource(context, isDarkTheme))
+        val contours = VtmContourLayer(context, vtmMap, density, isDarkTheme)
+        hillshadeLayer = hill
+        contourLayer = contours
+        vtmMap.layers().add(hill)
+        vtmMap.layers().add(contours)
 
         val mapFile = findOfflineMapFile()
         if (mapFile != null) {
@@ -207,6 +214,11 @@ class VtmBackend(
         vtmMap.events.bind(object : VtmMap.UpdateListener {
             override fun onMapEvent(e: Event, mapPosition: MapPosition) {
                 if (isDestroyed) return
+                contourLayer?.scheduleUpdate(
+                    mapPosition,
+                    DevicePrefs.isContoursEnabled(context),
+                    getStyleMode() == MapStyleMode.VECTOR
+                )
                 AppExecutors.postMain {
                     if (!isDestroyed) onCameraChanged(mapPosition.bearing.toDouble())
                 }
@@ -260,6 +272,9 @@ class VtmBackend(
         vtmMapView = null
         dayRasterLayer = null
         nightRasterLayer = null
+        contourLayer?.destroy()
+        contourLayer = null
+        hillshadeLayer = null
         satLayer = null
         offlineVectorLayer = null
         buildingLayer = null
@@ -289,6 +304,11 @@ class VtmBackend(
             nightRasterLayer?.isEnabled = !isSat && dark
             satLayer?.isEnabled = isSat
         }
+        val showHill = !isSat && DevicePrefs.isHillshadeEnabled(context)
+        val showContours = !isSat && DevicePrefs.isContoursEnabled(context)
+        hillshadeLayer?.isEnabled = showHill
+        contourLayer?.isEnabled = showContours
+        if (showContours) contourLayer?.scheduleUpdate(vtmMap.mapPosition, true, true) else contourLayer?.clear()
         vtmMap.updateMap(true)
     }
 
@@ -298,7 +318,24 @@ class VtmBackend(
         syncOverlays()
     }
 
-    fun syncOverlays(followNavGps: Boolean = false) {
+    override fun setSelectedCoordinate(lat: Double?, lng: Double?) {
+        overlayLayer?.setTappedPoint(lat, lng)
+    }
+
+    override fun toScreenPoint(lat: Double, lng: Double): Pair<Float, Float>? {
+        val m = vtmMapView?.map() ?: return null
+        val out = org.oscim.core.Point()
+        m.viewport().toScreenPoint(lat, lng, out)
+        return (out.x.toFloat() + container.width * 0.5f) to (out.y.toFloat() + container.height * 0.5f)
+    }
+
+    override fun getBearing(): Double = vtmMapView?.map()?.mapPosition?.bearing?.toDouble() ?: 0.0
+
+    override fun syncOverlays() {
+        syncOverlays(false)
+    }
+
+    fun syncOverlays(followNavGps: Boolean) {
         val ov = overlayLayer ?: return
         val (tracks, hidden) = getTracks()
         ov.setTracks(tracks, hidden)
