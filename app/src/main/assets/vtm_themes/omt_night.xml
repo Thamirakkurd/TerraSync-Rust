@@ -1,0 +1,525 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Generated from VTM openmaptiles.xml (LGPL-3.0) by tools: TerraSync palette, no SVG symbols. -->
+<rendertheme xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" base-stroke-width="0.7"
+    map-background="#1B1D1F" version="1" xmlns="http://opensciencemap.org/rendertheme"
+    xsi:schemaLocation="http://opensciencemap.org/rendertheme https://raw.githubusercontent.com/mapsforge/vtm/master/resources/rendertheme.xsd">
+    <tag-transform k="render_height" k-lib="height" />
+    <tag-transform k="render_min_height" k-lib="min_height" />
+    <style-line cap="butt" fix="true" id="fix" width="1.0" />
+    <style-text fill="#C9CDD2" font-family="medium" id="road" k="name" priority="9" size="14"
+        stroke="#1A1C1E" stroke-width="2.0" />
+    <style-text style="bold" fill="#C9CDD2" id="major-road" k="name" priority="7" size="16"
+        stroke="#1A1C1E" stroke-width="2.0" />
+    <style-text style="bold" fill="#C9CDD2" id="road-ref" k="ref" priority="8" size="14"
+        stroke="#1A1C1E" stroke-width="2.0" />
+    <style-text caption="true" style="bold" fill="#E8EAED" id="road-ref-caption" k="ref"
+        priority="8" size="12" bg-fill="#2E3136" />
+    <style-text caption="true" fill="#8FB8E8" font-family="light" id="caption-major-water-name"
+        k="name" size="16" />
+    <style-text caption="true" fill="#8FB8E8" font-family="light" id="caption-water-name" k="name"
+        size="14" />
+    <style-text fill="#8FB8E8" font-family="light" id="river" k="name" size="12" />
+    <style-text style="bold" caption="true" fill="#E8EAED" id="country-caption" k="name"
+        priority="0" size="20" stroke="#1A1C1E" stroke-width="2.0" />
+    <style-text caption="true" fill="#E8EAED" id="city-lz-caption" k="name" priority="3" size="18"
+        stroke="#1A1C1E" stroke-width="2.0" />
+    <style-text style="bold" caption="true" fill="#E8EAED" id="city-caption" k="name" priority="1"
+        size="18" stroke="#1A1C1E" stroke-width="2.0" />
+    <style-text caption="true" fill="#E8EAED" id="town-caption" k="name" priority="4" size="18"
+        stroke="#1A1C1E" stroke-width="2.0" />
+    <style-text caption="true" fill="#E8EAED" id="village-caption" k="name" priority="5" size="16"
+        stroke="#1A1C1E" stroke-width="2.0" />
+    <style-text caption="true" fill="#E8EAED" id="suburb-caption" k="name" priority="5" size="16"
+        stroke="#1A1C1E" stroke-width="2.0" />
+    <style-text caption="true" fill="#E8EAED" id="hamlet-caption" k="name" priority="6" size="14"
+        stroke="#1A1C1E" stroke-width="2.0" />
+    <style-text caption="true" dy="20" fill="#C9CDD2" font-family="medium" id="poi" k="name"
+        size="14" stroke="#1A1C1E" stroke-width="2.0" />
+    <style-text style="bold" caption="true" dy="12" fill="#E0C9A6" id="peak-name-caption" k="name"
+        size="14" stroke="#1A1C1E" stroke-width="2.0" />
+    <style-text style="bold" caption="true" dy="-12" fill="#E0C9A6" id="peak-ele-caption" k="ele"
+        size="12" stroke="#1A1C1E" stroke-width="2.0" />
+    <style-text style="bold" caption="true" fill="#C9CDD2" font-family="condensed"
+        id="housenumber-caption" k="housenumber" priority="12" size="12" />
+    <style-text style="bold" caption="true" fill="#C9CDD2" font-family="condensed"
+        id="house-name-caption" k="name" priority="11" size="12" stroke="#1A1C1E"
+        stroke-width="2.0" />
+    <style-area fade="8" fill="#22252A" id="de-residential" />
+    <style-area fade="13" fill="#26292E" id="de-pedestrian" />
+    <style-area fade="8" fill="#25232A" id="de-industrial" />
+    <style-area fade="8" fill="#26261F" id="de-school" />
+    <style-area fade="8" fill="#1E2B22" id="de-park" />
+    <style-area fade="8" fill="#1B2A1F" id="de-forest" />
+    <style-area fade="8" fill="#1F2C22" id="de-grass" />
+    <style-area fade="8" fill="#1F2C22" id="de-campsite" />
+    <style-area fade="8" fill="#1F2A24" id="de-cemetery" />
+    <style-area fade="8" fill="#2B2321" id="de-military" />
+    <style-area fade="8" fill="#2A2622" id="de-mud" />
+    <style-area fade="8" fill="#2A2F33" id="de-ice" />
+    <style-area fade="11" fill="#1E2B22" id="park" />
+    <style-line cap="butt" fade="14" fix="true" id="park" stroke="#1E2B22" width="1.0" />
+    <style-line cap="butt" id="de-motorway" stroke="#B8741C" width="2.1" />
+    <style-line cap="butt" id="de-trunk" stroke="#A8701E" width="2.1" />
+    <style-line id="de-primary" stroke="#8C6B2A" width="2.1" />
+    <style-line id="de-secondary" stroke="#6B5E33" width="2.1" />
+    <style-line id="de-tertiary" stroke="#4A463A" width="2.1" />
+    <style-line id="de-unclassified" stroke="#3A3F45" width="1.1" />
+    <style-line id="de-residential" stroke="#3A3F45" width="1.1" />
+    <style-line id="de-service" stroke="#3A3F45" width="0.5" />
+    <style-line cap="butt" id="de-motorway-link" use="de-motorway" width="-0.8" />
+    <style-line cap="butt" id="de-trunk-link" use="de-trunk" width="-0.8" />
+    <style-line cap="butt" fix="true" id="de-steps" stipple="2" stipple-stroke="#8A5048"
+        stipple-width="1.0" stroke="#aa3A3F45" width="4.2" />
+    <style-line id="de-pedestrian" stroke="#26292E" width="0.5" />
+    <style-line cap="butt" fix="true" id="de-rail" stroke="#55585D" width="0.9" />
+    <style-line cap="butt" id="de-motorway-tunnel" stipple="10" stipple-stroke="#22252A"
+        use="de-motorway" />
+    <style-line cap="butt" id="de-trunk-tunnel" stipple="10" stipple-stroke="#22252A"
+        use="de-trunk" />
+    <style-line cap="butt" id="de-primary-tunnel" stipple="10" stipple-stroke="#22252A"
+        use="de-primary" />
+    <style-line cap="butt" id="de-secondary-tunnel" stipple="10" stipple-stroke="#22252A"
+        use="de-secondary" />
+    <style-line cap="butt" id="de-tertiary-tunnel" stipple="10" stipple-stroke="#22252A"
+        use="de-tertiary" />
+    <style-line cap="butt" id="de-unclassified-tunnel" stipple="10" stipple-stroke="#22252A"
+        use="de-unclassified" />
+    <style-line cap="butt" id="de-residential-tunnel" stipple="10" stipple-stroke="#22252A"
+        use="de-residential" />
+    <style-line cap="butt" id="de-service-tunnel" stipple="10" stipple-stroke="#22252A"
+        use="de-service" />
+    <style-line cap="butt" id="de-motorway-link-tunnel" stipple="10" stipple-stroke="#22252A"
+        use="de-motorway-link" />
+    <style-line cap="butt" id="de-trunk-link-tunnel" stipple="10" stipple-stroke="#22252A"
+        use="de-trunk-link" />
+    <style-line cap="butt" id="footway" stipple="2" stipple-stroke="#6E6A55" stipple-width="0.6"
+        stroke="#aa3A3F45" width="1.8" />
+    <style-line id="highway:track" stipple="3" stipple-stroke="#6E6A55" use="footway" width="0.4" />
+    <style-line fix="true" id="highway:path" stipple="2" stipple-stroke="#6E6A55" use="footway"
+        width="4.2" />
+    <style-line cap="butt" fix="true" id="water" stroke="#24466A" width="1.0" />
+    <style-line fix="false" id="river" stroke="#24466A" use="water" />
+    <style-area fade="-1" fill="#1C3550" id="water" />
+    <style-line fade="15" id="building" stroke="#ee3A3F45" use="fix" />
+    <style-area fade="15" fill="#2A2E33" id="building" />
+    <m k="layer" v="water">
+        <m k="class">
+            <m v="ocean">
+                <area use="water" />
+            </m>
+        </m>
+    </m>
+    <m k="layer" v="landcover">
+        <m k="class">
+            <m v="ice">
+                <area use="de-ice" />
+            </m>
+            <m v="wood">
+                <area use="de-forest" />
+            </m>
+            <m v="grass">
+                <area use="de-grass" />
+            </m>
+            <m v="wetland">
+                <area use="de-wetland" />
+            </m>
+        </m>
+    </m>
+    <m k="layer" v="park">
+        <m k="class">
+            <m v="national_park|nature_reserve">
+                <area use="de-forest" />
+            </m>
+        </m>
+    </m>
+    <m k="layer" v="landuse">
+        <m k="class">
+            <m v="military">
+                <area use="de-military" />
+            </m>
+            <m v="residential|commercial|retail">
+                <area use="de-residential" />
+            </m>
+            <m v="railway|industrial">
+                <area use="de-industrial" />
+            </m>
+            <m v="stadium|playground|pitch">
+                <area use="de-park" />
+            </m>
+            <m v="grass">
+                <area use="de-grass" />
+            </m>
+            <m v="school|university|kindergarten|college|hospital">
+                <area use="de-school" />
+            </m>
+            <m v="cemetery">
+                <area use="de-cemetery" />
+            </m>
+        </m>
+    </m>
+    <m k="layer" v="water">
+        <m k="class">
+            <m v="lake|river">
+                <area use="water" />
+            </m>
+        </m>
+    </m>
+    <m e="way" k="layer" v="boundary">
+        <m k="admin_level">
+            <m v="4">
+                <line fix="true" stipple="4" stipple-stroke="#6A6D72" stipple-width="1.0"
+                    stroke="#3A3D42" width="1.5" />
+            </m>
+            <m v="2">
+                <line fix="true" stipple="6" stipple-stroke="#7A6A8C" stipple-width="1.0"
+                    stroke="#3A3D42" width="2" />
+            </m>
+        </m>
+    </m>
+    <m k="layer" v="waterway">
+        <m k="class">
+            <m v="ditch|drain" zoom-min="14">
+                <line fade="14" use="water" width="0.2" />
+            </m>
+            <m v="canal">
+                <line use="river" width="-0.3" />
+            </m>
+            <m v="stream" zoom-min="13">
+                <line fade="13" use="water" width="0.5" />
+            </m>
+            <m select="first" v="river">
+                <line use="river" width="0.3" />
+            </m>
+        </m>
+        <text use="river" />
+    </m>
+    <m k="layer" v="transportation" zoom-min="6">
+        <outline-layer blur="1.0" id="glow" stroke="#E8EAED" width="0.2" />
+        <outline-layer id="0" stroke="#44000000" width="0.1" />
+        <outline-layer id="de-motorway-outline" stroke="#6E440C" width=".5" />
+        <outline-layer id="de-trunk-outline" stroke="#6A4612" width=".5" />
+        <outline-layer id="de-primary-outline" stroke="#5A4520" width=".5" />
+        <outline-layer id="de-secondary-outline" stroke="#4A4026" width=".5" />
+        <outline-layer id="de-tertiary-outline" stroke="#3A372E" width=".5" />
+        <outline-layer id="de-unclassified-outline" stroke="#2E3136" width=".5" />
+        <outline-layer id="de-tunnel" stroke="#4A4D52" width="0.2" />
+        <outline-layer id="bridge" stroke="#E8EAED" width="0.08" />
+        <outline-layer id="de-bridge" stroke="#E8EAED" width="0.2" />
+        <m k="class">
+            <m zoom-min="10">
+                <m v="rail|transit" zoom-min="12">
+                    <line use="de-rail" />
+                </m>
+                <m v="ferry">
+                    <line stroke="#8FB8E8" width="1" />
+                </m>
+                <m v="track">
+                    <m k="brunnel">
+                        <m v="tunnel">
+                            <line outline="de-tunnel" use="highway:track" />
+                        </m>
+                        <m v="bridge">
+                            <line outline="bridge" use="highway:track" />
+                        </m>
+                    </m>
+                    <m k="brunnel" v="~">
+                        <line use="highway:track" />
+                    </m>
+                </m>
+                <m v="path" zoom-min="16">
+                    <m k="subclass" v="pedestrian">
+                        <line outline="0" use="de-pedestrian" />
+                        <m closed="yes">
+                            <area use="de-pedestrian" />
+                            <line cap="butt" fix="true" stroke="#44000000" width="1.0" />
+                        </m>
+                    </m>
+                    <m k="subclass" v="steps">
+                        <line use="de-steps" />
+                    </m>
+                    <m k="subclass" v="footway|path|cycleway|bridleway">
+                        <m k="brunnel">
+                            <m v="tunnel">
+                                <line outline="de-tunnel" use="highway:path" />
+                            </m>
+                            <m v="bridge">
+                                <line outline="bridge" use="highway:path" />
+                            </m>
+                        </m>
+                        <m k="brunnel" v="~">
+                            <line use="highway:path" />
+                        </m>
+                    </m>
+                </m>
+                <m v="service">
+                    <m k="brunnel">
+                        <m v="tunnel">
+                            <line outline="de-tunnel" use="de-service" />
+                        </m>
+                        <m v="bridge">
+                            <line outline="bridge" use="de-service" />
+                        </m>
+                    </m>
+                    <m k="brunnel" v="~">
+                        <line use="de-service" />
+                    </m>
+                </m>
+                <m v="minor">
+                    <m k="brunnel">
+                        <m v="tunnel">
+                            <line outline="de-tunnel" use="de-unclassified" />
+                        </m>
+                        <m v="bridge">
+                            <line outline="de-bridge" use="de-unclassified" />
+                        </m>
+                    </m>
+                    <m k="brunnel" v="~">
+                        <line outline="de-unclassified-outline" use="de-unclassified" />
+                    </m>
+                </m>
+                <m v="tertiary">
+                    <m k="brunnel">
+                        <m v="tunnel">
+                            <line outline="de-tunnel" use="de-tertiary" />
+                        </m>
+                        <m v="bridge">
+                            <line outline="de-bridge" use="de-tertiary" />
+                        </m>
+                    </m>
+                    <m k="brunnel" v="~">
+                        <line outline="de-tertiary-outline" use="de-tertiary" />
+                    </m>
+                </m>
+                <m v="secondary">
+                    <m k="brunnel">
+                        <m v="tunnel">
+                            <line outline="de-tunnel" use="de-secondary" />
+                        </m>
+                        <m v="bridge">
+                            <line outline="de-bridge" use="de-secondary" />
+                        </m>
+                    </m>
+                    <m k="brunnel" v="~">
+                        <line outline="de-secondary-outline" use="de-secondary" />
+                    </m>
+                </m>
+            </m>
+            <m zoom-min="8">
+                <m v="primary">
+                    <m k="brunnel">
+                        <m v="tunnel">
+                            <line outline="de-tunnel" use="de-primary" />
+                        </m>
+                        <m v="bridge">
+                            <line outline="de-bridge" use="de-primary" />
+                        </m>
+                    </m>
+                    <m k="brunnel" v="~">
+                        <line outline="de-primary-outline" use="de-primary" />
+                    </m>
+                </m>
+                <m v="trunk">
+                    <m k="brunnel">
+                        <m v="tunnel">
+                            <line outline="de-tunnel" use="de-trunk" />
+                        </m>
+                        <m v="bridge">
+                            <line outline="de-bridge" use="de-trunk" />
+                        </m>
+                    </m>
+                    <m k="brunnel" v="~">
+                        <line outline="de-trunk-outline" use="de-trunk" />
+                    </m>
+                </m>
+            </m>
+            <m v="motorway">
+                <m k="brunnel">
+                    <m v="tunnel">
+                        <line outline="de-tunnel" use="de-motorway" />
+                    </m>
+                    <m v="bridge">
+                        <line outline="de-bridge" use="de-motorway" />
+                    </m>
+                </m>
+                <m k="brunnel" v="~">
+                    <line outline="de-motorway-outline" use="de-motorway" />
+                </m>
+            </m>
+        </m>
+        <m k="oneway" v="1" zoom-min="16">
+            <m k="class" v="motorway|trunk|primary|secondary|tertiary|minor">
+            </m>
+        </m>
+    </m>
+    <m k="layer" v="building|building:part">
+        <m v="building">
+            <m zoom-min="15">
+                <m closed="yes">
+                    <area fade="15" use="building" />
+                    <line fade="15" use="building" />
+                </m>
+                <m closed="no">
+                    <line fade="15" use="building" />
+                </m>
+            </m>
+        </m>
+        <m v="building:part">
+            <m zoom-min="16">
+                <m closed="yes">
+                    <area fade="16" use="building" />
+                    <line fade="16" use="building" />
+                </m>
+                <m closed="no">
+                    <line fade="16" use="building" />
+                </m>
+            </m>
+        </m>
+        <m zoom-min="17">
+            <extrusion line-color="#ff3A3D42" side-color="#ea2E3136" top-color="#ea34383D" />
+        </m>
+    </m>
+    <m k="layer" v="housenumber" zoom-min="17">
+        <text use="house-name-caption" />
+        <text use="housenumber-caption" />
+    </m>
+    <m k="layer" v="mountain_peak">
+        <m k="rank" select="first">
+            <m v="1" zoom-min="13">
+            </m>
+            <m v="2" zoom-min="14">
+            </m>
+            <m zoom-min="15">
+            </m>
+            <m select="when-matched">
+                <text use="peak-name-caption" />
+                <text use="peak-ele-caption" />
+            </m>
+        </m>
+    </m>
+    <m k="layer" v="poi" zoom-min="13">
+        <m k="subclass">
+            <m select="first">
+                <m v="fuel">
+                </m>
+                <m v="motorcycle_parking">
+                </m>
+                <m v="parking" zoom-min="16">
+                </m>
+                <m v="viewpoint">
+                </m>
+                <m v="motorcycle|motorcycle_repair">
+                </m>
+            </m>
+            <m k="name" select="first">
+                <m v="castle">
+                </m>
+                <m v="attraction">
+                </m>
+                <m v="hospital" zoom-min="15">
+                </m>
+                <m v="pharmacy" zoom-min="16">
+                </m>
+                <m v="hotel" zoom-min="16">
+                </m>
+                <m v="hostel" zoom-min="16">
+                </m>
+                <m v="camp_site" zoom-min="12">
+                </m>
+                <m v="caravan_site" zoom-min="12">
+                </m>
+                <m v="restaurant" zoom-min="16">
+                </m>
+                <m v="cafe" zoom-min="16">
+                </m>
+                <m v="pub" zoom-min="16">
+                </m>
+                <m v="fast_food" zoom-min="16">
+                </m>
+            </m>
+            <m select="when-matched">
+                <text use="poi" />
+            </m>
+        </m>
+        <m k="subclass" zoom-min="16">
+            <m v="bollard">
+            </m>
+            <m v="block">
+            </m>
+            <m v="gate">
+            </m>
+            <m v="lift_gate">
+            </m>
+        </m>
+    </m>
+    <m k="layer" v="water_name">
+        <m k="class">
+            <m v="sea|ocean">
+                <text use="caption-major-water-name" />
+            </m>
+            <m v="lake">
+                <text use="caption-water-name" />
+            </m>
+        </m>
+    </m>
+    <m k="layer" v="place">
+        <m k="class">
+            <m v="hamlet|neighbourhood|isolated_dwelling" zoom-max="14">
+                <text use="hamlet-caption" />
+            </m>
+            <m v="suburb" zoom-max="15" zoom-min="13">
+                <text use="suburb-caption" />
+            </m>
+            <m v="village|island" zoom-max="15" zoom-min="12">
+                <text use="village-caption" />
+            </m>
+            <m v="town" zoom-max="15">
+                <text use="town-caption" />
+            </m>
+            <m v="city" zoom-max="15">
+                <m zoom-max="13" zoom-min="7">
+                    <text use="city-caption" />
+                </m>
+                <m zoom-max="6">
+                    <text priority="6" use="city-lz-caption" />
+                    <m k="rank">
+                        <m v="1">
+                            <text priority="1" use="city-lz-caption" />
+                        </m>
+                        <m v="2">
+                            <text priority="2" use="city-lz-caption" />
+                        </m>
+                        <m v="3">
+                            <text priority="3" use="city-lz-caption" />
+                        </m>
+                        <m v="4">
+                            <text priority="4" use="city-lz-caption" />
+                        </m>
+                        <m v="5">
+                            <text priority="5" use="city-lz-caption" />
+                        </m>
+                    </m>
+                </m>
+            </m>
+            <m v="country" zoom-max="6">
+                <text use="country-caption" />
+            </m>
+        </m>
+    </m>
+    <m k="layer" v="transportation_name">
+        <m k="class">
+            <m v="minor|tertiary|secondary">
+                <text use="road" />
+                <text use="road-ref" />
+            </m>
+            <m v="primary|trunk|motorway">
+                <text use="major-road" />
+                <m zoom-max="12">
+                    <text use="road-ref-caption" />
+                </m>
+                <m zoom-min="13">
+                    <text use="road-ref" />
+                </m>
+            </m>
+        </m>
+    </m>
+</rendertheme>

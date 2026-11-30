@@ -21,9 +21,13 @@ import org.oscim.theme.styles.LineStyle
 import org.oscim.layers.tile.bitmap.BitmapTileLayer
 import org.oscim.layers.tile.buildings.BuildingLayer
 import org.oscim.layers.tile.vector.VectorTileLayer
+import org.oscim.layers.tile.vector.OsmTileLayer
 import org.oscim.layers.tile.vector.labeling.LabelLayer
 import org.oscim.map.Map as VtmMap
+import org.oscim.renderer.MapRenderer
+import org.oscim.theme.IRenderTheme
 import org.oscim.theme.StreamRenderTheme
+import org.oscim.theme.ThemeLoader
 import org.oscim.tiling.source.OkHttpEngine
 import org.oscim.tiling.source.bitmap.BitmapTileSource
 import org.oscim.tiling.source.mapfile.MapFileTileSource
@@ -62,8 +66,13 @@ class VtmBackend(
 
 
     private var vtmMapView: VtmMapView? = null
-    private var dayRasterLayer: BitmapTileLayer? = null
-    private var nightRasterLayer: BitmapTileLayer? = null
+    // Online base map: OpenFreeMap vector tiles, used when no offline .map file is installed.
+    private var onlineVectorLayer: VectorTileLayer? = null
+    private var onlineBuildingLayer: BuildingLayer? = null
+    private var onlineLabelLayer: LabelLayer? = null
+    private var onlineThemeDark: Boolean? = null
+    private var onlineLang: String? = null
+    private var httpFactory: OkHttpEngine.OkHttpFactory? = null
     private var satLayer: BitmapTileLayer? = null
     private var hillshadeLayer: BitmapTileLayer? = null
     private var contourLayer: VtmContourLayer? = null
@@ -113,22 +122,7 @@ class VtmBackend(
                 chain.proceed(req)
             }
         val httpFactory = OkHttpEngine.OkHttpFactory(clientBuilder)
-
-        val daySource = BitmapTileSource.builder()
-            .url("https://tile.openstreetmap.org")
-            .tilePath("/{Z}/{X}/{Y}.png")
-            .zoomMin(1)
-            .zoomMax(19)
-            .httpFactory(httpFactory)
-            .build()
-
-        val nightSource = BitmapTileSource.builder()
-            .url("https://tile.openstreetmap.org")
-            .tilePath("/{Z}/{X}/{Y}.png")
-            .zoomMin(1)
-            .zoomMax(19)
-            .httpFactory(httpFactory)
-            .build()
+        this.httpFactory = httpFactory
 
         val satSource = BitmapTileSource.builder()
             .url("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile")
@@ -140,15 +134,17 @@ class VtmBackend(
 
         val vtmMap = mv.map()
         val density = context.resources.displayMetrics.density
-        val day = BitmapTileLayer(vtmMap, daySource)
-        val night = BitmapTileLayer(vtmMap, nightSource)
         val sat = BitmapTileLayer(vtmMap, satSource)
-        dayRasterLayer = day
-        nightRasterLayer = night
         satLayer = sat
 
-        vtmMap.layers().add(day)
-        vtmMap.layers().add(night)
+        // Online vector base map at the bottom (index 1, as setBaseMap does); an offline .map
+        // mounted later is inserted below it and takes over when present.
+        val onlineLang = preferredMapLanguage()
+        val online = OsmTileLayer(vtmMap)
+        online.setTileSource(buildOnlineSource(onlineLang))
+        this.onlineLang = onlineLang
+        onlineVectorLayer = online
+        vtmMap.layers().add(1, online)
         vtmMap.layers().add(sat)
         val hill = BitmapTileLayer(vtmMap, VtmHillshadeTileSource(context, isDarkTheme))
         val contours = VtmContourLayer(context, vtmMap, density, isDarkTheme)
@@ -156,6 +152,12 @@ class VtmBackend(
         contourLayer = contours
         vtmMap.layers().add(hill)
         vtmMap.layers().add(contours)
+        val onlineBld = BuildingLayer(vtmMap, online)
+        val onlineLbl = LabelLayer(vtmMap, online)
+        onlineBuildingLayer = onlineBld
+        onlineLabelLayer = onlineLbl
+        vtmMap.layers().add(onlineBld)
+        vtmMap.layers().add(onlineLbl)
 
         mountOfflineMapIfChanged()
 
@@ -267,15 +269,36 @@ class VtmBackend(
             ?.maxByOrNull { it.lastModified() }
     }
 
+    private fun loadThemeAsset(assetPath: String): IRenderTheme? = runCatching {
+        context.assets.open(assetPath).use { stream -> ThemeLoader.load(StreamRenderTheme("", stream)) }
+    }.getOrNull()
+
+    /** Themes are set per layer: Map.setTheme() only reaches the first vector layer. */
     private fun applyVectorTheme(vtmMap: VtmMap, dark: Boolean) {
         if (lastAppliedDarkTheme == dark) return
+        val layer = offlineVectorLayer ?: return
+        val theme = loadThemeAsset(if (dark) "vtm_themes/terrasync_night.xml" else "vtm_themes/terrasync_day.xml") ?: return
         lastAppliedDarkTheme = dark
-        val assetPath = if (dark) "vtm_themes/terrasync_night.xml" else "vtm_themes/terrasync_day.xml"
-        runCatching {
-            context.assets.open(assetPath).use { stream ->
-                vtmMap.setTheme(StreamRenderTheme("", stream))
-            }
-        }
+        layer.setTheme(theme)
+        MapRenderer.setBackgroundColor(theme.mapBackground)
+        vtmMap.clearMap()
+    }
+
+    private fun applyOnlineTheme(vtmMap: VtmMap, dark: Boolean) {
+        val layer = onlineVectorLayer ?: return
+        if (onlineThemeDark == dark) return
+        val theme = loadThemeAsset(if (dark) "vtm_themes/omt_night.xml" else "vtm_themes/omt_day.xml") ?: return
+        onlineThemeDark = dark
+        layer.setTheme(theme)
+        MapRenderer.setBackgroundColor(theme.mapBackground)
+        vtmMap.clearMap()
+    }
+
+    private fun buildOnlineSource(lang: String?): OpenFreeMapTileSource {
+        val b = OpenFreeMapTileSource.Builder()
+        b.locale = lang
+        httpFactory?.let { b.httpFactory(it) }
+        return b.build()
     }
 
     override fun onResume() {
@@ -300,8 +323,9 @@ class VtmBackend(
         }
         runCatching { vtmMapView?.onDestroy() }
         vtmMapView = null
-        dayRasterLayer = null
-        nightRasterLayer = null
+        onlineVectorLayer = null
+        onlineBuildingLayer = null
+        onlineLabelLayer = null
         contourLayer?.destroy()
         contourLayer = null
         hillshadeLayer = null
@@ -322,19 +346,27 @@ class VtmBackend(
         val dark = isDarkTheme()
         val hasOfflineVec = offlineVectorLayer != null
 
+        val buildings3d = DevicePrefs.is3dBuildingsEnabled(context)
         if (hasOfflineVec) {
             applyVectorTheme(vtmMap, dark)
             offlineVectorLayer?.isEnabled = !isSat
             labelLayer?.isEnabled = !isSat
-            buildingLayer?.isEnabled = !isSat && DevicePrefs.is3dBuildingsEnabled(context)
-            dayRasterLayer?.isEnabled = false
-            nightRasterLayer?.isEnabled = false
-            satLayer?.isEnabled = isSat
+            buildingLayer?.isEnabled = !isSat && buildings3d
+            onlineVectorLayer?.isEnabled = false
+            onlineLabelLayer?.isEnabled = false
+            onlineBuildingLayer?.isEnabled = false
         } else {
-            dayRasterLayer?.isEnabled = !isSat && !dark
-            nightRasterLayer?.isEnabled = !isSat && dark
-            satLayer?.isEnabled = isSat
+            val lang = preferredMapLanguage()
+            if (lang != onlineLang) {
+                onlineLang = lang
+                onlineVectorLayer?.setTileSource(buildOnlineSource(lang))
+            }
+            applyOnlineTheme(vtmMap, dark)
+            onlineVectorLayer?.isEnabled = !isSat
+            onlineLabelLayer?.isEnabled = !isSat
+            onlineBuildingLayer?.isEnabled = !isSat && buildings3d
         }
+        satLayer?.isEnabled = isSat
         val showHill = !isSat && DevicePrefs.isHillshadeEnabled(context)
         val showContours = !isSat && DevicePrefs.isContoursEnabled(context)
         // Hillshade colours are baked into cached tiles, so a theme or strength change needs a fresh layer.
@@ -466,6 +498,7 @@ class VtmBackend(
                 offlineVectorLayer = null
                 activeOfflineMapPath = null
                 activeOfflineMapKey = null
+                onlineThemeDark = null // re-apply the online theme (and its background colour)
             }
             return
         }
