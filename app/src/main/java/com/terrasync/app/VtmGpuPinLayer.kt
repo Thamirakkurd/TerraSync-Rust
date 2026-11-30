@@ -16,7 +16,6 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import kotlin.math.abs
-import kotlin.math.ln
 
 /**
  * Draws every visible pin in one GPU call.
@@ -43,6 +42,13 @@ class VtmGpuPinLayer(
 
         // The tapped pin is drawn again on top of all others at this size.
         const val SELECTED_SCALE = 1.35f
+
+        // Pin size by zoom, measured like the scale bar (distance across 110 dp).
+        const val SCALE_BAR_DP = 110.0
+        const val DOTS_FROM_METERS = 20_000.0
+        const val SMALL_PINS_FROM_METERS = 5_000.0
+        const val SMALL_PIN_SCALE = 0.8f
+        const val DOT_DP = 10f
 
         // Two triangles covering the unit square; corner (0,0) is bottom-left.
         val QUAD_CORNERS = floatArrayOf(
@@ -325,11 +331,14 @@ class VtmGpuPinLayer(
                 uniform vec2 u_px_to_ndc;
                 uniform vec2 u_size_px;
                 uniform float u_anchor_y;
+                // Shared with the fragment shader: same precision in both, or strict GPUs refuse to link.
+                uniform mediump float u_mode;
                 attribute vec2 a_rel_pos;
                 attribute vec2 a_corner;
                 attribute float a_slot;
                 varying vec2 v_uv;
                 varying vec2 v_corner;
+                varying mediump vec3 v_color;
                 void main() {
                     vec2 worldPos = u_origin + a_rel_pos * u_scale;
                     vec4 p = u_mvp * vec4(worldPos, 0.0, 1.0);
@@ -338,16 +347,32 @@ class VtmGpuPinLayer(
                     gl_Position = p;
                     v_uv = vec2((a_slot + a_corner.x) / 3.0, 1.0 - a_corner.y);
                     v_corner = a_corner;
+                    // Status colours for the zoomed-out dots: Done, Issue, Pending.
+                    v_color = a_slot < 0.5 ? vec3(0.180, 0.545, 0.278)
+                        : (a_slot < 1.5 ? vec3(0.494, 0.133, 0.808) : vec3(0.863, 0.149, 0.149));
                 }
             """.trimIndent()
 
             val fs = """
                 precision mediump float;
-                uniform float u_mode;
+                uniform mediump float u_mode;
                 uniform sampler2D u_atlas;
                 varying vec2 v_uv;
                 varying vec2 v_corner;
+                varying mediump vec3 v_color;
                 void main() {
+                    if (u_mode > 1.5) {
+                        // Zoomed-out dot: status colour, white ring, faint dark edge (premultiplied).
+                        vec2 d = v_corner * 2.0 - 1.0;
+                        float r = length(d);
+                        if (r > 1.0) discard;
+                        float a = smoothstep(1.0, 0.9, r);
+                        vec3 ringed = mix(vec3(1.0), v_color, smoothstep(0.68, 0.58, r));
+                        vec3 c = mix(vec3(0.15), ringed, smoothstep(0.94, 0.86, r));
+                        float alpha = a * mix(0.45, 1.0, smoothstep(0.94, 0.86, r));
+                        gl_FragColor = vec4(c * alpha, alpha);
+                        return;
+                    }
                     if (u_mode > 0.5) {
                         vec2 p = v_corner * 2.0 - 1.0;
                         float r = length(p);
@@ -437,15 +462,16 @@ class VtmGpuPinLayer(
             if (!ensureProgram()) return
             ensureAtlasTexture()
 
-            val zoom = if (v.pos.scale > 0.0) ln(v.pos.scale) / ln(2.0) else 11.0
-            val sizeMult = when {
-                zoom < 8.0 -> 0.56f
-                zoom < 11.5 -> 0.78f
-                else -> 1.0f
-            }
+            val worldScale = Tile.SIZE.toDouble() * v.pos.scale
+            // Size by the distance the scale bar shows (110 dp): dots from 20 km, pins at 0.8
+            // from 5 km, full size closer in. Far fewer pixels to paint when thousands overlap.
+            val metersPerPx = 40075016.686 * kotlin.math.cos(Math.toRadians(v.pos.latitude)) / worldScale
+            val scaleBarMeters = metersPerPx * density * SCALE_BAR_DP
+            val dots = scaleBarMeters >= DOTS_FROM_METERS
+            val sizeMult = if (scaleBarMeters >= SMALL_PINS_FROM_METERS) SMALL_PIN_SCALE else 1.0f
             val pinW = MapBitmaps.BOOKMARK_PIN_CANVAS_W_DP * density * DRAW_SCALE * sizeMult
             val pinH = MapBitmaps.BOOKMARK_PIN_CANVAS_H_DP * density * DRAW_SCALE * sizeMult
-            val worldScale = Tile.SIZE.toDouble() * v.pos.scale
+            val dotPx = DOT_DP * density
 
             GLState.useProgram(program)
             GLState.blend(true)
@@ -486,9 +512,15 @@ class VtmGpuPinLayer(
                 ((ax - v.pos.x) * worldScale).toFloat(),
                 ((ay - v.pos.y) * worldScale).toFloat()
             )
-            GLES20.glUniform2f(uSizePx, pinW, pinH)
-            GLES20.glUniform1f(uAnchorY, anchorFromBottom)
-            GLES20.glUniform1f(uMode, 0.0f)
+            if (dots) {
+                GLES20.glUniform2f(uSizePx, dotPx, dotPx)
+                GLES20.glUniform1f(uAnchorY, 0.5f)
+                GLES20.glUniform1f(uMode, 2.0f)
+            } else {
+                GLES20.glUniform2f(uSizePx, pinW, pinH)
+                GLES20.glUniform1f(uAnchorY, anchorFromBottom)
+                GLES20.glUniform1f(uMode, 0.0f)
+            }
             bindVertices(buf)
             GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, count * VERTICES_PER_PIN)
 
@@ -502,6 +534,9 @@ class VtmGpuPinLayer(
                     ((sy - v.pos.y) * worldScale).toFloat()
                 )
                 GLES20.glUniform2f(uSizePx, pinW * SELECTED_SCALE, pinH * SELECTED_SCALE)
+                // Always a full pin, also when the others are dots.
+                GLES20.glUniform1f(uAnchorY, anchorFromBottom)
+                GLES20.glUniform1f(uMode, 0.0f)
                 synchronized(dataLock) {
                     bindVertices(selectedBuffer)
                     GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, VERTICES_PER_PIN)
