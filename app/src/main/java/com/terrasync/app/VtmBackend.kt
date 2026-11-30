@@ -324,10 +324,8 @@ class VtmBackend(
 
         if (hasOfflineVec) {
             applyVectorTheme(vtmMap, dark)
-            // Satellite is a hybrid: the imagery layer sits above the vector map (setBaseMap puts it
-            // at index 1), and the label layer stays on top, so names show over the imagery.
-            offlineVectorLayer?.isEnabled = true
-            labelLayer?.isEnabled = true
+            offlineVectorLayer?.isEnabled = !isSat
+            labelLayer?.isEnabled = !isSat
             buildingLayer?.isEnabled = !isSat && DevicePrefs.is3dBuildingsEnabled(context)
             dayRasterLayer?.isEnabled = false
             nightRasterLayer?.isEnabled = false

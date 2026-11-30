@@ -114,7 +114,6 @@ class MainActivity : AppCompatActivity() {
         get() = viewModel.isFullScreenMap
         set(value) { viewModel.isFullScreenMap = value }
     private var isCompassVisible: Boolean = false
-    private var tvMapAttribution: TextView? = null
     private var isSwappingSheetInPlace: Boolean = false
     private lateinit var speedBadge: LinearLayout
     private lateinit var tvSpeedValue: TextView
@@ -935,7 +934,6 @@ class MainActivity : AppCompatActivity() {
         vtm.attach(36.8669, 42.9900, 11.0)
         mapBackend = vtm
         updateScaleBar()
-        updateMapAttribution()
         mapToolsController.consumePendingSharedPinOnMapReady()
 
         refreshJoinedSync()
@@ -1875,38 +1873,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    internal fun loadMapStyle() {
-        mapBackend?.loadMapStyle()
-        updateMapAttribution()
-    }
-
-    /** Map data credit required by the OpenStreetMap and Esri tile terms; tap opens the OSM copyright page. */
-    private fun updateMapAttribution() {
-        val column = findViewById<LinearLayout>(R.id.leftBottomColumn) ?: return
-        val tv = tvMapAttribution ?: TextView(this).apply {
-            textSize = 9f
-            includeFontPadding = false
-            setPadding(dp(6), dp(2), dp(6), dp(2))
-            setOnClickListener {
-                safeStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.openstreetmap.org/copyright")))
-            }
-            column.addView(
-                this,
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(4) }
-            )
-        }.also { tvMapAttribution = it }
-        val p = currentPalette()
-        tv.text = if (mapStyleMode == MapStyleMode.SATELLITE) "© OpenStreetMap · Esri" else "© OpenStreetMap contributors"
-        tv.setTextColor(p.textMuted)
-        tv.background = DesignSystem.buildOpaqueDrawable(
-            ctx = this,
-            fillColor = (p.surfaceFrosted and 0x00FFFFFF) or (0xC0 shl 24),
-            radiusDp = 6f
-        )
-    }
+    internal fun loadMapStyle() { mapBackend?.loadMapStyle() }
     private fun findExactStackedPins(pin: PinItem): List<PinItem> = mapToolsController.findExactStackedPins(pin)
 
     internal fun updateSyncStatusBadge() {
