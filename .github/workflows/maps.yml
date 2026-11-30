@@ -1,0 +1,139 @@
+name: Build Offline Region Maps
+
+# Makes the offline map files the app downloads (Mapsforge .map, the format VTM reads):
+# the latest OpenStreetMap data for Iraq, cut into Kurdistan (Duhok, Erbil, Sulaymaniyah,
+# Halabja, Kirkuk) and the rest of Iraq, published on the "maps" release with maps.json,
+# the list the app reads (file, date, size, checksum, outline of each region).
+# Runs on the 1st of every month, or by hand from the Actions tab.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 2 1 * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: region-maps
+  cancel-in-progress: false
+
+env:
+  OSMOSIS_VERSION: "0.49.2"
+  MAP_WRITER_VERSION: "0.25.0"
+  RELEASE_TAG: maps
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install tools (osmium, shapely, Osmosis + Mapsforge map writer)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq osmium-tool
+          pip install --no-cache-dir "shapely>=2.0"
+          mkdir -p tools/osmosis-dl tools/osmosis
+          gh release download "$OSMOSIS_VERSION" -R openstreetmap/osmosis -D tools/osmosis-dl \
+            -p '*.tgz' -p '*.tar' -p '*.zip' || gh release download -R openstreetmap/osmosis \
+            -D tools/osmosis-dl -p '*.tgz' -p '*.tar' -p '*.zip'
+          ls -l tools/osmosis-dl
+          ARCHIVE=$(ls tools/osmosis-dl | head -n 1)
+          case "$ARCHIVE" in
+            *.zip) unzip -q "tools/osmosis-dl/$ARCHIVE" -d tools/osmosis ;;
+            *) tar -xf "tools/osmosis-dl/$ARCHIVE" -C tools/osmosis ;;
+          esac
+          curl -fsSL --retry 3 --retry-delay 5 -o tools/mapsforge-map-writer.jar \
+            "https://repo1.maven.org/maven2/org/mapsforge/mapsforge-map-writer/${MAP_WRITER_VERSION}/mapsforge-map-writer-${MAP_WRITER_VERSION}-jar-with-dependencies.jar"
+          osmium --version | head -n 1
+
+      - name: Download Iraq OpenStreetMap data
+        run: |
+          mkdir -p work
+          for url in \
+            "https://download.geofabrik.de/asia/iraq-latest.osm.pbf" \
+            "https://download.geofabrik.de/asia/iraq/iraq-latest.osm.pbf"; do
+            if curl -4 -fsSL --retry 3 --retry-all-errors --retry-delay 5 --connect-timeout 25 \
+                -A "TerraSync-MapBuilder/1.0" -o work/iraq.osm.pbf "$url"; then break; fi
+          done
+          curl -4 -fsSL --retry 3 --retry-delay 5 -A "TerraSync-MapBuilder/1.0" \
+            -o work/iraq.poly "https://download.geofabrik.de/asia/iraq.poly"
+          ls -lh work
+          DATA_DATE=$(osmium fileinfo -g header.option.osmosis_replication_timestamp work/iraq.osm.pbf || true)
+          echo "DATA_DATE=${DATA_DATE:-unknown}" >> "$GITHUB_ENV"
+          echo "MAP_DATE=$(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
+          echo "OSM data from: ${DATA_DATE:-unknown}"
+
+      - name: Cut into regions
+        run: |
+          osmium tags-filter work/iraq.osm.pbf r/boundary=administrative -o work/boundaries.osm.pbf -O
+          osmium export work/boundaries.osm.pbf -f geojsonseq --geometry-types=polygon \
+            -o work/boundaries.geojsonseq -O
+          python3 scripts/build_region_maps.py cut --boundaries work/boundaries.geojsonseq \
+            --poly work/iraq.poly --out work/regions
+          for id in kurdistan iraq; do
+            osmium extract --strategy smart --set-bounds -p "work/regions/$id.geojson" \
+              work/iraq.osm.pbf -o "work/$id.osm.pbf" -O
+          done
+          ls -lh work/*.osm.pbf
+
+      - name: Write map files
+        run: |
+          CP="$(find tools/osmosis -name '*.jar' | tr '\n' ':')tools/mapsforge-map-writer.jar"
+          mkdir -p out
+          for id in kurdistan iraq; do
+            BBOX=$(python3 -c "import json,sys; print(next(r['writerBbox'] for r in json.load(open('work/regions/regions.json')) if r['id']==sys.argv[1]))" "$id")
+            echo "Writing $id (bbox $BBOX)"
+            java -Xmx5g -cp "$CP" org.openstreetmap.osmosis.core.Osmosis \
+              -plugin org.mapsforge.map.writer.osmosis.MapFileWriterPluginLoader \
+              --rb file="work/$id.osm.pbf" \
+              --mw file="out/$id-$MAP_DATE.map" type=hd threads=4 bbox="$BBOX" \
+                preferred-languages=en,ku,ckb,ar \
+                comment="TerraSync $id, OpenStreetMap data $DATA_DATE"
+          done
+          ls -lh out
+
+      - name: Make the map list (maps.json)
+        run: |
+          python3 scripts/build_region_maps.py index --regions work/regions/regions.json \
+            --maps-dir out --date "$MAP_DATE" --data-date "$DATA_DATE" \
+            --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}" \
+            --output out/maps.json
+          python3 -c "import json; d=json.load(open('out/maps.json')); print(json.dumps([{k: r[k] for k in ('file','bytes','dataDate')} for r in d['regions']], indent=1))"
+
+      - name: Publish on the "maps" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Offline map files" \
+              --notes "Offline map files for TerraSync (Kurdistan, Iraq), rebuilt on the 1st of every month from OpenStreetMap data (© OpenStreetMap contributors, ODbL). maps.json lists the current files."
+          fi
+          # New map files first, then the list that points to them.
+          gh release upload "$RELEASE_TAG" out/*.map --clobber
+          gh release upload "$RELEASE_TAG" out/maps.json --clobber
+          # Keep this month's and last month's files (a download may still be running).
+          KEEP=$(gh release view "$RELEASE_TAG" --json assets -q '.assets[].name' \
+            | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}\.map$' | sed 's/\.map$//' | sort -u | tail -n 2)
+          for asset in $(gh release view "$RELEASE_TAG" --json assets -q '.assets[].name' | grep '\.map$'); do
+            d=$(echo "$asset" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' || true)
+            if [ -n "$d" ] && ! echo "$KEEP" | grep -qx "$d"; then
+              echo "Removing old $asset"
+              gh release delete-asset "$RELEASE_TAG" "$asset" -y
+            fi
+          done
+          gh release view "$RELEASE_TAG" --json assets -q '.assets[] | "\(.name)  \(.size)"'
