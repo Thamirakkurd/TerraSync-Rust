@@ -12,7 +12,11 @@ import org.oscim.event.Event
 import org.oscim.event.Gesture
 import org.oscim.event.GestureListener
 import org.oscim.event.MotionEvent as VtmMotionEvent
+import android.graphics.Color
+import org.oscim.core.GeoPoint as VtmGeoPoint
 import org.oscim.layers.Layer
+import org.oscim.layers.PathLayer
+import org.oscim.theme.styles.LineStyle
 import org.oscim.layers.tile.bitmap.BitmapTileLayer
 import org.oscim.layers.tile.buildings.BuildingLayer
 import org.oscim.layers.tile.vector.VectorTileLayer
@@ -62,6 +66,8 @@ class VtmBackend(
     private var offlineVectorLayer: VectorTileLayer? = null
     private var buildingLayer: BuildingLayer? = null
     private var labelLayer: LabelLayer? = null
+    private var routeCasingLayer: PathLayer? = null
+    private var routeFillLayer: PathLayer? = null
     private var overlayLayer: VtmOverlayLayer? = null
     private var pinLayer: VtmGpuPinLayer? = null
     private var activeOfflineMapPath: String? = null
@@ -94,16 +100,16 @@ class VtmBackend(
         val httpFactory = OkHttpEngine.OkHttpFactory(clientBuilder)
 
         val daySource = BitmapTileSource.builder()
-            .url("https://a.basemaps.cartocdn.com")
-            .tilePath("/rastertiles/voyager/{Z}/{X}/{Y}@2x.png")
+            .url("https://tile.openstreetmap.org")
+            .tilePath("/{Z}/{X}/{Y}.png")
             .zoomMin(1)
             .zoomMax(19)
             .httpFactory(httpFactory)
             .build()
 
         val nightSource = BitmapTileSource.builder()
-            .url("https://a.basemaps.cartocdn.com")
-            .tilePath("/dark_all/{Z}/{X}/{Y}@2x.png")
+            .url("https://tile.openstreetmap.org")
+            .tilePath("/{Z}/{X}/{Y}.png")
             .zoomMin(1)
             .zoomMax(19)
             .httpFactory(httpFactory)
@@ -146,10 +152,16 @@ class VtmBackend(
             }
         }
 
+        val rCasing = PathLayer(vtmMap, Color.WHITE, 9.5f * density)
+        val rFill = PathLayer(vtmMap, Color.parseColor("#1D79F1"), 6.0f * density)
         val overlays = VtmOverlayLayer(vtmMap, density)
-        val pins = VtmGpuPinLayer(vtmMap, density)
+        val pins = VtmGpuPinLayer(context, vtmMap, density)
+        routeCasingLayer = rCasing
+        routeFillLayer = rFill
         overlayLayer = overlays
         pinLayer = pins
+        vtmMap.layers().add(rCasing)
+        vtmMap.layers().add(rFill)
         vtmMap.layers().add(overlays)
         vtmMap.layers().add(pins)
 
@@ -250,6 +262,8 @@ class VtmBackend(
         offlineVectorLayer = null
         buildingLayer = null
         labelLayer = null
+        routeCasingLayer = null
+        routeFillLayer = null
         overlayLayer = null
         pinLayer = null
     }
@@ -287,7 +301,17 @@ class VtmBackend(
         val (tracks, hidden) = getTracks()
         ov.setTracks(tracks, hidden)
         val (routeGeom, routeHex) = getRouteOverlay()
-        ov.setRoute(routeGeom, routeHex)
+        ov.setRoute(null, routeHex)
+        if (routeGeom != null && routeGeom.size >= 2) {
+            val pts = routeGeom.map { VtmGeoPoint(it.second, it.first) }
+            val density = context.resources.displayMetrics.density
+            routeFillLayer?.setStyle(LineStyle(Color.parseColor(routeHex), 6.0f * density))
+            routeCasingLayer?.setPoints(pts)
+            routeFillLayer?.setPoints(pts)
+        } else {
+            routeCasingLayer?.clearPath()
+            routeFillLayer?.clearPath()
+        }
         ov.setRuler(getRulerPoints())
         getGpsPose()?.let { (lat, lng, bearing) ->
             ov.setGpsPose(lat, lng, bearing)
