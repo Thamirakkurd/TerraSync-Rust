@@ -319,6 +319,48 @@ class VtmBackend(
         pinLayer?.setSelectedPin(getSelectedPin())
     }
 
+    override fun setNavigationCamera(lat: Double, lng: Double, bearing: Float, tilt: Float, zoom: Double) {
+        val m = vtmMapView?.map() ?: return
+        val pos = m.mapPosition
+        pos.setPosition(lat, lng)
+        pos.scale = 2.0.pow(zoom.coerceIn(2.0, 20.0))
+        pos.bearing = -bearing
+        pos.tilt = tilt.coerceIn(0f, 55f)
+        m.setMapPosition(pos)
+        m.updateMap(true)
+    }
+
+    override fun invalidatePinStyle() {
+        pinLayer?.invalidatePinStyle()
+    }
+
+    override fun reloadOfflineMap() {
+        val vtmMap = vtmMapView?.map() ?: return
+        val mapFile = findOfflineMapFile()
+        if (mapFile != null && activeOfflineMapPath != mapFile.absolutePath) {
+            runCatching {
+                val ts = MapFileTileSource().apply { setMapFile(mapFile.absolutePath) }
+                val vec = vtmMap.setBaseMap(ts)
+                val bld = BuildingLayer(vtmMap, vec)
+                val lbl = LabelLayer(vtmMap, vec)
+                offlineVectorLayer = vec
+                buildingLayer = bld
+                labelLayer = lbl
+                activeOfflineMapPath = mapFile.absolutePath
+                lastAppliedDarkTheme = null
+                vtmMap.layers().add(bld)
+                vtmMap.layers().add(lbl)
+            }
+        } else if (mapFile == null) {
+            offlineVectorLayer?.isEnabled = false
+            buildingLayer?.isEnabled = false
+            labelLayer?.isEnabled = false
+            offlineVectorLayer = null
+            activeOfflineMapPath = null
+        }
+        loadMapStyle()
+    }
+
     override fun setCamera(lat: Double, lng: Double, zoom: Double, animate: Boolean) {
         val m = vtmMapView?.map() ?: return
         val scale = 2.0.pow(zoom.coerceIn(2.0, 20.0))

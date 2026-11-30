@@ -549,6 +549,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                         selectedPinStyle = styleOption
                         syncPinStyleCards(popSelected = true)
                         DevicePrefs.setMapPinStyle(this, styleOption)
+                        mapBackend?.invalidatePinStyle()
                         map?.style?.let { st ->
                             if (st.isFullyLoaded) {
                                 MapCartography.registerPinBitmaps(this, st)
