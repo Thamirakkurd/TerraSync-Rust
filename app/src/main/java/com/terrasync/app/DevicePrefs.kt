@@ -78,6 +78,9 @@ object DevicePrefs {
     private const val KEY_DEVICE_ID = "device_id"
     private const val KEY_CUSTOM_NAME = "custom_device_name"
     private const val KEY_JOINED_LAYERS = "joined_layer_ids"
+    private const val KEY_LIVE_SHARE_LAYERS = "live_share_layer_ids"
+    private const val KEY_TEAM_HIDDEN_LAYERS = "team_hidden_layer_ids"
+    private const val KEY_MEMBER_REGISTERED = "live_member_registered"
     private const val KEY_HIDDEN_LAYERS = "hidden_layer_ids"
     private const val KEY_BOOKMARKS = "bookmarked_pin_ids"
     private const val KEY_VISIBLE_STATUSES = "visible_pin_statuses"
@@ -177,7 +180,40 @@ object DevicePrefs {
             .putStringSet(KEY_JOINED_LAYERS, next)
             .putStringSet(KEY_HIDDEN_LAYERS, nextHidden)
             .putStringSet(KEY_PINNED_LAYERS, nextPinned)
+            .putStringSet(KEY_LIVE_SHARE_LAYERS, getLiveShareLayerIds(ctx) - layerId)
             .apply()
+    }
+
+    /** Cloud folders this device shares its live location with (crew opt-in). */
+    fun getLiveShareLayerIds(ctx: Context): Set<String> =
+        prefs(ctx).getStringSet(KEY_LIVE_SHARE_LAYERS, emptySet())?.toSet() ?: emptySet()
+
+    fun setLiveShare(ctx: Context, layerId: String, enabled: Boolean) {
+        val cur = getLiveShareLayerIds(ctx)
+        prefs(ctx).edit().putStringSet(KEY_LIVE_SHARE_LAYERS, if (enabled) cur + layerId else cur - layerId).apply()
+    }
+
+    fun clearLiveShare(ctx: Context) {
+        prefs(ctx).edit().putStringSet(KEY_LIVE_SHARE_LAYERS, emptySet()).apply()
+    }
+
+    /** Owner side: whether a folder's team is drawn on the map (on by default). */
+    fun isTeamShownOnMap(ctx: Context, layerId: String): Boolean =
+        layerId !in (prefs(ctx).getStringSet(KEY_TEAM_HIDDEN_LAYERS, emptySet()) ?: emptySet())
+
+    fun setTeamShownOnMap(ctx: Context, layerId: String, shown: Boolean) {
+        val cur = prefs(ctx).getStringSet(KEY_TEAM_HIDDEN_LAYERS, emptySet())?.toSet() ?: emptySet()
+        prefs(ctx).edit().putStringSet(KEY_TEAM_HIDDEN_LAYERS, if (shown) cur - layerId else cur + layerId).apply()
+    }
+
+    /** "layerId|uid|name" entries already written to each folder's member list. */
+    fun getRegisteredMemberKeys(ctx: Context): Set<String> =
+        prefs(ctx).getStringSet(KEY_MEMBER_REGISTERED, emptySet())?.toSet() ?: emptySet()
+
+    fun addRegisteredMemberKey(ctx: Context, key: String) {
+        val layerPrefix = key.substringBefore('|') + "|"
+        val next = getRegisteredMemberKeys(ctx).filterNot { it.startsWith(layerPrefix) }.toSet() + key
+        prefs(ctx).edit().putStringSet(KEY_MEMBER_REGISTERED, next).apply()
     }
 
     fun getHiddenLayerIds(ctx: Context): Set<String> {

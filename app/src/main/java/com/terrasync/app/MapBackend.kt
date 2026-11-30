@@ -10,6 +10,8 @@ interface MapBackend {
     fun loadMapStyle()
     fun renderMapData()
     fun syncOverlays() {}
+    /** Crew live positions shown to the folder owner (and the users the owner allowed). */
+    fun setTeamPositions(positions: List<TeamMemberPosition>) {}
     fun setSelectedCoordinate(lat: Double?, lng: Double?) {}
     fun setCamera(lat: Double, lng: Double, zoom: Double, animate: Boolean = false)
     /** Centers [lat]/[lng] in the part of the map left visible above a bottom sheet of [bottomInsetPx]. */

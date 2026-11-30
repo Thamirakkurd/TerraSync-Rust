@@ -231,6 +231,8 @@ class MainActivity : AppCompatActivity() {
 
     internal lateinit var supervisorOpsController: SupervisorOpsController
 
+    internal lateinit var teamLiveController: TeamLiveController
+
     internal val kmlPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) handleImportUri(uri)
     }
@@ -869,6 +871,30 @@ class MainActivity : AppCompatActivity() {
         }
         bookmarksPageController.onSplitFolderTeams = { layer, lp ->
             supervisorOpsController.showSplitIntoTeamsDialog(layer, lp)
+        }
+        teamLiveController = TeamLiveController(
+            activity = this,
+            repository = repository,
+            getBackend = { mapBackend },
+            dp = ::dp,
+            currentPalette = ::currentPalette,
+            makePageFrame = { title, onBack, rightAction, scrollable -> makePageFrame(title, onBack, rightAction, scrollable) },
+            themedDialogBuilder = ::themedDialogBuilder,
+            showThemedDialog = { dlg, destructive -> showThemedDialog(dlg, destructive) },
+            hasLocationPermission = ::hasLocationPermission,
+            requestLocationPermission = {
+                locPermLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            },
+            ensureNotificationPermission = ::ensureNotificationPermissionForDownloads,
+            focusOnMap = { lat, lng ->
+                closeFullPage()
+                mapBackend?.setCamera(lat, lng, 16.0, animate = true)
+            },
+            isActivityAlive = { !isFinishing && !isDestroyed }
+        )
+        bookmarksPageController.teamLive = teamLiveController
+        repository.addSnapshotListener { snap ->
+            if (::teamLiveController.isInitialized && !isFinishing && !isDestroyed) teamLiveController.onSnapshot(snap)
         }
         repository.addSnapshotListener { snap ->
             if (::supervisorOpsController.isInitialized) {
@@ -2449,6 +2475,7 @@ class MainActivity : AppCompatActivity() {
         mapBackend?.onResume()
         if (hasLocationPermission()) startLiveGpsUpdates()
         renderMapData()
+        if (::teamLiveController.isInitialized) teamLiveController.onResume()
     }
     override fun onPause() {
         isActivityResumed = false
@@ -2489,6 +2516,7 @@ class MainActivity : AppCompatActivity() {
         if (::searchController.isInitialized) searchController.destroy()
         if (::mapToolsController.isInitialized) mapToolsController.destroy()
         if (::navigationController.isInitialized) navigationController.destroy()
+        if (::teamLiveController.isInitialized) teamLiveController.destroy()
         if (::gpsController.isInitialized) gpsController.destroy()
         if (::repository.isInitialized) repository.stop()
         mapBackend?.onDestroy()

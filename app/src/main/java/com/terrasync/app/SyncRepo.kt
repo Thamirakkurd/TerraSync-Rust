@@ -319,7 +319,8 @@ class SyncRepo(context: Context? = null) {
                                 createdBy = doc.getString("createdBy") ?: "",
                                 creatorDeviceId = doc.getString("creatorDeviceId") ?: "",
                                 creatorUid = doc.getString("creatorUid") ?: "",
-                                updatedAt = doc.getLong("updatedAt") ?: 0L
+                                updatedAt = doc.getLong("updatedAt") ?: 0L,
+                                liveViewers = (doc.get("liveViewers") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
                             )
                         } else {
                             layerMap.remove(layerId)

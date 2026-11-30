@@ -1254,6 +1254,44 @@ class BookmarksPageController(
                                     renderFoldersOrSearch(etFolderSearch.text?.toString() ?: "")
                                 })
 
+                                val team = teamLive
+                                if (!isLocal && team != null && repository.canViewTeam(layer)) {
+                                    addMgmtDivider()
+                                    manageCard.addView(buildGroupedRow(
+                                        titleText = AppStrings.teamLiveLocations(activity),
+                                        subText = AppStrings.teamLiveLocationsSub(activity),
+                                        iconRes = R.drawable.ic_ts_split_teams
+                                    ) {
+                                        pushSubPage({ popSubPage(::buildBookmarksAndTracksPage) }) {
+                                            team.buildTeamPage(layer) { popSubPage(::buildBookmarksAndTracksPage) }
+                                        }
+                                    })
+                                }
+                                if (!isLocal && team != null && !isCreator) {
+                                    val sharing = team.isSharing(layer.id)
+                                    addMgmtDivider()
+                                    manageCard.addView(buildGroupedRow(
+                                        titleText = AppStrings.shareMyLiveLocation(activity),
+                                        subText = (if (sharing) "✓ " else "") + AppStrings.shareMyLiveLocationSub(
+                                            activity,
+                                            PinEditHistoryAudit.formatMinutes(DevicePrefs.getWorkStartMinutes(activity)),
+                                            PinEditHistoryAudit.formatMinutes(DevicePrefs.getWorkEndMinutes(activity))
+                                        ),
+                                        iconRes = R.drawable.ic_my_location,
+                                        checkedBadge = sharing
+                                    ) {
+                                        team.toggleSharing(layer) {
+                                            val on = team.isSharing(layer.id)
+                                            Toast.makeText(
+                                                activity,
+                                                if (on) "Sharing your live location with \"${layer.name}\"" else "Stopped sharing with \"${layer.name}\"",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                    )
+                                }
+
                                 if (isCreator) {
                                     addMgmtDivider()
                                     manageCard.addView(buildGroupedRow(
@@ -1276,8 +1314,13 @@ class BookmarksPageController(
                                             Toast.makeText(activity, "Folder is pinned. Unpin it first to leave.", Toast.LENGTH_LONG).show()
                                         } else {
                                             val leftPinIds = viewModel.folderSnapshot.pinsByLayerId[layer.id]?.map { it.id }.orEmpty()
+                                            val wasSharing = DevicePrefs.getLiveShareLayerIds(activity).contains(layer.id)
                                             DevicePrefs.removeJoinedLayerId(activity, layer.id)
                                             DevicePrefs.removePinReferences(activity, leftPinIds)
+                                            if (wasSharing) {
+                                                LiveTeam.markStopped(listOf(layer.id))
+                                                LiveLocationService.sync(activity)
+                                            }
                                             refreshJoinedSync()
                                             Toast.makeText(activity, "Left \"${layer.name}\"", Toast.LENGTH_SHORT).show()
                                         }
@@ -1406,4 +1449,6 @@ class BookmarksPageController(
     var onOpenAuditAnomalies: ((String, List<PinItem>, () -> Unit) -> View)? = null
     var onOptimizeFolderRoute: ((LayerItem, List<PinItem>) -> Unit)? = null
     var onSplitFolderTeams: ((LayerItem, List<PinItem>) -> Unit)? = null
+    /** Live team positions (crew sharing switch and the owner's team page). */
+    var teamLive: TeamLiveController? = null
 }

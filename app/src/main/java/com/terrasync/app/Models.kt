@@ -34,7 +34,9 @@ data class LayerItem(
     val createdBy: String = "",
     val creatorDeviceId: String = "",
     val creatorUid: String = "",
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+    /** Users the owner allowed to see the team's live locations (Firebase uids). */
+    val liveViewers: List<String> = emptyList()
 )
 
 data class PinItem(

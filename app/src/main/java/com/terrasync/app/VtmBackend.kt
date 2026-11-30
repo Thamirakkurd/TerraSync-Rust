@@ -100,6 +100,8 @@ class VtmBackend(
     private var overlayLayer: VtmOverlayLayer? = null
     private var pinLayer: VtmGpuPinLayer? = null
     private var pinLabels: VtmPinLabelLayer? = null
+    private var teamLayer: VtmTeamLayer? = null
+    private var lastTeam: List<TeamMemberPosition> = emptyList()
     private val labelHandler = Handler(Looper.getMainLooper())
     private val labelRefresh = Runnable { refreshPinLabels() }
     private var activeOfflineMapPath: String? = null
@@ -194,6 +196,7 @@ class VtmBackend(
         val routeLines = VtmLineLayer(vtmMap, density)
         val labels = VtmPinLabelLayer(context, vtmMap, density, isDarkTheme)
         val overlays = VtmOverlayLayer(vtmMap, density)
+        val team = VtmTeamLayer(context, vtmMap, density, isDarkTheme)
         val routePill = ItemizedLayer(
             vtmMap,
             MarkerSymbol(AndroidBitmap(android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)), MarkerSymbol.HotspotPlace.CENTER)
@@ -204,10 +207,12 @@ class VtmBackend(
         pinLabels = labels
         overlayLayer = overlays
         routePillLayer = routePill
+        teamLayer = team
         vtmMap.layers().add(trackLines)
         vtmMap.layers().add(pins)
         vtmMap.layers().add(routeLines)
         vtmMap.layers().add(labels.layer)
+        vtmMap.layers().add(team.layer)
         vtmMap.layers().add(routePill)
         vtmMap.layers().add(overlays)
 
@@ -400,6 +405,7 @@ class VtmBackend(
         trackLineLayer = null
         routeLineLayer = null
         routePillLayer = null
+        teamLayer = null
         overlayLayer = null
         pinLayer = null
         pinLabels = null
@@ -444,6 +450,7 @@ class VtmBackend(
         contourLayer?.labelLayer?.isEnabled = showContours
         if (showContours) contourLayer?.scheduleUpdate(vtmMap.mapPosition, true, true) else contourLayer?.clear()
         schedulePinLabels()
+        if (lastTeam.isNotEmpty()) teamLayer?.update(lastTeam)
         vtmMap.updateMap(true)
     }
 
@@ -608,6 +615,16 @@ class VtmBackend(
             }
         }
         vtmMapView?.map()?.updateMap(true)
+    }
+
+    override fun setTeamPositions(positions: List<TeamMemberPosition>) {
+        if (!AppExecutors.isMainThread()) {
+            AppExecutors.postMain { setTeamPositions(positions) }
+            return
+        }
+        if (isDestroyed) return
+        lastTeam = positions
+        teamLayer?.update(positions)
     }
 
     override fun setNavigationCamera(lat: Double, lng: Double, bearing: Float, tilt: Float, zoom: Double) {

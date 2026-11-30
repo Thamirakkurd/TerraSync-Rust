@@ -340,6 +340,16 @@ class TerraSyncRepository(
             (layer.creatorDeviceId.isBlank() && layer.createdBy.contains("#$myDevId", ignoreCase = true))
     }
 
+    /** Owner of a cloud folder, or a user the owner allowed to see the team's live locations. */
+    fun canViewTeam(layer: LayerItem?): Boolean {
+        if (layer == null || LocalFolderStore.isLocalLayerId(layer.id)) return false
+        if (isLayerOwner(layer)) return true
+        val uid = syncRepo.currentUid() ?: return false
+        return uid in layer.liveViewers
+    }
+
+    fun currentUid(): String? = syncRepo.currentUid()
+
     fun buildLocalDeviceAliasMap(): Map<String, String> {
         val custom = DevicePrefs.getCustomName(appContext).trim()
         if (custom.isBlank()) return emptyMap()

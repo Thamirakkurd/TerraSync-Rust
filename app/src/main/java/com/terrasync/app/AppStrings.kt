@@ -91,6 +91,59 @@ object AppStrings {
     fun showingAllPins(ctx: Context) = tr(ctx, "Showing all pins", "پیشاندانی هەموو نیشانەکان", "هەمی نیشان دیارن", "عرض جميع النقاط")
     fun allPins(ctx: Context) = tr(ctx, "All Pins", "هەموو نیشانەکان", "هەمی نیشان", "جميع النقاط")
 
+    // Live team positions
+    fun liveShareNotifTitle(ctx: Context) = tr(ctx, "Sharing your live location", "شوێنی ڕاستەوخۆت هاوبەش دەکرێت", "جهێ تە یێ ڕاستەوخۆ دهێتە پارڤەکرن", "تتم مشاركة موقعك المباشر")
+    fun liveShareNotifBody(ctx: Context, start: String, end: String) = tr(
+        ctx,
+        "The folder owner sees where you are every minute, $start–$end.",
+        "خاوەنی فۆڵدەر هەموو خولەکێک شوێنەکەت دەبینێت، $start–$end.",
+        "خودانێ فۆلدەری هەر خولەکەکێ جهێ تە دبینیت، $start–$end.",
+        "يرى مالك المجلد موقعك كل دقيقة، $start–$end."
+    )
+    fun liveSharePausedTitle(ctx: Context) = tr(ctx, "Live location paused", "شوێنی ڕاستەوخۆ ڕاگیراوە", "جهێ ڕاستەوخۆ هاتیە ڕاگرتن", "الموقع المباشر متوقف مؤقتًا")
+    fun liveSharePausedBody(ctx: Context, start: String) = tr(
+        ctx,
+        "Outside working hours. Sharing resumes at $start.",
+        "دەرەوەی کاتی کارە. لە $start دەست پێدەکاتەوە.",
+        "دەرڤەی دەمێ کاری یە. ل $start دێ دەست پێکەتەڤە.",
+        "خارج ساعات العمل. تُستأنف المشاركة الساعة $start."
+    )
+    fun liveShareStop(ctx: Context) = tr(ctx, "Stop sharing", "ڕاگرتنی هاوبەشکردن", "ڕاگرتنا پارڤەکرنێ", "إيقاف المشاركة")
+    fun shareMyLiveLocation(ctx: Context) = tr(ctx, "Share my live location", "هاوبەشکردنی شوێنی ڕاستەوخۆم", "پارڤەکرنا جهێ من یێ ڕاستەوخۆ", "مشاركة موقعي المباشر")
+    fun shareMyLiveLocationSub(ctx: Context, start: String, end: String) = tr(
+        ctx,
+        "Owner sees you every minute, $start–$end",
+        "خاوەن هەموو خولەکێک دەتبینێت، $start–$end",
+        "خودان هەر خولەکەکێ تە دبینیت، $start–$end",
+        "يراك المالك كل دقيقة، $start–$end"
+    )
+    fun shareLiveConfirmTitle(ctx: Context) = tr(ctx, "Share your live location?", "شوێنی ڕاستەوخۆت هاوبەش بکەیت؟", "جهێ خۆ یێ ڕاستەوخۆ پارڤە بکەی؟", "مشاركة موقعك المباشر؟")
+    fun shareLiveConfirmBody(ctx: Context, folder: String, start: String, end: String) = tr(
+        ctx,
+        "The owner of \"$folder\" will see where you are every minute during working hours ($start–$end), even when the app is closed. A notification stays on while you share, and you can stop at any time.",
+        "خاوەنی \"$folder\" لە کاتی کاردا ($start–$end) هەموو خولەکێک شوێنەکەت دەبینێت، تەنانەت کاتێک ئەپەکە داخراوە. تا هاوبەشی دەکەیت ئاگادارکردنەوەیەک دەمێنێت و هەر کاتێک بتەوێت دەتوانیت ڕایبگریت.",
+        "خودانێ \"$folder\" د دەمێ کاری دا ($start–$end) هەر خولەکەکێ جهێ تە دبینیت، هەتا دەمێ ئەپ گرتی ژی. هەتا تو پارڤە دکەی ئاگەهدارییەک دمینیت و تو دشێی هەر دەمەکێ ڕاوەستینی.",
+        "سيرى مالك \"$folder\" موقعك كل دقيقة خلال ساعات العمل ($start–$end) حتى عند إغلاق التطبيق. يبقى إشعار ظاهرًا أثناء المشاركة ويمكنك الإيقاف في أي وقت."
+    )
+    fun shareAction(ctx: Context) = tr(ctx, "Share", "هاوبەشکردن", "پارڤەکرن", "مشاركة")
+    fun teamLiveLocations(ctx: Context) = tr(ctx, "Team live locations", "شوێنی ڕاستەوخۆی تیم", "جهێ ڕاستەوخۆ یێ تیمی", "مواقع الفريق المباشرة")
+    fun teamLiveLocationsSub(ctx: Context) = tr(ctx, "See your crew on the map", "تیمەکەت لەسەر نەخشە ببینە", "تیمێ خۆ ل سەر نەخشەی ببینە", "شاهد فريقك على الخريطة")
+    fun showTeamOnMap(ctx: Context) = tr(ctx, "Show team on the map", "پیشاندانی تیم لەسەر نەخشە", "نیشاندانا تیمی ل سەر نەخشەی", "إظهار الفريق على الخريطة")
+    fun showTeamOnMapSub(ctx: Context) = tr(ctx, "Positions update about every minute", "شوێنەکان نزیکەی هەموو خولەکێک نوێ دەبنەوە", "جه نێزیکی هەر خولەکەکێ نوی دبن", "تتحدّث المواقع كل دقيقة تقريبًا")
+    fun canSeeTeam(ctx: Context) = tr(ctx, "Can see team locations", "دەتوانێت شوێنی تیم ببینێت", "دشێت جهێ تیمی ببینیت", "يمكنه رؤية مواقع الفريق")
+    fun teamMembersHeader(ctx: Context) = tr(ctx, "PEOPLE IN THIS FOLDER", "ئەندامانی ئەم فۆڵدەرە", "ئەندامێن ڤی فۆلدەری", "الأشخاص في هذا المجلد")
+    fun teamNoMembers(ctx: Context) = tr(
+        ctx,
+        "Nobody has opened this folder on the new version yet. People appear here once they open the app with this folder.",
+        "هێشتا کەس ئەم فۆڵدەرەی لە وەشانی نوێدا نەکردووەتەوە. خەڵک لێرە دەردەکەون کاتێک ئەپەکە بەم فۆڵدەرەوە دەکەنەوە.",
+        "هێشتا کەسێ ئەڤ فۆلدەرە د ڤێرژنا نوی دا ڤەنەکریە. خەلک ل ڤێرە دیار دبن دەمێ ئەپێ دگەل ڤی فۆلدەری ڤەدکەن.",
+        "لم يفتح أحد هذا المجلد على الإصدار الجديد بعد. يظهر الأشخاص هنا عندما يفتحون التطبيق مع هذا المجلد."
+    )
+    fun teamOnlyOwnerGrants(ctx: Context) = tr(ctx, "Only the folder owner can change who sees the team.", "تەنها خاوەنی فۆڵدەر دەتوانێت بیگۆڕێت کێ تیم دەبینێت.", "تنێ خودانێ فۆلدەری دشێت بگوهۆڕیت کی تیمی دبینیت.", "فقط مالك المجلد يمكنه تغيير من يرى الفريق.")
+    fun teamSharingNow(ctx: Context, ago: String) = tr(ctx, "Sharing · $ago", "هاوبەش دەکات · $ago", "پارڤە دکەت · $ago", "يشارك · $ago")
+    fun teamNotSharing(ctx: Context) = tr(ctx, "Not sharing", "هاوبەش ناکات", "پارڤە ناکەت", "لا يشارك")
+    fun teamLastSeen(ctx: Context, ago: String) = tr(ctx, "Last seen $ago", "دوایین جار $ago", "دوماهیک جار $ago", "آخر ظهور $ago")
+
     // Ruler
     fun clear(ctx: Context) = tr(ctx, "Clear", "سڕینەوە", "پاقژکرن", "مسح")
     fun rulerTapPoint1(ctx: Context) = tr(ctx, "Tap map to drop point 1", "دەست بنێ بە نەخشە بۆ خاڵی ١", "دەست ل نەخشەی بدە بو خالا ١", "انقر على الخريطة لوضع النقطة 1")

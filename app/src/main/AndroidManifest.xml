@@ -57,6 +57,11 @@
             android:foregroundServiceType="dataSync" />
 
         <service
+            android:name=".LiveLocationService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
+        <service
             android:name=".NavigationForegroundService"
             android:exported="false"
             android:foregroundServiceType="location" />
