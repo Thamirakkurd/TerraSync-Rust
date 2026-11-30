@@ -43,6 +43,7 @@ class MapToolsController(
     private val tvRulerDistance: TextView,
     private val tvRulerSubtitle: TextView,
     private val btnRulerReset: TextView,
+    private val btnRulerArea: TextView,
     private val btnSentToggle: TextView,
     private val bottomDock: LinearLayout,
     private val bottomNavDock: SwipeDockFrameLayout,
@@ -404,16 +405,31 @@ class MapToolsController(
         getBackend()?.syncOverlays()
     }
 
+    /** Switches the ruler between path length and a closed shape with its area. */
+    fun toggleRulerArea() {
+        viewModel.isRulerAreaMode = !viewModel.isRulerAreaMode
+        UiAnimations.hapticTick(rulerCard)
+        updateRulerUi()
+        getBackend()?.syncOverlays()
+    }
+
     fun updateRulerUi() {
         val pts = viewModel.rulerPoints
+        val areaMode = viewModel.isRulerAreaMode
+        val closed = areaMode && pts.size >= 3
         var totalMeters = 0.0
         for (i in 0 until pts.size - 1) {
             val a = pts[i]
             val b = pts[i + 1]
             totalMeters += RoutingEngine.haversineMeters(a.lat, a.lng, b.lat, b.lng)
         }
+        if (closed) {
+            val a = pts[pts.size - 1]
+            val b = pts[0]
+            totalMeters += RoutingEngine.haversineMeters(a.lat, a.lng, b.lat, b.lng)
+        }
         val unit = getSpeedUnit()
-        tvRulerDistance.text = when {
+        val lengthText = when {
             pts.size < 2 -> if (unit == SpeedUnit.IMPERIAL) "0 ft" else "0 m"
             unit == SpeedUnit.IMPERIAL -> {
                 val ft = totalMeters * 3.28084
@@ -428,13 +444,64 @@ class MapToolsController(
             totalMeters < 10000.0 -> "${"%.2f".format(Locale.US, totalMeters / 1000.0)} km"
             else -> "${"%.1f".format(Locale.US, totalMeters / 1000.0)} km"
         }
-        tvRulerSubtitle.text = when (pts.size) {
-            0 -> AppStrings.rulerTapPoint1(activity)
-            1 -> AppStrings.rulerTapNext(activity)
-            else -> AppStrings.rulerTotalPoints(activity, pts.size)
+        if (closed) {
+            tvRulerDistance.text = formatArea(polygonAreaSqMeters(pts), unit)
+            tvRulerSubtitle.text = AppStrings.rulerPerimeter(activity, lengthText, pts.size)
+        } else {
+            tvRulerDistance.text = lengthText
+            tvRulerSubtitle.text = when {
+                pts.isEmpty() -> AppStrings.rulerTapPoint1(activity)
+                areaMode -> AppStrings.rulerAreaNeeds3(activity)
+                pts.size == 1 -> AppStrings.rulerTapNext(activity)
+                else -> AppStrings.rulerTotalPoints(activity, pts.size)
+            }
         }
+        btnRulerArea.text = if (areaMode) AppStrings.rulerDistance(activity) else AppStrings.rulerArea(activity)
+        btnRulerArea.visibility = if (pts.size >= 3 || areaMode) View.VISIBLE else View.GONE
         btnRulerUndo.alpha = if (pts.isNotEmpty()) 1.0f else 0.35f
         btnRulerReset.visibility = if (pts.isNotEmpty()) View.VISIBLE else View.GONE
+    }
+
+    /**
+     * Area of the shape in square metres: the points are projected onto a flat plane around
+     * their mean latitude and summed with the shoelace formula. Accurate to well under 1 %
+     * for field-sized shapes (up to tens of kilometres across).
+     */
+    private fun polygonAreaSqMeters(pts: List<GeoPoint>): Double {
+        if (pts.size < 3) return 0.0
+        val r = 6_371_008.8
+        val lat0 = Math.toRadians(pts.sumOf { it.lat } / pts.size)
+        val lng0 = pts[0].lng
+        val kx = r * Math.cos(lat0)
+        var sum = 0.0
+        for (i in pts.indices) {
+            val a = pts[i]
+            val b = pts[(i + 1) % pts.size]
+            val ax = Math.toRadians(a.lng - lng0) * kx
+            val ay = Math.toRadians(a.lat) * r
+            val bx = Math.toRadians(b.lng - lng0) * kx
+            val by = Math.toRadians(b.lat) * r
+            sum += ax * by - bx * ay
+        }
+        return Math.abs(sum) / 2.0
+    }
+
+    private fun formatArea(sqMeters: Double, unit: SpeedUnit): String {
+        if (unit == SpeedUnit.IMPERIAL) {
+            val sqFt = sqMeters * 10.7639
+            val acres = sqMeters / 4046.8564
+            return when {
+                acres < 1.0 -> "${"%,d".format(Locale.US, sqFt.roundToInt())} ft²"
+                acres < 100.0 -> "${"%.2f".format(Locale.US, acres)} ac"
+                else -> "${"%,.1f".format(Locale.US, acres)} ac"
+            }
+        }
+        val ha = sqMeters / 10_000.0
+        return when {
+            ha < 1.0 -> "${"%,d".format(Locale.US, sqMeters.roundToInt())} m²"
+            ha < 100.0 -> "${"%.2f".format(Locale.US, ha)} ha"
+            else -> "${"%,.1f".format(Locale.US, ha)} ha"
+        }
     }
 
     fun selectPinAndOpenCard(pin: PinItem, zoomIfFar: Boolean = false) {

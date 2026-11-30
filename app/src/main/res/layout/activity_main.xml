@@ -526,6 +526,21 @@
             </LinearLayout>
 
             <TextView
+                android:id="@+id/btnRulerArea"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
+                android:layout_marginEnd="4dp"
+                android:gravity="center"
+                android:minHeight="44dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="Area"
+                android:textSize="12.5sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <TextView
                 android:id="@+id/btnRulerReset"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

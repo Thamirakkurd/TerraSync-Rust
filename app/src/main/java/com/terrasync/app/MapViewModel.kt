@@ -64,6 +64,8 @@ class MapViewModel : ViewModel() {
 
     var isRulerMode: Boolean = false
     val rulerPoints: MutableList<GeoPoint> = mutableListOf()
+    /** Ruler closes into a shape and shows its area instead of the path length. */
+    var isRulerAreaMode: Boolean = false
 
     var isLassoMode: Boolean = false
     var lassoMoveMapMode: Boolean = false
@@ -156,6 +158,7 @@ class MapViewModel : ViewModel() {
         isRulerMode = enabled
         if (!enabled) {
             rulerPoints.clear()
+            isRulerAreaMode = false
         }
     }
 

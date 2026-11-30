@@ -89,6 +89,44 @@ object VtmTerrariumCache {
         }
         return bytes
     }
+
+    /**
+     * Ground height in metres at a point, from the z13 Terrarium tile (about 15 m per pixel here),
+     * interpolated between the four nearest pixels. Blocking: call off the main thread.
+     * Null when the tile is not cached and there is no internet.
+     */
+    fun elevationAt(ctx: Context, lat: Double, lng: Double): Double? {
+        val z = 13
+        val n = 1 shl z
+        val fx = (lng + 180.0) / 360.0 * n
+        val rad = Math.toRadians(lat.coerceIn(-85.0, 85.0))
+        val fy = (1.0 - ln(tan(rad) + 1.0 / cos(rad)) / PI) / 2.0 * n
+        val tx = floor(fx).toInt().coerceIn(0, n - 1)
+        val ty = floor(fy).toInt().coerceIn(0, n - 1)
+        val bytes = fetchRawPng(ctx, z, tx, ty) ?: return null
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+        return try {
+            val w = bmp.width
+            val h = bmp.height
+            if (w < 2 || h < 2) return null
+            val px = ((fx - tx) * w - 0.5).coerceIn(0.0, (w - 1).toDouble())
+            val py = ((fy - ty) * h - 0.5).coerceIn(0.0, (h - 1).toDouble())
+            val x0 = floor(px).toInt().coerceAtMost(w - 2)
+            val y0 = floor(py).toInt().coerceAtMost(h - 2)
+            val ax = px - x0
+            val ay = py - y0
+            fun e(x: Int, y: Int): Double {
+                val c = bmp.getPixel(x, y)
+                return ((c shr 16) and 0xFF) * 256.0 + ((c shr 8) and 0xFF) + (c and 0xFF) / 256.0 - 32768.0
+            }
+            val top = e(x0, y0) * (1 - ax) + e(x0 + 1, y0) * ax
+            val bottom = e(x0, y0 + 1) * (1 - ax) + e(x0 + 1, y0 + 1) * ax
+            val v = top * (1 - ay) + bottom * ay
+            v.takeIf { it.isFinite() && it > -500.0 && it < 9000.0 }
+        } finally {
+            if (!bmp.isRecycled) bmp.recycle()
+        }
+    }
 }
 
 class VtmHillshadeTileSource(

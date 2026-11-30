@@ -95,6 +95,16 @@ object AppStrings {
     fun clear(ctx: Context) = tr(ctx, "Clear", "سڕینەوە", "پاقژکرن", "مسح")
     fun rulerTapPoint1(ctx: Context) = tr(ctx, "Tap map to drop point 1", "دەست بنێ بە نەخشە بۆ خاڵی ١", "دەست ل نەخشەی بدە بو خالا ١", "انقر على الخريطة لوضع النقطة 1")
     fun rulerTapNext(ctx: Context) = tr(ctx, "Tap next point to measure", "دەست بنێ بە خاڵی دواتر", "دەست ل خالا دی بدە بو پیڤانێ", "انقر على النقطة التالية للقياس")
+    fun rulerArea(ctx: Context) = tr(ctx, "Area", "ڕووبەر", "ڕووبەر", "المساحة")
+    fun rulerDistance(ctx: Context) = tr(ctx, "Distance", "دووری", "دووراتی", "المسافة")
+    fun rulerAreaNeeds3(ctx: Context) = tr(ctx, "Tap at least 3 points for an area", "لانیکەم ٣ خاڵ دابنێ بۆ ڕووبەر", "کێمتر ٣ خالان دانە بو ڕووبەری", "انقر على 3 نقاط على الأقل لحساب المساحة")
+    fun rulerPerimeter(ctx: Context, perimeter: String, count: Int) = tr(
+        ctx,
+        "Perimeter $perimeter · $count points",
+        "چێوە $perimeter · $count خاڵ",
+        "چێوە $perimeter · $count خال",
+        "المحيط $perimeter · $count نقاط"
+    )
     fun rulerTotalPoints(ctx: Context, count: Int) = tr(
         ctx,
         "Across $count points",

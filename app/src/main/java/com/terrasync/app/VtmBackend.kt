@@ -62,6 +62,8 @@ class VtmBackend(
     private val getRulerPoints: () -> List<GeoPoint>,
     private val getGpsPose: () -> Triple<Double, Double, Float>?,
     private val isRulerMode: () -> Boolean,
+    /** Ruler drawn as a closed shape (area tool). */
+    private val isRulerAreaMode: () -> Boolean = { false },
     private val onPinTapped: (PinItem) -> Unit,
     private val onMapTapped: (Double, Double) -> Unit,
     private val onMapLongPressed: (Double, Double) -> Unit,
@@ -94,6 +96,7 @@ class VtmBackend(
     private var lastRouteKey: String? = null
     private var lastRuler: List<GeoPoint>? = null
     private var lastRulerSize = -1
+    private var lastRulerClosed = false
     private var overlayLayer: VtmOverlayLayer? = null
     private var pinLayer: VtmGpuPinLayer? = null
     private var pinLabels: VtmPinLabelLayer? = null
@@ -513,11 +516,13 @@ class VtmBackend(
         val routeKey = route.geometry?.let { g ->
             "${System.identityHashCode(g)}|${g.size}|${route.colorHex}|${route.walking}|${route.etaLabel}"
         }
-        if (routeKey != lastRouteKey || ruler !== lastRuler || ruler.size != lastRulerSize) {
+        val rulerClosed = isRulerAreaMode() && ruler.size >= 3
+        if (routeKey != lastRouteKey || ruler !== lastRuler || ruler.size != lastRulerSize || rulerClosed != lastRulerClosed) {
             lastRouteKey = routeKey
             lastRuler = ruler
             lastRulerSize = ruler.size
-            routeLineLayer?.setLines(buildRouteLines(route, ruler))
+            lastRulerClosed = rulerClosed
+            routeLineLayer?.setLines(buildRouteLines(route, ruler, rulerClosed))
             updateRoutePill(route)
         }
         ov.setRuler(ruler)
@@ -554,7 +559,7 @@ class VtmBackend(
     }
 
     /** v3 styles: car/bike solid 6.2 dp on a 9.5 dp white casing; walking dashed 4.8 dp on 7.2 dp. */
-    private fun buildRouteLines(route: RouteOverlay, ruler: List<GeoPoint>): List<VtmLineLayer.Line> {
+    private fun buildRouteLines(route: RouteOverlay, ruler: List<GeoPoint>, rulerClosed: Boolean): List<VtmLineLayer.Line> {
         val out = ArrayList<VtmLineLayer.Line>(2)
         val g = route.geometry
         if (g != null && g.size >= 2) {
@@ -567,7 +572,8 @@ class VtmBackend(
             out.add(VtmLineLayer.Line(g.map { it.second to it.first }, style))
         }
         if (ruler.size >= 2) {
-            out.add(VtmLineLayer.Line(ruler.map { it.lat to it.lng }, VtmLineLayer.Style(Color.parseColor("#F0651F"), 3.8f)))
+            val pts = ruler.map { it.lat to it.lng }
+            out.add(VtmLineLayer.Line(if (rulerClosed) pts + pts[0] else pts, VtmLineLayer.Style(Color.parseColor("#F0651F"), 3.8f)))
         }
         return out
     }

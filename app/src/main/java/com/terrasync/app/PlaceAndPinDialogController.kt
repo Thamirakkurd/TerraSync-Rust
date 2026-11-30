@@ -118,6 +118,23 @@ class PlaceAndPinDialogController(
         return clean
     }
 
+    /** Fills in the ground height under a tapped place once the DEM tile is read. */
+    private fun loadTappedElevation(view: TextView, lat: Double, lng: Double) {
+        val appCtx = activity.applicationContext
+        AppExecutors.uiQueryExecutor.execute {
+            val metres = runCatching { VtmTerrariumCache.elevationAt(appCtx, lat, lng) }.getOrNull() ?: return@execute
+            AppExecutors.postMain {
+                val shown = viewModel.tappedLocation ?: return@postMain
+                if (shown.lat != lat || shown.lng != lng || !view.isAttachedToWindow) return@postMain
+                val imperial = DevicePrefs.getSpeedUnit(activity) == SpeedUnit.IMPERIAL
+                val value = if (imperial) metres * 3.28084 else metres
+                val number = String.format(Locale.getDefault(), "%,d", Math.round(value))
+                view.text = "Elevation $number ${if (imperial) "ft" else "m"}"
+                view.visibility = View.VISIBLE
+            }
+        }
+    }
+
     fun showTappedPlaceCard(title: String, subtitle: String, lat: Double, lng: Double) {
         hideSoftKeyboard()
         setQuickSelectPinId(null)
@@ -246,17 +263,31 @@ class PlaceAndPinDialogController(
                 bottomMargin = dp(12)
             }
         }
-        tappedCoordRow.addView(TextView(activity).apply {
+        val coordCol = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(6)
+            }
+        }
+        coordCol.addView(TextView(activity).apply {
             text = "${"%.6f".format(Locale.US, lat)}, ${"%.6f".format(Locale.US, lng)}"
             textSize = 13f
             setTextColor(txtSub)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             DesignSystem.applyTabularNumerals(this)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(6)
-            }
         })
+        val elevationView = TextView(activity).apply {
+            textSize = 12.5f
+            setTextColor(txtSub)
+            maxLines = 1
+            DesignSystem.applyTabularNumerals(this)
+            visibility = View.GONE
+            setPadding(0, dp(2), 0, 0)
+        }
+        coordCol.addView(elevationView)
+        tappedCoordRow.addView(coordCol)
+        loadTappedElevation(elevationView, lat, lng)
         tappedCoordRow.addView(ImageButton(activity).apply {
             setImageResource(R.drawable.ic_copy)
             setColorFilter(p.accentPrimary)

@@ -123,6 +123,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvRulerDistance: TextView
     private lateinit var tvRulerSubtitle: TextView
     private lateinit var btnRulerReset: TextView
+    private lateinit var btnRulerArea: TextView
     private lateinit var btnRulerClose: ImageButton
     private lateinit var navBanner: LinearLayout
     private lateinit var tvNavArrow: TextView
@@ -644,6 +645,7 @@ class MainActivity : AppCompatActivity() {
             tvRulerDistance = tvRulerDistance,
             tvRulerSubtitle = tvRulerSubtitle,
             btnRulerReset = btnRulerReset,
+            btnRulerArea = btnRulerArea,
             btnSentToggle = btnSentToggle,
             bottomDock = bottomDock,
             bottomNavDock = bottomNavDock,
@@ -910,6 +912,7 @@ class MainActivity : AppCompatActivity() {
                 getRulerPoints = { viewModel.rulerPoints },
                 getGpsPose = { if (::gpsController.isInitialized) gpsController.currentPoseOrNull() else null },
                 isRulerMode = { isRulerMode },
+                isRulerAreaMode = { viewModel.isRulerAreaMode },
                 onPinTapped = { pin ->
                     selectPinAndOpenCard(pin, zoomIfFar = false)
                     mapBackend?.renderMapData()
@@ -1207,6 +1210,7 @@ class MainActivity : AppCompatActivity() {
         tvRulerDistance = findViewById(R.id.tvRulerDistance)
         tvRulerSubtitle = findViewById(R.id.tvRulerSubtitle)
         btnRulerReset = findViewById(R.id.btnRulerReset)
+        btnRulerArea = findViewById(R.id.btnRulerArea)
         btnRulerClose = findViewById(R.id.btnRulerClose)
         navBanner = findViewById(R.id.navBanner)
         tvNavArrow = findViewById(R.id.tvNavArrow)
@@ -1558,6 +1562,9 @@ class MainActivity : AppCompatActivity() {
         btnRulerReset.setTextColor(p.accentWarm)
         UiAnimations.applyRoundedRipple(this, btnRulerReset, p.accentWarmContainer, 18f, night)
         UiAnimations.attachSnappyPress(btnRulerReset)
+        btnRulerArea.setTextColor(p.accentPrimary)
+        UiAnimations.applyRoundedRipple(this, btnRulerArea, p.accentPrimarySoft, 18f, night)
+        UiAnimations.attachSnappyPress(btnRulerArea)
         btnRulerUndo.setColorFilter(iconTint)
         UiAnimations.attachSnappyPress(btnRulerUndo)
         btnRulerClose.setColorFilter(iconTint)
@@ -1693,6 +1700,7 @@ class MainActivity : AppCompatActivity() {
         btnRuler.setOnClickListener { toggleRulerMode(!isRulerMode) }
         btnRulerUndo.setOnClickListener { mapToolsController.undoRulerPoint() }
         btnRulerReset.setOnClickListener { mapToolsController.resetRulerPoints() }
+        btnRulerArea.setOnClickListener { mapToolsController.toggleRulerArea() }
         btnRulerClose.setOnClickListener { toggleRulerMode(false) }
         btnClearRouteFrom.setOnClickListener { clearRouteOrigin() }
 
