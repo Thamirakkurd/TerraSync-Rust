@@ -62,6 +62,15 @@ class VtmGpuPinLayer(
     private val anchorFromBottom: Float =
         MapBitmaps.BOOKMARK_PIN_TIP_BOTTOM_PAD_DP / MapBitmaps.BOOKMARK_PIN_CANVAS_H_DP
 
+    // The atlas keeps only the pins' drawn pixels (plus a 1 px gutter): about a third of the
+    // full pin square is see-through, and the graphics chip shaded it for every pin anyway.
+    // Set on the GL thread when the atlas is built: quad size as a fraction of the full pin
+    // square, and where the coordinate sits inside the trimmed quad.
+    private var quadFracW = 1f
+    private var quadFracH = 1f
+    private var quadAnchorX = 0.5f
+    private var quadAnchorY = anchorFromBottom
+
     @Volatile private var currentPins: List<PinItem> = emptyList()
 
     /** Pins currently drawn (used by the name labels). */
@@ -351,7 +360,8 @@ class VtmGpuPinLayer(
 
     /**
      * Three equal cells (Done, Issue, Pending), each holding the pin bitmap at its native size,
-     * so the texture is drawn close to 1:1 on screen.
+     * so the texture is drawn close to 1:1 on screen, trimmed to the drawn pixels (see
+     * [quadFracW]). Runs on the GL thread.
      */
     private fun buildPinAtlas(): Bitmap {
         val style = DevicePrefs.getMapPinStyle(context)
@@ -365,8 +375,8 @@ class VtmGpuPinLayer(
         }
         val cellW = bitmaps.maxOf { it.width }.coerceAtLeast(1)
         val cellH = bitmaps.maxOf { it.height }.coerceAtLeast(1)
-        val atlas = Bitmap.createBitmap(cellW * 3, cellH, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(atlas)
+        val full = Bitmap.createBitmap(cellW * 3, cellH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(full)
         for ((i, bmp) in bitmaps.withIndex()) {
             // Bottom-aligned and centred, so every cell shares the same anchor row.
             val left = i * cellW + (cellW - bmp.width) / 2f
@@ -374,6 +384,52 @@ class VtmGpuPinLayer(
             canvas.drawBitmap(bmp, left, top, null)
             if (!bmp.isRecycled) bmp.recycle()
         }
+
+        // Box around every drawn pixel of all three cells (same box for each cell).
+        val px = IntArray(cellW * 3 * cellH)
+        full.getPixels(px, 0, cellW * 3, 0, 0, cellW * 3, cellH)
+        var minX = cellW
+        var minY = cellH
+        var maxX = -1
+        var maxY = -1
+        for (y in 0 until cellH) {
+            val row = y * cellW * 3
+            for (x in 0 until cellW * 3) {
+                if ((px[row + x] ushr 24) == 0) continue
+                val cx = x % cellW
+                if (cx < minX) minX = cx
+                if (cx > maxX) maxX = cx
+                if (y < minY) minY = y
+                if (y > maxY) maxY = y
+            }
+        }
+        if (maxX < minX || maxY < minY) {
+            quadFracW = 1f
+            quadFracH = 1f
+            quadAnchorX = 0.5f
+            quadAnchorY = anchorFromBottom
+            return full
+        }
+        // 1 px transparent gutter so filtering never picks up the neighbouring cell.
+        minX = (minX - 1).coerceAtLeast(0)
+        minY = (minY - 1).coerceAtLeast(0)
+        maxX = (maxX + 1).coerceAtMost(cellW - 1)
+        maxY = (maxY + 1).coerceAtMost(cellH - 1)
+        val cropW = maxX - minX + 1
+        val cropH = maxY - minY + 1
+        val atlas = Bitmap.createBitmap(cropW * 3, cropH, Bitmap.Config.ARGB_8888)
+        val out = Canvas(atlas)
+        for (i in 0 until 3) {
+            val src = android.graphics.Rect(i * cellW + minX, minY, i * cellW + maxX + 1, maxY + 1)
+            val dst = android.graphics.Rect(i * cropW, 0, (i + 1) * cropW, cropH)
+            out.drawBitmap(full, src, dst, null)
+        }
+        full.recycle()
+        quadFracW = cropW.toFloat() / cellW
+        quadFracH = cropH.toFloat() / cellH
+        quadAnchorX = (cellW * 0.5f - minX) / cropW
+        val anchorUpFromCropBottom = anchorFromBottom * cellH - (cellH - (maxY + 1))
+        quadAnchorY = anchorUpFromCropBottom / cropH
         return atlas
     }
 
@@ -386,6 +442,7 @@ class VtmGpuPinLayer(
         private var uPxToNdc = -1
         private var uSizePx = -1
         private var uAnchorY = -1
+        private var uAnchorX = -1
         private var uMode = -1
         private var uAtlas = -1
         private var aRelPos = -1
@@ -421,6 +478,7 @@ class VtmGpuPinLayer(
                 uniform vec2 u_px_to_ndc;
                 uniform vec2 u_size_px;
                 uniform float u_anchor_y;
+                uniform float u_anchor_x;
                 // Shared with the fragment shader: same precision in both, or strict GPUs refuse to link.
                 uniform mediump float u_mode;
                 attribute vec2 a_rel_pos;
@@ -432,7 +490,7 @@ class VtmGpuPinLayer(
                 void main() {
                     vec2 worldPos = u_origin + a_rel_pos * u_scale;
                     vec4 p = u_mvp * vec4(worldPos, 0.0, 1.0);
-                    vec2 offPx = vec2((a_corner.x - 0.5) * u_size_px.x, (a_corner.y - u_anchor_y) * u_size_px.y);
+                    vec2 offPx = vec2((a_corner.x - u_anchor_x) * u_size_px.x, (a_corner.y - u_anchor_y) * u_size_px.y);
                     p.xy += offPx * u_px_to_ndc * p.w;
                     gl_Position = p;
                     v_uv = vec2((a_slot + a_corner.x) / 3.0, 1.0 - a_corner.y);
@@ -499,6 +557,7 @@ class VtmGpuPinLayer(
             uPxToNdc = GLES20.glGetUniformLocation(prog, "u_px_to_ndc")
             uSizePx = GLES20.glGetUniformLocation(prog, "u_size_px")
             uAnchorY = GLES20.glGetUniformLocation(prog, "u_anchor_y")
+            uAnchorX = GLES20.glGetUniformLocation(prog, "u_anchor_x")
             uMode = GLES20.glGetUniformLocation(prog, "u_mode")
             uAtlas = GLES20.glGetUniformLocation(prog, "u_atlas")
             aRelPos = GLES20.glGetAttribLocation(prog, "a_rel_pos")
@@ -554,8 +613,8 @@ class VtmGpuPinLayer(
             val scaleBarMeters = metersPerPx * density * SCALE_BAR_DP
             val dots = scaleBarMeters >= DOTS_FROM_METERS
             val sizeMult = if (scaleBarMeters >= SMALL_PINS_FROM_METERS) SMALL_PIN_SCALE else 1.0f
-            val pinW = MapBitmaps.BOOKMARK_PIN_CANVAS_W_DP * density * DRAW_SCALE * sizeMult
-            val pinH = MapBitmaps.BOOKMARK_PIN_CANVAS_H_DP * density * DRAW_SCALE * sizeMult
+            val pinW = MapBitmaps.BOOKMARK_PIN_CANVAS_W_DP * density * DRAW_SCALE * sizeMult * quadFracW
+            val pinH = MapBitmaps.BOOKMARK_PIN_CANVAS_H_DP * density * DRAW_SCALE * sizeMult * quadFracH
             val dotPx = DOT_DP * density
 
             GLState.useProgram(program)
@@ -587,6 +646,7 @@ class VtmGpuPinLayer(
                 )
                 GLES20.glUniform2f(uSizePx, haloPx, haloPx)
                 GLES20.glUniform1f(uAnchorY, 0.5f)
+                GLES20.glUniform1f(uAnchorX, 0.5f)
                 GLES20.glUniform1f(uMode, 1.0f)
                 bindVertices(haloBuffer)
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, VERTICES_PER_PIN)
@@ -595,10 +655,12 @@ class VtmGpuPinLayer(
             if (dots) {
                 GLES20.glUniform2f(uSizePx, dotPx, dotPx)
                 GLES20.glUniform1f(uAnchorY, 0.5f)
+                GLES20.glUniform1f(uAnchorX, 0.5f)
                 GLES20.glUniform1f(uMode, 2.0f)
             } else {
                 GLES20.glUniform2f(uSizePx, pinW, pinH)
-                GLES20.glUniform1f(uAnchorY, anchorFromBottom)
+                GLES20.glUniform1f(uAnchorY, quadAnchorY)
+                GLES20.glUniform1f(uAnchorX, quadAnchorX)
                 GLES20.glUniform1f(uMode, 0.0f)
             }
             // Buffer, count and anchor are read and drawn under the lock: the builder writes only
@@ -628,7 +690,8 @@ class VtmGpuPinLayer(
                 )
                 GLES20.glUniform2f(uSizePx, pinW * SELECTED_SCALE, pinH * SELECTED_SCALE)
                 // Always a full pin, also when the others are dots.
-                GLES20.glUniform1f(uAnchorY, anchorFromBottom)
+                GLES20.glUniform1f(uAnchorY, quadAnchorY)
+                GLES20.glUniform1f(uAnchorX, quadAnchorX)
                 GLES20.glUniform1f(uMode, 0.0f)
                 synchronized(dataLock) {
                     bindVertices(selectedBuffer)

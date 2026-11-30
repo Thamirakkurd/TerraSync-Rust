@@ -43,7 +43,11 @@ class PerformanceTestController(
         val start: Step,
         /** Time to let tiles load at [start] before measuring. */
         val settleMs: Long,
-        val moves: List<Step>
+        val moves: List<Step>,
+        /** Diagnostic part: shown separately and left out of the score. */
+        val check: Boolean = false,
+        val before: (() -> Unit)? = null,
+        val after: (() -> Unit)? = null
     )
 
     private data class PhaseResult(
@@ -51,7 +55,8 @@ class PerformanceTestController(
         val fps: Double,
         val smoothPct: Int,
         val worstMs: Int,
-        val frames: Int
+        val frames: Int,
+        val check: Boolean = false
     )
 
     private val handler = Handler(Looper.getMainLooper())
@@ -77,7 +82,7 @@ class PerformanceTestController(
         running = true
         cancelled = false
         savedCamera = host.perfCamera()
-        Toast.makeText(activity, "Performance test: about 40 seconds. Don't touch the screen.", Toast.LENGTH_LONG).show()
+        Toast.makeText(activity, "Performance test: about a minute. Don't touch the screen.", Toast.LENGTH_LONG).show()
         val phases = buildPhases()
         val results = ArrayList<PhaseResult>()
         // Give the page close and the toast a moment before the first move.
@@ -105,6 +110,7 @@ class PerformanceTestController(
         handler.removeCallbacksAndMessages(null)
         val host = getBackend()?.perfHost()
         host?.perfStopFrames()
+        host?.perfSetMapLabels(true)
         restoreCamera(host)
         if (isActivityAlive()) toast(message)
     }
@@ -153,6 +159,22 @@ class PerformanceTestController(
                 )
             }
         }
+        // Checks to find what slows turning the map: the same turn closer in (fewer things on
+        // screen), and the same turn with the map's own text labels hidden.
+        if (host != null) {
+            out += Phase(
+                "Check: rotate at street zoom", Step(lat, lng, 17.5, 0f, 0), 1_500,
+                listOf(Step(lat, lng, 17.5, 170f, 2_500), Step(lat, lng, 17.5, 0f, 2_500)),
+                check = true
+            )
+            out += Phase(
+                "Check: rotate, map labels off", Step(lat, lng, 16.5, 0f, 0), 1_500,
+                listOf(Step(lat, lng, 16.5, 170f, 2_500), Step(lat, lng, 16.5, 0f, 2_500)),
+                check = true,
+                before = { host.perfSetMapLabels(false) },
+                after = { host.perfSetMapLabels(true) }
+            )
+        }
         return out
     }
 
@@ -164,6 +186,7 @@ class PerformanceTestController(
             return
         }
         val phase = phases[index]
+        phase.before?.invoke()
         host.perfMoveTo(phase.start.lat, phase.start.lng, phase.start.zoom, phase.start.bearing, 0)
         handler.postDelayed({
             if (cancelled) return@postDelayed
@@ -172,7 +195,8 @@ class PerformanceTestController(
             runMove(host, phase.moves, 0) {
                 val endNs = System.nanoTime()
                 val frames = host.perfStopFrames()
-                results += summarize(phase.name, frames, startNs, endNs)
+                results += summarize(phase.name, frames, startNs, endNs).copy(check = phase.check)
+                phase.after?.invoke()
                 runPhase(host, phases, index + 1, results)
             }
         }, phase.settleMs)
@@ -229,9 +253,10 @@ class PerformanceTestController(
     private fun finish(host: MapPerfHost, results: List<PhaseResult>, tapMs: Double?) {
         running = false
         restoreCamera(host)
-        if (!isActivityAlive() || results.isEmpty()) return
+        val scored = results.filter { !it.check }
+        if (!isActivityAlive() || scored.isEmpty()) return
         val hz = refreshRate()
-        val score = (results.sumOf { (it.fps / hz).coerceAtMost(1.0) } / results.size * 100.0).roundToInt()
+        val score = (scored.sumOf { (it.fps / hz).coerceAtMost(1.0) } / scored.size * 100.0).roundToInt()
         val rating = when {
             score >= 90 -> "Excellent"
             score >= 70 -> "Good"
@@ -249,12 +274,20 @@ class PerformanceTestController(
                 append("Last run: $previous% (${if (diff >= 0) "+" else ""}$diff)\n")
             }
             append('\n')
-            for (r in results) {
+            for (r in scored) {
                 append("${r.name}\n")
                 append("  ${r.fps.roundToInt()} FPS · ${r.smoothPct}% smooth · worst frame ${r.worstMs} ms\n")
             }
             if (tapMs != null) {
                 append("Pin tap check: ${String.format(Locale.US, "%.2f", tapMs)} ms each\n")
+            }
+            val checks = results.filter { it.check }
+            if (checks.isNotEmpty()) {
+                append("\nChecks (not in the score)\n")
+                for (r in checks) {
+                    append("${r.name.removePrefix("Check: ")}\n")
+                    append("  ${r.fps.roundToInt()} FPS · ${r.smoothPct}% smooth · worst frame ${r.worstMs} ms\n")
+                }
             }
             append('\n')
             append("${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}\n")

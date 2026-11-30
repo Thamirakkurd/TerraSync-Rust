@@ -51,4 +51,6 @@ interface MapPerfHost {
     fun perfCamera(): DoubleArray?
     /** "Online map", "Offline map" or "Satellite", for the result. */
     fun perfMapMode(): String
+    /** Hides the map's own text labels for a check, and puts them back. */
+    fun perfSetMapLabels(on: Boolean)
 }

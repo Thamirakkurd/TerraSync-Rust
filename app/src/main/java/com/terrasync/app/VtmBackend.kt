@@ -905,6 +905,24 @@ class VtmBackend(
             return mv.width to mv.height
         }
 
+        private var labelsHiddenFor: Pair<Boolean, Boolean>? = null
+
+        override fun perfSetMapLabels(on: Boolean) {
+            if (!on) {
+                if (labelsHiddenFor == null) {
+                    labelsHiddenFor = (onlineLabelLayer?.isEnabled == true) to (labelLayer?.isEnabled == true)
+                }
+                onlineLabelLayer?.isEnabled = false
+                labelLayer?.isEnabled = false
+            } else {
+                val saved = labelsHiddenFor ?: return
+                labelsHiddenFor = null
+                onlineLabelLayer?.isEnabled = saved.first
+                labelLayer?.isEnabled = saved.second
+            }
+            vtmMapView?.map()?.updateMap(true)
+        }
+
         override fun perfMapMode(): String = when {
             getStyleMode() == MapStyleMode.SATELLITE -> "Satellite"
             offlineVectorLayer != null -> "Offline map"
