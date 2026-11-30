@@ -127,11 +127,12 @@ jobs:
           for id in kurdistan iraq; do
             BBOX=$(python3 -c "import json,sys; print(next(r['writerBbox'] for r in json.load(open('work/regions/regions.json')) if r['id']==sys.argv[1]))" "$id")
             echo "Writing $id (bbox $BBOX)"
-            # The writer registers itself from its jar (osmosis-plugins.conf).
+            # The writer registers itself from its jar (osmosis-plugins.conf). tag-values=true
+            # makes v5 files, like the map server's files the app was tested with.
             java -Xmx5g -cp "$CP" org.openstreetmap.osmosis.core.Osmosis \
               --rb file="work/region-$id.osm.pbf" \
               --mw file="out/$id-$MAP_DATE.map" type=hd threads=4 bbox="$BBOX" \
-                preferred-languages=en,ku,ckb,ar \
+                preferred-languages=en,ku,ckb,ar tag-values=true \
                 comment="TerraSync $id, OpenStreetMap data $DATA_DATE"
           done
           ls -lh out
