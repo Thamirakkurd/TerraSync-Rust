@@ -23,6 +23,9 @@ import java.util.UUID
  * rename/delete cloud & local folders, share-code join dialogs, Combine Folders, KML/KMZ import,
  * and Local -> Cloud upload conversion.
  */
+/** Above this many pins, uploading a folder to the cloud warns that the paid Firebase plan is needed. */
+private const val LARGE_CLOUD_FOLDER_PINS = 3_000
+
 class FolderActionsController(
     private val activity: AppCompatActivity,
     private val viewModel: MapViewModel,
@@ -617,10 +620,20 @@ class FolderActionsController(
             Toast.makeText(activity, "Already uploading \"${layer.name}\"...", Toast.LENGTH_SHORT).show()
             return
         }
+        val large = layerPins.size > LARGE_CLOUD_FOLDER_PINS
+        val title = if (large) "Large folder: paid Firebase plan needed" else "Upload \"${layer.name}\" to Cloud?"
+        val message = if (large) {
+            "\"${layer.name}\" has ${String.format(java.util.Locale.US, "%,d", layerPins.size)} pins. The free Firebase plan allows 20,000 cloud writes " +
+                "a day (each pin is one), and every phone that opens the folder downloads all of its pins. " +
+                "A folder this big needs the paid plan (Blaze) on your Firebase project.\n\n" +
+                "Keep it as a local folder, or upload anyway if your project is on the paid plan."
+        } else {
+            "Creates a live shared folder with a 6-character code for your teams and replaces the local-only copy."
+        }
         showThemedDialog(
-            themedDialogBuilder("Upload \"${layer.name}\" to Cloud?")
-                .setMessage("Creates a live shared folder with a 6-character code for your teams and replaces the local-only copy.")
-                .setPositiveButton("Upload") { _, _ ->
+            themedDialogBuilder(title)
+                .setMessage(message)
+                .setPositiveButton(if (large) "Upload anyway" else "Upload") { _, _ ->
                     if (!uploadingLayerIds.add(layer.id)) return@setPositiveButton
                     Toast.makeText(activity, "Uploading \"${layer.name}\" to cloud...", Toast.LENGTH_SHORT).show()
                     val newCloudId = UUID.randomUUID().toString()
@@ -647,7 +660,7 @@ class FolderActionsController(
                         }
                     }
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(if (large) "Keep local" else "Cancel", null)
                 .create(),
             false
         )

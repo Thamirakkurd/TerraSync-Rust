@@ -3,6 +3,7 @@ pub mod kml_export;
 pub mod routing;
 pub mod kurdish;
 pub mod mvt;
+pub mod mvt_decode;
 pub mod pmtiles;
 pub mod contour;
 pub mod bench;

@@ -110,6 +110,8 @@ object AppStrings {
     )
     fun liveShareStop(ctx: Context) = tr(ctx, "Stop sharing", "ڕاگرتنی هاوبەشکردن", "ڕاگرتنا پارڤەکرنێ", "إيقاف المشاركة")
     fun shareMyLiveLocation(ctx: Context) = tr(ctx, "Share my live location", "هاوبەشکردنی شوێنی ڕاستەوخۆم", "پارڤەکرنا جهێ من یێ ڕاستەوخۆ", "مشاركة موقعي المباشر")
+    fun stopSharingMyLiveLocation(ctx: Context) = tr(ctx, "Stop sharing my live location", "ڕاگرتنی هاوبەشکردنی شوێنی ڕاستەوخۆم", "ڕاگرتنا پارڤەکرنا جهێ من یێ ڕاستەوخۆ", "إيقاف مشاركة موقعي المباشر")
+    fun liveShareOnPrefix(ctx: Context) = tr(ctx, "On", "چالاکە", "چالاکە", "مُفعّل")
     fun shareMyLiveLocationSub(ctx: Context, start: String, end: String) = tr(
         ctx,
         "Owner sees you every minute, $start–$end",

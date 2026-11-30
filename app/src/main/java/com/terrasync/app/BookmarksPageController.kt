@@ -1271,8 +1271,8 @@ class BookmarksPageController(
                                     val sharing = team.isSharing(layer.id)
                                     addMgmtDivider()
                                     manageCard.addView(buildGroupedRow(
-                                        titleText = AppStrings.shareMyLiveLocation(activity),
-                                        subText = (if (sharing) "✓ " else "") + AppStrings.shareMyLiveLocationSub(
+                                        titleText = if (sharing) AppStrings.stopSharingMyLiveLocation(activity) else AppStrings.shareMyLiveLocation(activity),
+                                        subText = (if (sharing) AppStrings.liveShareOnPrefix(activity) + " · " else "") + AppStrings.shareMyLiveLocationSub(
                                             activity,
                                             PinEditHistoryAudit.formatMinutes(DevicePrefs.getWorkStartMinutes(activity)),
                                             PinEditHistoryAudit.formatMinutes(DevicePrefs.getWorkEndMinutes(activity))

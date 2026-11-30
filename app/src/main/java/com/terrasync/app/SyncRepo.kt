@@ -200,30 +200,44 @@ class SyncRepo(context: Context? = null) {
             return
         }
 
-        val timeoutMs = if (requireServerCommit) {
-            maxOf(30_000L, chunks.size * 10_000L).coerceAtMost(120_000L)
-        } else {
-            maxOf(15_000L, chunks.size * 6_000L).coerceAtMost(60_000L)
+        // A server-confirmed upload (Local -> Cloud) gives up only when no batch has finished for
+        // [stallMs], however large the folder is; it used to stop after 2 minutes in total, which a
+        // 40,000-pin folder can't meet. When it gives up, what was already written is removed so no
+        // half folder is left in the cloud. Other writes report "syncing" after a while but keep
+        // going: before, the remaining batches were silently dropped.
+        val stallMs = if (requireServerCommit) 45_000L else maxOf(15_000L, chunks.size * 6_000L).coerceAtMost(60_000L)
+        val abandoned = AtomicBoolean(false)
+        val committed = java.util.Collections.synchronizedList(ArrayList<DocumentReference>())
+
+        fun abandon(message: String) {
+            if (!finished.compareAndSet(false, true)) return
+            abandoned.set(true)
+            onDone(false, message, "")
+            deleteRefsQuietly(synchronized(committed) { committed.toList() })
         }
-        val timeoutRunnable = Runnable {
-            if (finished.compareAndSet(false, true)) {
+
+        val stallRunnable = Runnable {
+            if (requireServerCommit) {
+                abandon(
+                    firstError.get()?.let { "Upload failed: $it — local copy kept safely" }
+                        ?: "Upload stopped: no progress for ${stallMs / 1000} s — local copy kept safely"
+                )
+            } else if (finished.compareAndSet(false, true)) {
                 val err = firstError.get()
                 if (err != null) {
                     onDone(false, "Sync error: $err", shareCode)
-                } else if (requireServerCommit) {
-                    onDone(false, "Upload timed out — local copy kept safely", "")
                 } else {
                     onDone(true, "$successMsg (saved locally — syncing)", shareCode)
                 }
             }
         }
-        mainHandler.postDelayed(timeoutRunnable, timeoutMs)
+        mainHandler.postDelayed(stallRunnable, stallMs)
 
         fun commitChunk(index: Int, attempt: Int) {
-            if (finished.get()) return
+            if (abandoned.get()) return
             if (index >= chunks.size) {
+                mainHandler.removeCallbacks(stallRunnable)
                 if (finished.compareAndSet(false, true)) {
-                    mainHandler.removeCallbacks(timeoutRunnable)
                     onDone(true, successMsg, shareCode)
                 }
                 return
@@ -235,26 +249,55 @@ class SyncRepo(context: Context? = null) {
             }
             batch.commit()
                 .addOnSuccessListener {
+                    val refs = chunk.map { it.ref }
+                    if (abandoned.get()) {
+                        deleteRefsQuietly(refs)
+                        return@addOnSuccessListener
+                    }
+                    committed.addAll(refs)
+                    if (requireServerCommit) {
+                        mainHandler.removeCallbacks(stallRunnable)
+                        mainHandler.postDelayed(stallRunnable, stallMs)
+                    }
                     commitChunk(index + 1, 0)
                 }
                 .addOnFailureListener { e ->
+                    if (abandoned.get()) return@addOnFailureListener
                     val code = (e as? FirebaseFirestoreException)?.code
                     val retryable = code == FirebaseFirestoreException.Code.UNAVAILABLE ||
                         code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ||
                         code == FirebaseFirestoreException.Code.ABORTED ||
                         code == FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED
-                    if (retryable && attempt < 2 && !finished.get()) {
+                    if (retryable && attempt < 2) {
                         mainHandler.postDelayed({ commitChunk(index, attempt + 1) }, 800L * (attempt + 1))
                     } else {
-                        firstError.compareAndSet(null, e.message ?: "Batch write failed")
-                        if (finished.compareAndSet(false, true)) {
-                            mainHandler.removeCallbacks(timeoutRunnable)
-                            onDone(false, "Sync error: ${firstError.get()}", shareCode)
+                        val msg = if (code == FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED) {
+                            "Firebase daily limit reached (free plan)"
+                        } else {
+                            e.message ?: "Batch write failed"
+                        }
+                        firstError.compareAndSet(null, msg)
+                        mainHandler.removeCallbacks(stallRunnable)
+                        if (requireServerCommit) {
+                            abandon("Upload failed: $msg — local copy kept safely")
+                        } else if (finished.compareAndSet(false, true)) {
+                            onDone(false, "Sync error: $msg", shareCode)
                         }
                     }
                 }
         }
         commitChunk(0, 0)
+    }
+
+    /** Best-effort removal of documents from an upload that was given up. */
+    private fun deleteRefsQuietly(refs: List<DocumentReference>) {
+        refs.chunked(400).forEach { chunk ->
+            runCatching {
+                val batch = db.batch()
+                chunk.forEach { batch.delete(it) }
+                batch.commit()
+            }
+        }
     }
 
     private val reattachPending = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()

@@ -23,6 +23,7 @@ object RustCoreBridge {
         "KML/CSV, TSR1/Nav, MVT Pins+Tracks & Kurdish, PMTiles v3, Contours, Search, Clusters, Lasso, Reports, Audit"
 
     @JvmStatic private external fun nativePing(): Int
+    @JvmStatic private external fun nativeDecodeMvt(data: ByteArray, locale: String?, tileSize: Int): ByteArray?
     @JvmStatic private external fun nativeDecodePolyline6(encoded: String): ByteArray?
     @JvmStatic private external fun nativeLoadNavRoute(routeId: Long, coordsLngLat: DoubleArray): Boolean
     @JvmStatic private external fun nativeTrackNavRoute(routeId: Long, expectedLen: Int, lat: Double, lng: Double, lastSegIdx: Int): ByteArray?
@@ -143,6 +144,12 @@ object RustCoreBridge {
     fun evictPmTilesArchive(path: String) {
         if (!loaded) return
         runCatching { nativeEvictPmTiles(path) }
+    }
+
+    /** Online-map vector tile decoded in Rust (layout in rust-core/src/mvt_decode.rs), or null. */
+    fun decodeMvt(data: ByteArray, locale: String?, tileSize: Int): ByteArray? {
+        if (!loaded) return null
+        return runCatching { nativeDecodeMvt(data, locale, tileSize) }.getOrNull()
     }
 
     fun extractContourLines(

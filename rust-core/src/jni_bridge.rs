@@ -898,3 +898,26 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeBuildPinsOver
         _ => std::ptr::null_mut(),
     }
 }
+
+/// Decodes an online-map vector tile (MVT) for VTM; see `mvt_decode` for the output layout.
+/// Returns null when the tile is malformed.
+#[no_mangle]
+pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeDecodeMvt<'local>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    data: JByteArray<'local>,
+    locale: JString<'local>,
+    tile_size: jint,
+) -> jbyteArray {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        let bytes = env.convert_byte_array(&data).ok()?;
+        let loc: Option<String> = if locale.is_null() {
+            None
+        } else {
+            env.get_string(&locale).ok().map(|s| s.into())
+        };
+        let encoded = crate::mvt_decode::decode_tile(&bytes, loc.as_deref(), tile_size as f32)?;
+        env.byte_array_from_slice(&encoded).ok().map(|arr| arr.into_raw())
+    }));
+    match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
+}
