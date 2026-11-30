@@ -1,6 +1,6 @@
 # TerraSync
 
-**TerraSync** is an offline-first Android GIS, field mapping, and team coordination app powered by **Kotlin**, **MapLibre GL**, **PMTiles**, and a native **Rust** spatial core (`terrasync_core`).
+**TerraSync** is an offline-first Android GIS, field mapping, and team coordination app powered by **Kotlin**, **Mapsforge VTM**, and a native **Rust** spatial core (`terrasync_core`).
 
 Built to keep maps responsive at 60 FPS with tens of thousands of field markers in zero-signal environments, TerraSync renders vector pin and track tiles directly on-device in Rust.
 
@@ -11,7 +11,7 @@ Built to keep maps responsive at 60 FPS with tens of thousands of field markers 
 ### Rust Spatial Core & High-Density Mapping
 * **On-Device MVT v2 Engine (`rust-core`):** Generates Mapbox Vector Tiles for pins and tracks in sub-millisecond time via JNI (`cargo-ndk`, `arm64-v8a`).
 * **Zoom-Scaled Teardrop Pins:** High-contrast status markers (**Done**, **Pending**, **Issue**) with smooth zoom scaling, optional dense-pin clustering, and Arabic/Kurdish label shaping.
-* **Offline Maps & Routing:** Local PMTiles basemaps (Day/Night & Satellite Hybrid), contour overlays, distance ruler, multi-stop route optimization, and offline road routing.
+* **Offline Maps & Routing:** Online vector map and offline Mapsforge `.map` basemaps (Day/Night), satellite, contour overlays, distance ruler, multi-stop route optimization, and offline road routing.
 * **Android Auto:** Companion car interface for field navigation and nearest-point guidance.
 
 ### Streaming Spreadsheet & KML/KMZ Importer
@@ -49,8 +49,8 @@ Built to keep maps responsive at 60 FPS with tens of thousands of field markers 
 
 ```text
 TerraSync-Rust/
-├── app/                     # Kotlin Android app (MapLibre GL, UI controllers, SQLite WAL, sync)
-├── rust-core/               # Native Rust library (MVT v2 pin/track tiles, PMTiles, spatial index, routing)
+├── app/                     # Kotlin Android app (Mapsforge VTM, UI controllers, SQLite WAL, sync)
+├── rust-core/               # Native Rust library (map tile reader, spatial index, routing, KML/CSV)
 └── .github/workflows/       # Automated CI build (cargo-ndk + signed Gradle release APK)
 ```
 

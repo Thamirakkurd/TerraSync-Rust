@@ -65,7 +65,7 @@ pub fn query_geo_pins(version: i64, expected_len: usize, query_payload: &[u8]) -
     for _ in 0..token_count {
         let t = r.read_str()?;
         if !t.is_empty() {
-            let norm = crate::geojson::normalize_search_text(t);
+            let norm = crate::pins_store::normalize_search_text(t);
             if !norm.is_empty() {
                 if norm.bytes().any(|b| b.is_ascii_digit()) {
                     normalized_has_digits = true;
@@ -83,7 +83,7 @@ pub fn query_geo_pins(version: i64, expected_len: usize, query_payload: &[u8]) -
     };
     let require_folders = r.read_u8().map(|b| b != 0).unwrap_or(false);
 
-    let guard = crate::geojson::cache_lock().read().ok()?;
+    let guard = crate::pins_store::cache_lock().read().ok()?;
     let cached = guard.as_ref()?;
     if cached.version != version || cached.pins.len() != expected_len {
         return None;
@@ -244,10 +244,10 @@ mod tests {
 
     #[test]
     fn unified_geo_pins_search_and_delta_patch() {
-        let _lock = crate::geojson::TEST_CACHE_LOCK
+        let _lock = crate::pins_store::TEST_CACHE_LOCK
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        crate::geojson::clear_geo_pins();
+        crate::pins_store::clear_geo_pins();
 
         let mut load = Vec::new();
         put_str(&mut load, "pin-done");
@@ -293,7 +293,7 @@ mod tests {
         put_str(&mut load, "smart meter");
         put_str(&mut load, "need electricity");
 
-        assert!(crate::geojson::load_geo_pins(42, &load));
+        assert!(crate::pins_store::load_geo_pins(42, &load));
 
         // 1) Token + folder + coordinate + Haversine query
         let mut q_buf = Vec::new();
@@ -329,7 +329,7 @@ mod tests {
         delta.extend_from_slice(b"W12S");
         put_str(&mut delta, "smart meter");
         put_str(&mut delta, "locked gate");
-        assert!(crate::geojson::patch_geo_pins(42, 43, 3, &delta));
+        assert!(crate::pins_store::patch_geo_pins(42, 43, 3, &delta));
 
         let mut q2 = Vec::new();
         q2.extend_from_slice(&2u32.to_le_bytes());
@@ -346,7 +346,7 @@ mod tests {
 
         // Stale version must miss cleanly
         assert!(query_geo_pins(42, 3, &q2).is_none());
-        crate::geojson::clear_geo_pins();
+        crate::pins_store::clear_geo_pins();
     }
 }
 
@@ -354,7 +354,7 @@ mod tests {
 mod numeral_tests {
     #[test]
     fn test_arabic_and_kurdish_numerals_normalize_to_ascii() {
-        assert_eq!(crate::geojson::normalize_search_text("MTR-\u{0664}\u{0668}\u{0662}\u{0661}"), "mtr-4821");
-        assert_eq!(crate::geojson::normalize_search_text("Pole \u{06F0}\u{06F9}\u{06F5}"), "pole 095");
+        assert_eq!(crate::pins_store::normalize_search_text("MTR-\u{0664}\u{0668}\u{0662}\u{0661}"), "mtr-4821");
+        assert_eq!(crate::pins_store::normalize_search_text("Pole \u{06F0}\u{06F9}\u{06F5}"), "pole 095");
     }
 }

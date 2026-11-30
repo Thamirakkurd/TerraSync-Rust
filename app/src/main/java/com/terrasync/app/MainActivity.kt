@@ -697,7 +697,6 @@ class MainActivity : AppCompatActivity() {
             copyToClipboard = ::copyToClipboard,
             findExactStackedPins = ::findExactStackedPins,
             renderSelectedMarker = { mapBackend?.syncOverlays() },
-            fireStatusPulse = ::fireStatusPulse,
             renderMapData = ::renderMapData,
             updateSentToggleUi = ::updateSentToggleUi,
             getCurrentLocation = { currentLocation },
@@ -733,7 +732,6 @@ class MainActivity : AppCompatActivity() {
             openRoutePreview = { lat, lng, title, mode -> openRoutePreview(lat, lng, title, mode) },
             setRouteOrigin = ::setRouteOrigin,
             ensurePinVisibleOnMap = ::ensurePinVisibleOnMap,
-            fireStatusPulse = ::fireStatusPulse,
             renderMapData = ::renderMapData,
             showStatusUndo = pinCardController::showStatusUndo,
             showPinCard = { pin, animateSwap, swapForward -> pinCardController.showPinCard(pin, animateSwap, swapForward) },
@@ -1321,7 +1319,7 @@ class MainActivity : AppCompatActivity() {
         if (!::btnCompass.isInitialized) return
         val norm = ((bearing % 360.0) + 540.0) % 360.0 - 180.0
         val shouldShow = kotlin.math.abs(norm) > 1.2 && !isFullScreenMapMode
-        // VTM's bearing is the negative of MapLibre's, so north sits at +bearing on screen.
+        // VTM's bearing is the negative of a compass heading, so north sits at +bearing on screen.
         btnCompass.rotation = bearing.toFloat()
         if (shouldShow == isCompassVisible) {
             if (!shouldShow && btnCompass.visibility != View.INVISIBLE) {
@@ -1954,8 +1952,6 @@ class MainActivity : AppCompatActivity() {
         updateSyncStatusBadge()
         mapBackend?.renderMapData()
     }
-
-    private fun fireStatusPulse(@Suppress("UNUSED_PARAMETER") lat: Double, @Suppress("UNUSED_PARAMETER") lng: Double, @Suppress("UNUSED_PARAMETER") statusHex: String) {}
 
     internal fun updateSentToggleUi() {
         if (::btnSentToggle.isInitialized && ::mapToolsController.isInitialized) mapToolsController.updateSentToggleUi()

@@ -12,8 +12,7 @@
 # Keep Rust JNI bridge methods
 -keep class com.terrasync.app.RustCoreBridge { *; }
 
-# MapLibre GL, Firebase, AndroidX Car App & OkHttp bundle their own consumer rules;
-# keep MapLibre native/HTTP hooks surgically instead of blanket SDK wildcards.
+# Firebase, AndroidX Car App & OkHttp bundle their own consumer rules.
 -dontwarn com.google.firebase.**
 -dontwarn androidx.car.app.**
 -dontwarn okhttp3.**

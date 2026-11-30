@@ -25,7 +25,7 @@ import okhttp3.Request
 
 /**
  * Resumable 4-stream parallel HTTP Range downloader shared by offline road packs (.tsr)
- * and offline vector map packs (.pmtiles). Persists chunk offsets in a sidecar `.meta`
+ * and offline map packs (.map). Persists chunk offsets in a sidecar `.meta`
  * file so tapping Pause keeps all downloaded bytes and Resume continues where it left off.
  */
 object ParallelFileDownloader {

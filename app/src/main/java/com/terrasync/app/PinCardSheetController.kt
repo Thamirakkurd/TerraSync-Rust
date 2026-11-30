@@ -45,7 +45,6 @@ class PinCardSheetController(
     private val copyToClipboard: (String, String) -> Unit,
     private val findExactStackedPins: (PinItem) -> List<PinItem>,
     private val renderSelectedMarker: () -> Unit,
-    private val fireStatusPulse: (Double, Double, String) -> Unit,
     private val renderMapData: () -> Unit,
     private val updateSentToggleUi: () -> Unit,
     private val getCurrentLocation: () -> Location?,
@@ -67,7 +66,6 @@ class PinCardSheetController(
         undoController.show(activity, previousPin, summaryMsg) { snap ->
             repository.restorePinStatusSnapshot(snap, notifySyncError)
             val prevStatusKey = PinStatus.fromRaw(snap.status).key
-            fireStatusPulse(snap.lat, snap.lng, statusColorHex(prevStatusKey))
             renderMapData()
             Toast.makeText(activity, AppStrings.undone(activity), Toast.LENGTH_SHORT).show()
         }
@@ -119,7 +117,6 @@ class PinCardSheetController(
                 viewModel.selectPin(nextPin.id, stackedPins.map { it.id })
                 viewModel.selectedMarkerGeoPoint = GeoPoint(nextPin.lat, nextPin.lng)
                 renderSelectedMarker()
-                fireStatusPulse(nextPin.lat, nextPin.lng, statusColorHex(nextPin.status))
                 showPinCard(nextPin, animateSwap = true, swapForward = forward)
             }
 
@@ -431,7 +428,6 @@ class PinCardSheetController(
                     } else {
                         UiAnimations.hapticConfirm(sheetContent)
                         repository.savePinStatus(pin, key, stamp, "", notifySyncError)
-                        fireStatusPulse(pin.lat, pin.lng, statusColorHex(key))
                         renderMapData()
                         showStatusUndo(pin, AppStrings.markedPending(activity))
                         hideInScreenSheet()
@@ -713,7 +709,6 @@ class PinCardSheetController(
                                     .setPositiveButton("Delete Edit") { _, _ ->
                                         val updated = repository.deletePinHistoryEntry(pin, idx, notifySyncError)
                                         renderSelectedMarker()
-                                        fireStatusPulse(updated.lat, updated.lng, statusColorHex(updated.status))
                                         showPinCard(updated, animateSwap = true)
                                         Toast.makeText(activity, "Edit deleted — pin kept", Toast.LENGTH_SHORT).show()
                                     }
@@ -767,7 +762,6 @@ class PinCardSheetController(
                             .setPositiveButton("Reset") { _, _ ->
                                 val updated = repository.resetPinStatus(pin, notifySyncError)
                                 renderSelectedMarker()
-                                fireStatusPulse(updated.lat, updated.lng, statusColorHex(updated.status))
                                 showPinCard(updated, animateSwap = true)
                                 Toast.makeText(activity, "Status reset to Pending", Toast.LENGTH_SHORT).show()
                             }

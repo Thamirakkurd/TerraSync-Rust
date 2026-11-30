@@ -53,7 +53,6 @@ class PlaceAndPinDialogController(
     private val openRoutePreview: (Double, Double, String, TravelMode) -> Unit,
     private val setRouteOrigin: (Double, Double, String) -> Unit,
     private val ensurePinVisibleOnMap: (PinItem) -> Unit,
-    private val fireStatusPulse: (Double, Double, String) -> Unit,
     private val renderMapData: () -> Unit,
     private val showStatusUndo: (PinItem, String) -> Unit,
     private val showPinCard: (PinItem, Boolean, Boolean) -> Unit,
@@ -535,7 +534,6 @@ class PlaceAndPinDialogController(
             UiAnimations.hapticConfirm(sheetContent)
             val stamp = DevicePrefs.getDeviceStamp(activity)
             repository.savePinStatus(pin, statusKey, stamp, clean, notifySyncError)
-            fireStatusPulse(pin.lat, pin.lng, statusColorHex(statusKey))
             renderMapData()
             val undoMsg = if (isIssue) {
                 "${AppStrings.markedIssue(activity)}: ${AppStrings.presetLabel(activity, clean)}"
@@ -705,7 +703,6 @@ class PlaceAndPinDialogController(
                     )
                     DevicePrefs.setLayerVisible(activity, savedPin.layerId, true)
                     ensurePinVisibleOnMap(savedPin)
-                    fireStatusPulse(savedPin.lat, savedPin.lng, "#F59E0B")
                     Toast.makeText(activity, "Saved \"${savedPin.name}\" locally", Toast.LENGTH_SHORT).show()
                     hideInScreenSheet()
                 }

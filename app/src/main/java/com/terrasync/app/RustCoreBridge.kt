@@ -20,7 +20,7 @@ object RustCoreBridge {
     fun isAvailable(): Boolean = loaded
 
     fun activeModulesSummary(): String =
-        "KML/CSV, TSR1/Nav, MVT Pins+Tracks & Kurdish, PMTiles v3, Contours, Search, Clusters, Lasso, Reports, Audit"
+        "KML/CSV, TSR1/Nav, Map tiles, Contours, Search, Clusters, Lasso, Reports, Audit"
 
     @JvmStatic private external fun nativePing(): Int
     @JvmStatic private external fun nativeDecodeMvt(data: ByteArray, locale: String?, tileSize: Int): ByteArray?
@@ -29,7 +29,6 @@ object RustCoreBridge {
     @JvmStatic private external fun nativeTrackNavRoute(routeId: Long, expectedLen: Int, lat: Double, lng: Double, lastSegIdx: Int): ByteArray?
     @JvmStatic private external fun nativeExportCsvFile(payload: ByteArray, outPath: String): Boolean
     @JvmStatic private external fun nativeDecodeTerrariumGrid(pixels: IntArray, w: Int, h: Int, n: Int): FloatArray?
-    @JvmStatic private external fun nativeBuildContoursGeoJsonBatch(payload: ByteArray): ByteArray?
     @JvmStatic private external fun nativeCountOutsideWorkingHours(payload: ByteArray): Int
     @JvmStatic private external fun nativeParseKmlBytes(data: ByteArray): ByteArray?
     @JvmStatic private external fun nativeParseKmlFile(path: String): ByteArray?
@@ -40,14 +39,8 @@ object RustCoreBridge {
         startLat: Double, startLng: Double, endLat: Double, endLng: Double, modeCode: Int
     ): ByteArray?
     @JvmStatic private external fun nativeEvictRoadGraph(tsrPath: String)
-    @JvmStatic private external fun nativePatchMvtKurdish(rawMvt: ByteArray): ByteArray?
-    @JvmStatic private external fun nativeGunzipAndPatchMvt(rawOrGz: ByteArray): ByteArray?
-    @JvmStatic private external fun nativeWarmPmTiles(path: String, lastModified: Long, fileSize: Long): Boolean
-    @JvmStatic private external fun nativeLookupPmTile(path: String, lastModified: Long, fileSize: Long, tileId: Long): ByteArray?
-    @JvmStatic private external fun nativeLookupAndPatchPmTile(
         path: String, lastModified: Long, fileSize: Long, tileId: Long, tileIsGzipped: Boolean
     ): ByteArray?
-    @JvmStatic private external fun nativeEvictPmTiles(path: String)
     @JvmStatic private external fun nativeExtractContours(
         elev: FloatArray, z: Int, x: Int, y: Int, n: Int, step: Int, majorStep: Int
     ): ByteArray?
@@ -55,15 +48,6 @@ object RustCoreBridge {
     @JvmStatic private external fun nativeFindNearestPin(version: Long, expectedLen: Int, queryPayload: ByteArray): ByteArray?
     @JvmStatic private external fun nativeCountVisibleStatuses(version: Long, expectedLen: Int, filterPayload: ByteArray): ByteArray?
     @JvmStatic private external fun nativeLoadGeoPins(version: Long, payload: ByteArray): Boolean
-    @JvmStatic private external fun nativeBuildPinsOverviewGeoJson(version: Long, expectedLen: Int, filterPayload: ByteArray, maxPins: Int): ByteArray?
-    @JvmStatic private external fun nativeBuildPinsGeoJsonAll(version: Long, expectedLen: Int, filterPayload: ByteArray): ByteArray?
-    @JvmStatic private external fun nativeIsGeoPinsSynced(version: Long, expectedLen: Int): Boolean
-    @JvmStatic private external fun nativeSetMvtPinsFilter(payload: ByteArray): Boolean
-    @JvmStatic private external fun nativeRenderPinsMvtTile(z: Int, x: Int, y: Int): ByteArray?
-    @JvmStatic private external fun nativeLoadGeoTracks(version: Long, payload: ByteArray): Boolean
-    @JvmStatic private external fun nativeIsGeoTracksSynced(version: Long, expectedLen: Int): Boolean
-    @JvmStatic private external fun nativeClearGeoTracks()
-    @JvmStatic private external fun nativeFilterDirtyMvtTiles(version: Long, packedTiles: LongArray): LongArray?
     @JvmStatic private external fun nativeComputeResidentBounds(version: Long, pinsLen: Int, tracksLen: Int, layerId: String): ByteArray?
     @JvmStatic private external fun nativePatchGeoPins(oldVersion: Long, newVersion: Long, expectedLen: Int, payload: ByteArray): Boolean
     @JvmStatic private external fun nativeClearGeoPins()
@@ -118,32 +102,6 @@ object RustCoreBridge {
     fun evictRoadGraph(tsrPath: String) {
         if (!loaded) return
         runCatching { nativeEvictRoadGraph(tsrPath) }
-    }
-
-    fun patchMvtKurdish(rawMvt: ByteArray): ByteArray? =
-        if (!loaded) null else runCatching { nativePatchMvtKurdish(rawMvt) }.getOrNull()
-
-    fun gunzipAndPatchMvt(rawOrGz: ByteArray): ByteArray? =
-        if (!loaded) null else runCatching { nativeGunzipAndPatchMvt(rawOrGz) }.getOrNull()
-
-    fun warmPmTilesArchive(file: File, lastModified: Long = file.lastModified(), fileSize: Long = file.length()): Boolean =
-        if (!loaded || !file.exists()) false else runCatching {
-            nativeWarmPmTiles(file.absolutePath, lastModified, fileSize)
-        }.getOrDefault(false)
-
-    fun lookupPmTile(file: File, tileId: Long, lastModified: Long = file.lastModified(), fileSize: Long = file.length()): ByteArray? =
-        if (!loaded) null else runCatching {
-            nativeLookupPmTile(file.absolutePath, lastModified, fileSize, tileId)
-        }.getOrNull()
-
-    fun lookupAndPatchPmTile(file: File, tileId: Long, tileIsGzipped: Boolean, lastModified: Long = file.lastModified(), fileSize: Long = file.length()): ByteArray? =
-        if (!loaded) null else runCatching {
-            nativeLookupAndPatchPmTile(file.absolutePath, lastModified, fileSize, tileId, tileIsGzipped)
-        }.getOrNull()
-
-    fun evictPmTilesArchive(path: String) {
-        if (!loaded) return
-        runCatching { nativeEvictPmTiles(path) }
     }
 
     /** Online-map vector tile decoded in Rust (layout in rust-core/src/mvt_decode.rs), or null. */
@@ -305,9 +263,9 @@ object RustCoreBridge {
             fun putInt(v: Int) { nb.clear(); nb.putInt(v); out.write(nb.array(), 0, 4) }
             fun putDouble(v: Double) { nb.clear(); nb.putDouble(v); out.write(nb.array(), 0, 8) }
             fun putStr(s: String) { val b = s.toByteArray(Charsets.UTF_8); putInt(b.size); if (b.isNotEmpty()) out.write(b) }
-            putStr(PinStatus.DONE.iconId)
-            putStr(PinStatus.ISSUE.iconId)
-            putStr(PinStatus.PENDING.iconId)
+            putStr("") // three unused strings, kept in the payload format
+            putStr("")
+            putStr("")
             putInt(pins.size)
             for (p in pins) {
                 putStr(p.id)
@@ -336,78 +294,9 @@ object RustCoreBridge {
         }.getOrDefault(false)
     }
 
-    fun buildPinsGeoJsonAll(
-        version: Long,
-        pins: List<PinItem>,
-        folderNames: Map<String, String>,
-        visibleStatuses: Set<String>,
-        showTitles: Boolean,
-        hiddenLayerIds: Set<String>,
-        sentIds: Set<String>
-    ): String? {
-        if (!loaded) return null
-        if (pins.isEmpty() || visibleStatuses.isEmpty()) {
-            return "{\"type\":\"FeatureCollection\",\"features\":[]}"
-        }
-        return runCatching {
-            val out = ByteArrayOutputStream(32 + hiddenLayerIds.size * 24 + sentIds.size * 24)
-            val nb = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN)
-            fun putInt(v: Int) { nb.clear(); nb.putInt(v); out.write(nb.array(), 0, 4) }
-            fun putStr(s: String) { val b = s.toByteArray(Charsets.UTF_8); putInt(b.size); if (b.isNotEmpty()) out.write(b) }
-            var mask = 0
-            if (PinStatus.DONE.key in visibleStatuses) mask = mask or 1
-            if (PinStatus.ISSUE.key in visibleStatuses) mask = mask or 2
-            if (PinStatus.PENDING.key in visibleStatuses) mask = mask or 4
-            out.write(mask)
-            out.write(if (showTitles) 1 else 0)
-            putInt(hiddenLayerIds.size)
-            for (id in hiddenLayerIds) putStr(id)
-            putInt(sentIds.size)
-            for (id in sentIds) putStr(id)
-            val payload = out.toByteArray()
-            val res = nativeBuildPinsGeoJsonAll(version, pins.size, payload) ?: run {
-                if (!syncGeoPins(version, pins, folderNames)) return@runCatching null
-                nativeBuildPinsGeoJsonAll(version, pins.size, payload) ?: return@runCatching null
-            }
-            String(res, Charsets.UTF_8)
-        }.getOrNull()
-    }
-
-    fun buildPinsOverviewGeoJson(
-        version: Long,
-        pins: List<PinItem>,
-        folderNames: Map<String, String>,
-        visibleStatuses: Set<String>,
-        hiddenLayerIds: Set<String>,
-        sentIds: Set<String>,
-        maxPins: Int = 1200
-    ): String? {
-        if (!loaded) return null
-        return runCatching {
-            if (!ensureGeoPinsSynced(version, pins, folderNames)) return null
-            val out = ByteArrayOutputStream(32 + hiddenLayerIds.size * 24 + sentIds.size * 24)
-            val nb = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN)
-            fun putInt(v: Int) { nb.clear(); nb.putInt(v); out.write(nb.array(), 0, 4) }
-            fun putStr(st: String) { val b = st.toByteArray(Charsets.UTF_8); putInt(b.size); if (b.isNotEmpty()) out.write(b) }
-            var mask = 0
-            if (PinStatus.DONE.key in visibleStatuses) mask = mask or 1
-            if (PinStatus.ISSUE.key in visibleStatuses) mask = mask or 2
-            if (PinStatus.PENDING.key in visibleStatuses) mask = mask or 4
-            out.write(mask)
-            out.write(0)
-            putInt(hiddenLayerIds.size)
-            for (id in hiddenLayerIds) putStr(id)
-            putInt(sentIds.size)
-            for (id in sentIds) putStr(id)
-            val bytes = nativeBuildPinsOverviewGeoJson(version, pins.size, out.toByteArray(), maxPins)
-                ?: return null
-            String(bytes, Charsets.UTF_8)
-        }.getOrNull()
-    }
-
     fun clearGeoPinsCache() {
         if (!loaded) return
-        runCatching { nativeClearGeoPins(); nativeClearGeoTracks() }
+        runCatching { nativeClearGeoPins() }
     }
 
     fun filterPinsInGeoPolygon(
@@ -880,31 +769,6 @@ object RustCoreBridge {
     fun decodeTerrariumGrid(pixels: IntArray, w: Int, h: Int, n: Int): FloatArray? =
         if (!loaded) null else runCatching { nativeDecodeTerrariumGrid(pixels, w, h, n) }.getOrNull()
 
-    fun buildContoursGeoJsonBatch(
-        zs: IntArray, xs: IntArray, ys: IntArray, ns: IntArray,
-        elevs: Array<FloatArray>, step: Int, majorStep: Int
-    ): String? {
-        if (!loaded) return null
-        return runCatching {
-            val totalFloats = elevs.sumOf { it.size }
-            val out = ByteArrayOutputStream(32 + zs.size * 20 + totalFloats * 4)
-            val nb = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN)
-            fun putInt(v: Int) { nb.clear(); nb.putInt(v); out.write(nb.array(), 0, 4) }
-            fun putFloat(v: Float) { nb.clear(); nb.putFloat(v); out.write(nb.array(), 0, 4) }
-            putInt(step)
-            putInt(majorStep)
-            putInt(zs.size)
-            for (i in zs.indices) {
-                putInt(zs[i]); putInt(xs[i]); putInt(ys[i]); putInt(ns[i])
-                val arr = elevs[i]
-                putInt(arr.size)
-                for (v in arr) putFloat(v)
-            }
-            val bytes = nativeBuildContoursGeoJsonBatch(out.toByteArray()) ?: return@runCatching null
-            String(bytes, Charsets.UTF_8)
-        }.getOrNull()
-    }
-
     fun countOutsideWorkingHours(layerPins: List<PinItem>, workStartMin: Int, workEndMin: Int): Int? {
         if (!loaded) return null
         if (workStartMin == workEndMin) return 0
@@ -966,79 +830,6 @@ object RustCoreBridge {
             }
             nativePatchGeoPins(oldVersion, newVersion, expectedLen, out.toByteArray())
         }.getOrDefault(false)
-    }
-
-    fun ensureGeoPinsSynced(
-        version: Long,
-        pins: List<PinItem>,
-        folderNames: Map<String, String> = emptyMap()
-    ): Boolean {
-        if (!loaded) return false
-        val needsFolderRefresh = folderNames.isNotEmpty() && lastSyncedFolderNames.isEmpty()
-        if (folderNames.isNotEmpty()) {
-            lastSyncedFolderNames = folderNames
-        }
-        if (!needsFolderRefresh) {
-            val already = runCatching { nativeIsGeoPinsSynced(version, pins.size) }.getOrDefault(false)
-            if (already) return true
-        }
-        return syncGeoPins(version, pins, folderNames)
-    }
-
-    fun setMvtPinsFilter(
-        visibleStatuses: Set<String>,
-        clustered: Boolean,
-        showTitles: Boolean,
-        hiddenLayerIds: Set<String>,
-        sentIds: Set<String>
-    ): Boolean {
-        if (!loaded) return false
-        return runCatching {
-            val out = ByteArrayOutputStream(64 + hiddenLayerIds.size * 24 + sentIds.size * 24)
-            val nb = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN)
-            fun putInt(v: Int) { nb.clear(); nb.putInt(v); out.write(nb.array(), 0, 4) }
-            fun putStr(s: String) { val b = s.toByteArray(Charsets.UTF_8); putInt(b.size); if (b.isNotEmpty()) out.write(b) }
-            var mask = 0
-            if (PinStatus.DONE.key in visibleStatuses) mask = mask or 1
-            if (PinStatus.ISSUE.key in visibleStatuses) mask = mask or 2
-            if (PinStatus.PENDING.key in visibleStatuses) mask = mask or 4
-            out.write(mask)
-            out.write(if (clustered) 1 else 0)
-            out.write(if (showTitles) 1 else 0)
-            putInt(hiddenLayerIds.size)
-            for (id in hiddenLayerIds) putStr(id)
-            putInt(sentIds.size)
-            for (id in sentIds) putStr(id)
-            nativeSetMvtPinsFilter(out.toByteArray())
-        }.getOrDefault(false)
-    }
-
-    fun renderPinsMvtTile(z: Int, x: Int, y: Int): ByteArray {
-        if (!loaded) return ByteArray(0)
-        return runCatching { nativeRenderPinsMvtTile(z, x, y) }.getOrNull() ?: ByteArray(0)
-    }
-
-    fun ensureGeoTracksSynced(version: Long, tracks: List<TrackItem>): Boolean {
-        if (!loaded) return false
-        val already = runCatching { nativeIsGeoTracksSynced(version, tracks.size) }.getOrDefault(false)
-        if (already) return true
-        return runCatching {
-            val out = ByteArrayOutputStream((tracks.size * 256 + 32).coerceAtMost(8 * 1024 * 1024))
-            val nb = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN)
-            fun putInt(v: Int) { nb.clear(); nb.putInt(v); out.write(nb.array(), 0, 4) }
-            fun putStr(s: String) { val b = s.toByteArray(Charsets.UTF_8); putInt(b.size); if (b.isNotEmpty()) out.write(b) }
-            putInt(tracks.size)
-            for (t in tracks) {
-                putStr(t.layerId)
-                putStr(t.coords)
-            }
-            nativeLoadGeoTracks(version, out.toByteArray())
-        }.getOrDefault(false)
-    }
-
-    fun filterDirtyMvtTiles(version: Long, packedTiles: LongArray): LongArray? {
-        if (!loaded || packedTiles.isEmpty()) return null
-        return runCatching { nativeFilterDirtyMvtTiles(version, packedTiles) }.getOrNull()
     }
 
     fun computeResidentBounds(

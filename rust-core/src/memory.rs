@@ -3,7 +3,6 @@
 pub fn trim_native_memory(aggressive: bool) -> u32 {
     let mut trimmed = 0u32;
     trimmed = trimmed.saturating_add(crate::routing::trim_graph_cache(aggressive) as u32);
-    trimmed = trimmed.saturating_add(crate::pmtiles::trim_caches(aggressive) as u32);
     if aggressive {
         crate::tsr_compiler::shrink_session_map();
     }

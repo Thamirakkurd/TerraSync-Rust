@@ -136,12 +136,11 @@ data class PlaceResult(
 enum class PinStatus(
     val key: String,
     val label: String,
-    val colorHex: String,
-    val iconId: String
+    val colorHex: String
 ) {
-    PENDING("pending", "Pending", "#DC2626", "pin-pending"),
-    DONE("done", "Done", "#2E8B47", "pin-done"),
-    ISSUE("issue", "Issue", "#7E22CE", "pin-issue");
+    PENDING("pending", "Pending", "#DC2626"),
+    DONE("done", "Done", "#2E8B47"),
+    ISSUE("issue", "Issue", "#7E22CE");
 
     companion object {
         fun fromRaw(raw: String?): PinStatus {
@@ -166,8 +165,6 @@ enum class PinStatus(
 fun PinItem.normalizedStatus(): PinStatus = PinStatus.fromRaw(status)
 
 fun statusColorHex(status: String): String = PinStatus.fromRaw(status).colorHex
-
-fun statusIconId(status: String): String = PinStatus.fromRaw(status).iconId
 
 fun statusLabel(status: String): String = PinStatus.fromRaw(status).label
 

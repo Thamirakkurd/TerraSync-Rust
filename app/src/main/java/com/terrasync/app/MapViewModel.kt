@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 
 /**
  * Pure UI-agnostic coordinate pair kept inside MapViewModel so ViewModel remains
- * 100% free of Android Context, View, and MapLibre Style dependencies.
+ * 100% free of Android Context, View, and map-engine dependencies.
  */
 data class GeoPoint(
     val lat: Double,

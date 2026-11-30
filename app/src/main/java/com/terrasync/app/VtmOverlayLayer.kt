@@ -1,6 +1,5 @@
 package com.terrasync.app
 
-import android.graphics.Color
 import android.opengl.GLES20
 import org.oscim.core.MercatorProjection
 import org.oscim.core.Tile
@@ -24,21 +23,7 @@ class VtmOverlayLayer(
     private val density: Float
 ) : Layer(vtmMap) {
 
-    private data class LineBatch(
-        val anchorX: Double,
-        val anchorY: Double,
-        val buf: FloatBuffer,
-        val count: Int,
-        val r: Float,
-        val g: Float,
-        val b: Float,
-        val widthPx: Float
-    )
-
     private val lock = Any()
-    private var trackLines: List<LineBatch> = emptyList()
-    private var routeLines: List<LineBatch> = emptyList()
-    private var rulerLine: LineBatch? = null
     private var rulerPtsBuf: FloatBuffer? = null
     private var rulerPtsCount: Int = 0
     private var rulerAnchorX: Double = 0.0
@@ -57,94 +42,15 @@ class VtmOverlayLayer(
         mRenderer = OverlayRenderer()
     }
 
-    private fun buildLineBatch(
-        pts: List<Pair<Double, Double>>, // (lat, lng)
-        colorInt: Int,
-        widthDp: Float
-    ): LineBatch? {
-        if (pts.size < 2) return null
-        val ax = MercatorProjection.longitudeToX(pts[0].second)
-        val ay = MercatorProjection.latitudeToY(pts[0].first)
-        val arr = FloatArray(pts.size * 2)
-        var j = 0
-        for ((lat, lng) in pts) {
-            arr[j++] = (MercatorProjection.longitudeToX(lng) - ax).toFloat()
-            arr[j++] = (MercatorProjection.latitudeToY(lat) - ay).toFloat()
-        }
-        val buf = ByteBuffer.allocateDirect(arr.size * 4)
-            .order(ByteOrder.nativeOrder())
-            .asFloatBuffer()
-        buf.put(arr)
-        buf.position(0)
-        return LineBatch(
-            anchorX = ax,
-            anchorY = ay,
-            buf = buf,
-            count = pts.size,
-            r = Color.red(colorInt) / 255f,
-            g = Color.green(colorInt) / 255f,
-            b = Color.blue(colorInt) / 255f,
-            widthPx = (widthDp * density).coerceIn(2f, 24f)
-        )
-    }
-
-    fun setTracks(tracks: List<TrackItem>, hiddenLayerIds: Set<String>) {
-        val out = ArrayList<LineBatch>()
-        val trackCol = Color.parseColor("#06B6D4")
-        for (t in tracks) {
-            if (t.layerId in hiddenLayerIds) continue
-            val pts = ArrayList<Pair<Double, Double>>()
-            val raw = t.coords
-            var start = 0
-            val len = raw.length
-            while (start < len) {
-                val semi = raw.indexOf(';', start).let { if (it < 0) len else it }
-                val comma = raw.indexOf(',', start)
-                if (comma in (start + 1) until semi) {
-                    val lng = raw.substring(start, comma).trim().toDoubleOrNull()
-                    val comma2 = raw.indexOf(',', comma + 1).let { if (it < 0 || it > semi) semi else it }
-                    val lat = raw.substring(comma + 1, comma2).trim().toDoubleOrNull()
-                    if (lng != null && lat != null && lat.isFinite() && lng.isFinite()) {
-                        pts.add(lat to lng)
-                    }
-                }
-                start = semi + 1
-            }
-            buildLineBatch(pts, trackCol, 3.6f)?.let { out.add(it) }
-        }
-        synchronized(lock) { trackLines = out }
-        mMap.updateMap(false)
-    }
-
-    fun setRoute(geomLngLat: List<Pair<Double, Double>>?, routeColorHex: String) {
-        if (geomLngLat == null || geomLngLat.size < 2) {
-            synchronized(lock) { routeLines = emptyList() }
-            mMap.updateMap(false)
-            return
-        }
-        val latLngs = geomLngLat.map { it.second to it.first }
-        val casing = buildLineBatch(latLngs, Color.WHITE, 8.5f)
-        val inner = buildLineBatch(latLngs, Color.parseColor(routeColorHex), 5.2f)
-        synchronized(lock) {
-            routeLines = listOfNotNull(casing, inner)
-        }
-        mMap.updateMap(false)
-    }
-
     fun setRuler(points: List<GeoPoint>) {
         if (points.isEmpty()) {
             synchronized(lock) {
-                rulerLine = null
                 rulerPtsBuf = null
                 rulerPtsCount = 0
             }
             mMap.updateMap(false)
             return
         }
-        val orange = Color.parseColor("#F0651F")
-        val line = if (points.size >= 2) {
-            buildLineBatch(points.map { it.lat to it.lng }, orange, 3.8f)
-        } else null
         val ax = MercatorProjection.longitudeToX(points[0].lng)
         val ay = MercatorProjection.latitudeToY(points[0].lat)
         val arr = FloatArray(points.size * 2)
@@ -159,7 +65,6 @@ class VtmOverlayLayer(
         buf.put(arr)
         buf.position(0)
         synchronized(lock) {
-            rulerLine = line
             rulerAnchorX = ax
             rulerAnchorY = ay
             rulerPtsBuf = buf
@@ -300,24 +205,18 @@ class VtmOverlayLayer(
         }
 
         override fun render(v: GLViewport) {
-            val tLines: List<LineBatch>
-            val rLines: List<LineBatch>
-            val rl: LineBatch?
             val rBuf: FloatBuffer?
             val rCnt: Int
             val rax: Double
             val ray: Double
             synchronized(lock) {
-                tLines = trackLines
-                rLines = routeLines
-                rl = rulerLine
                 rBuf = rulerPtsBuf
                 rCnt = rulerPtsCount
                 rax = rulerAnchorX
                 ray = rulerAnchorY
             }
             val hasGps = gpsLat.isFinite() && gpsLng.isFinite()
-            // Lines (tracks, route, ruler line) are drawn by VtmLineLayer; this layer only draws points.
+            // Lines (tracks, route, ruler) are drawn by VtmLineLayer; this layer only draws points.
             if (rCnt == 0 && !hasGps && tappedPoint == null) return
             if (!ensureProgram()) return
 
@@ -332,21 +231,6 @@ class VtmOverlayLayer(
             v.viewproj.setAsUniform(uMvp)
             GLES20.glUniform1f(uScale, worldScale.toFloat())
             GLES20.glEnableVertexAttribArray(aRelPos)
-
-            fun drawLine(b: LineBatch) {
-                GLES20.glUniform2f(
-                    uOrigin,
-                    ((b.anchorX - v.pos.x) * worldScale).toFloat(),
-                    ((b.anchorY - v.pos.y) * worldScale).toFloat()
-                )
-                GLES20.glUniform4f(uColor, b.r, b.g, b.b, 1.0f)
-                GLES20.glUniform1f(uMode, 0.0f)
-                GLES20.glLineWidth(b.widthPx)
-                b.buf.position(0)
-                GLES20.glVertexAttribPointer(aRelPos, 2, GLES20.GL_FLOAT, false, 8, b.buf)
-                GLES20.glDrawArrays(GLES20.GL_LINE_STRIP, 0, b.count)
-            }
-
 
             if (rBuf != null && rCnt > 0) {
                 GLES20.glUniform2f(

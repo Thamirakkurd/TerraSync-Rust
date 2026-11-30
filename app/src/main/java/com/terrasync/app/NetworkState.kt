@@ -8,7 +8,7 @@ import android.os.Build
 
 /**
  * Event-driven check for genuinely usable internet (NET_CAPABILITY_INTERNET + NET_CAPABILITY_VALIDATED)
- * so dead 4G+ links fall back immediately to offline PMTiles and offline routing without per-tile Binder IPC.
+ * so dead 4G+ links fall back immediately to the offline map and offline routing without per-tile Binder IPC.
  */
 object NetworkState {
     private val lock = Any()

@@ -1,5 +1,5 @@
-use jni::objects::{JByteArray, JClass, JDoubleArray, JFloatArray, JIntArray, JLongArray, JString};
-use jni::sys::{jboolean, jbyteArray, jdouble, jfloatArray, jint, jlong, jlongArray, jsize};
+use jni::objects::{JByteArray, JClass, JDoubleArray, JFloatArray, JIntArray, JString};
+use jni::sys::{jboolean, jbyteArray, jdouble, jfloatArray, jint, jlong, jsize};
 use jni::JNIEnv;
 
 #[no_mangle]
@@ -110,104 +110,6 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeEvictRoadGrap
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativePatchMvtKurdish<'local>(
-    env: JNIEnv<'local>,
-    _class: JClass<'local>,
-    raw_mvt: JByteArray<'local>,
-) -> jbyteArray {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        let bytes = env.convert_byte_array(&raw_mvt).ok()?;
-        let out_slice: Vec<u8> = crate::mvt::patch_tile(&bytes).unwrap_or_default();
-        env.byte_array_from_slice(&out_slice).ok().map(|arr| arr.into_raw())
-    }));
-    match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeGunzipAndPatchMvt<'local>(
-    env: JNIEnv<'local>,
-    _class: JClass<'local>,
-    raw_or_gz: JByteArray<'local>,
-) -> jbyteArray {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        let bytes = env.convert_byte_array(&raw_or_gz).ok()?;
-        let out_slice: Vec<u8> = crate::pmtiles::gunzip_and_patch_mvt(&bytes).unwrap_or_default();
-        env.byte_array_from_slice(&out_slice).ok().map(|arr| arr.into_raw())
-    }));
-    match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeWarmPmTiles<'local>(
-    mut env: JNIEnv<'local>,
-    _class: JClass<'local>,
-    path: JString<'local>,
-    last_modified: jlong,
-    file_size: jlong,
-) -> jboolean {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        let path_str: String = env.get_string(&path).ok()?.into();
-        Some(crate::pmtiles::warm_archive(&path_str, last_modified, file_size))
-    }));
-    match result { Ok(Some(true)) => 1, _ => 0 }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeLookupPmTile<'local>(
-    mut env: JNIEnv<'local>,
-    _class: JClass<'local>,
-    path: JString<'local>,
-    last_modified: jlong,
-    file_size: jlong,
-    tile_id: jlong,
-) -> jbyteArray {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        if tile_id < 0 { return None; }
-        let path_str: String = env.get_string(&path).ok()?.into();
-        let bytes_opt = crate::pmtiles::lookup_tile(&path_str, last_modified, file_size, tile_id as u64).ok()?;
-        let slice = bytes_opt.unwrap_or_default();
-        env.byte_array_from_slice(&slice).ok().map(|arr| arr.into_raw())
-    }));
-    match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeLookupAndPatchPmTile<'local>(
-    mut env: JNIEnv<'local>,
-    _class: JClass<'local>,
-    path: JString<'local>,
-    last_modified: jlong,
-    file_size: jlong,
-    tile_id: jlong,
-    tile_is_gzipped: jboolean,
-) -> jbyteArray {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        if tile_id < 0 { return None; }
-        let path_str: String = env.get_string(&path).ok()?.into();
-        let bytes_opt = crate::pmtiles::lookup_and_patch_tile(
-            &path_str, last_modified, file_size, tile_id as u64, tile_is_gzipped != 0,
-        ).ok()?;
-        let slice = bytes_opt.unwrap_or_default();
-        env.byte_array_from_slice(&slice).ok().map(|arr| arr.into_raw())
-    }));
-    match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeEvictPmTiles<'local>(
-    mut env: JNIEnv<'local>,
-    _class: JClass<'local>,
-    path: JString<'local>,
-) {
-    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        if let Ok(path_str) = env.get_string(&path) {
-            let s: String = path_str.into();
-            crate::pmtiles::evict_archive(&s);
-        }
-    }));
-}
-
-#[no_mangle]
 pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeExtractContours<'local>(
     env: JNIEnv<'local>,
     _class: JClass<'local>,
@@ -266,7 +168,7 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeFindNearestPi
     }
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let bytes = env.convert_byte_array(&query_payload).ok()?;
-        let out = crate::geojson::find_nearest_pin(version, expected_len as usize, &bytes)?;
+        let out = crate::pins_store::find_nearest_pin(version, expected_len as usize, &bytes)?;
         env.byte_array_from_slice(&out).ok().map(|arr| arr.into_raw())
     }));
     match result {
@@ -288,7 +190,7 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeCountVisibleS
     }
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let bytes = env.convert_byte_array(&filter_payload).ok()?;
-        let out = crate::geojson::count_visible_statuses(version, expected_len as usize, &bytes)?;
+        let out = crate::pins_store::count_visible_statuses(version, expected_len as usize, &bytes)?;
         env.byte_array_from_slice(&out).ok().map(|arr| arr.into_raw())
     }));
     match result {
@@ -306,35 +208,18 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeLoadGeoPins<'
 ) -> jboolean {
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let bytes = env.convert_byte_array(&payload).ok()?;
-        Some(crate::geojson::load_geo_pins(version, &bytes))
+        Some(crate::pins_store::load_geo_pins(version, &bytes))
     }));
     match result { Ok(Some(true)) => 1, _ => 0 }
 }
 
 
 #[no_mangle]
-pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeBuildPinsGeoJsonAll<'local>(
-    env: JNIEnv<'local>,
-    _class: JClass<'local>,
-    version: jlong,
-    expected_len: jint,
-    filter_payload: JByteArray<'local>,
-) -> jbyteArray {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        if expected_len < 0 { return None; }
-        let bytes = env.convert_byte_array(&filter_payload).ok()?;
-        let out = crate::geojson::build_pins_geojson_all(version, expected_len as usize, &bytes)?;
-        env.byte_array_from_slice(&out).ok().map(|arr| arr.into_raw())
-    }));
-    match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
-}
-
-#[no_mangle]
 pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeClearGeoPins(
     _env: JNIEnv,
     _class: JClass,
 ) {
-    let _ = std::panic::catch_unwind(crate::geojson::clear_geo_pins);
+    let _ = std::panic::catch_unwind(crate::pins_store::clear_geo_pins);
 }
 
 
@@ -349,7 +234,7 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeFilterPinsInP
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         if expected_len < 0 { return None; }
         let bytes = env.convert_byte_array(&payload).ok()?;
-        let out = crate::geojson::filter_pins_in_polygon(version, expected_len as usize, &bytes)?;
+        let out = crate::pins_store::filter_pins_in_polygon(version, expected_len as usize, &bytes)?;
         env.byte_array_from_slice(&out).ok().map(|arr| arr.into_raw())
     }));
     match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
@@ -394,7 +279,7 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeFindExactStac
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         if expected_len < 0 { return None; }
         let bytes = env.convert_byte_array(&payload).ok()?;
-        let out = crate::geojson::find_exact_stacked_pins(version, expected_len as usize, &bytes)?;
+        let out = crate::pins_store::find_exact_stacked_pins(version, expected_len as usize, &bytes)?;
         env.byte_array_from_slice(&out).ok().map(|arr| arr.into_raw())
     }));
     match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
@@ -519,24 +404,10 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeDecodeTerrari
         let len = env.get_array_length(&pixels).ok()? as usize;
         let mut buf = vec![0i32; len];
         env.get_int_array_region(&pixels, 0, &mut buf).ok()?;
-        let elev = crate::contour_geo::decode_terrarium_grid(&buf, w as usize, h as usize, n as usize)?;
+        let elev = crate::contour::decode_terrarium_grid(&buf, w as usize, h as usize, n as usize)?;
         let out_arr = env.new_float_array(elev.len() as jsize).ok()?;
         env.set_float_array_region(&out_arr, 0, &elev).ok()?;
         Some(out_arr.into_raw())
-    }));
-    match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeBuildContoursGeoJsonBatch<'local>(
-    env: JNIEnv<'local>,
-    _class: JClass<'local>,
-    payload: JByteArray<'local>,
-) -> jbyteArray {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        let bytes = env.convert_byte_array(&payload).ok()?;
-        let json = crate::contour_geo::build_contours_geojson_batch(&bytes)?;
-        env.byte_array_from_slice(&json).ok().map(|arr| arr.into_raw())
     }));
     match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
 }
@@ -566,7 +437,7 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativePatchGeoPins<
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         if expected_len < 0 { return None; }
         let bytes = env.convert_byte_array(&payload).ok()?;
-        Some(crate::geojson::patch_geo_pins(
+        Some(crate::pins_store::patch_geo_pins(
             old_version,
             new_version,
             expected_len as usize,
@@ -574,106 +445,6 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativePatchGeoPins<
         ))
     }));
     match result { Ok(Some(true)) => 1, _ => 0 }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeSetMvtPinsFilter<'local>(
-    env: JNIEnv<'local>,
-    _class: JClass<'local>,
-    payload: JByteArray<'local>,
-) -> jboolean {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        let bytes = env.convert_byte_array(&payload).ok()?;
-        Some(crate::mvt_pins::set_mvt_filter(&bytes))
-    }));
-    match result { Ok(Some(true)) => 1, _ => 0 }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeRenderPinsMvtTile<'local>(
-    env: JNIEnv<'local>,
-    _class: JClass<'local>,
-    z: jint,
-    x: jint,
-    y: jint,
-) -> jbyteArray {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        let mvt = crate::mvt_pins::render_pins_mvt_tile(z, x, y);
-        env.byte_array_from_slice(&mvt).ok().map(|arr| arr.into_raw())
-    }));
-    match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeIsGeoPinsSynced(
-    _env: JNIEnv,
-    _class: JClass,
-    version: jlong,
-    expected_len: jint,
-) -> jboolean {
-    if expected_len < 0 {
-        return 0;
-    }
-    let ok = std::panic::catch_unwind(|| {
-        crate::geojson::is_geo_pins_synced(version, expected_len as usize)
-    })
-    .unwrap_or(false);
-    if ok { 1 } else { 0 }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeLoadGeoTracks<'local>(
-    env: JNIEnv<'local>,
-    _class: JClass<'local>,
-    version: jlong,
-    payload: JByteArray<'local>,
-) -> jboolean {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        let bytes = env.convert_byte_array(&payload).ok()?;
-        Some(crate::mvt_tracks::load_geo_tracks(version, &bytes))
-    }));
-    match result { Ok(Some(true)) => 1, _ => 0 }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeIsGeoTracksSynced(
-    _env: JNIEnv,
-    _class: JClass,
-    version: jlong,
-    expected_len: jint,
-) -> jboolean {
-    if expected_len < 0 { return 0; }
-    let ok = std::panic::catch_unwind(|| {
-        crate::mvt_tracks::is_geo_tracks_synced(version, expected_len as usize)
-    }).unwrap_or(false);
-    if ok { 1 } else { 0 }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeClearGeoTracks(
-    _env: JNIEnv,
-    _class: JClass,
-) {
-    let _ = std::panic::catch_unwind(crate::mvt_tracks::clear_geo_tracks);
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeFilterDirtyMvtTiles<'local>(
-    env: JNIEnv<'local>,
-    _class: JClass<'local>,
-    version: jlong,
-    packed_tiles: JLongArray<'local>,
-) -> jlongArray {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        let len = env.get_array_length(&packed_tiles).ok()? as usize;
-        let mut buf = vec![0i64; len];
-        env.get_long_array_region(&packed_tiles, 0, &mut buf).ok()?;
-        let dirty = crate::mvt_pins::filter_dirty_mvt_tiles(version, &buf)?;
-        let out = env.new_long_array(dirty.len() as jsize).ok()?;
-        env.set_long_array_region(&out, 0, &dirty).ok()?;
-        Some(out.into_raw())
-    }));
-    match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
 }
 
 #[no_mangle]
@@ -688,7 +459,7 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeComputeReside
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         if pins_len < 0 || tracks_len < 0 { return None; }
         let lid: String = env.get_string(&layer_id).ok()?.into();
-        let out = crate::mvt_tracks::compute_resident_bounds(
+        let out = crate::pins_store::compute_resident_bounds(
             version,
             pins_len as usize,
             tracks_len as usize,
@@ -872,31 +643,6 @@ pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeComputeShiftP
         env.byte_array_from_slice(&out).ok().map(|a| a.into_raw())
     }));
     match result { Ok(Some(arr)) => arr, _ => std::ptr::null_mut() }
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_terrasync_app_RustCoreBridge_nativeBuildPinsOverviewGeoJson<'local>(
-    env: JNIEnv<'local>,
-    _class: JClass<'local>,
-    version: jni::sys::jlong,
-    expected_len: jni::sys::jint,
-    filter_payload: JByteArray<'local>,
-    max_pins: jni::sys::jint,
-) -> jni::sys::jbyteArray {
-    let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-        let bytes = env.convert_byte_array(&filter_payload).ok()?;
-        let json = crate::geojson::build_pins_overview_geojson(
-            version,
-            expected_len.max(0) as usize,
-            &bytes,
-            max_pins.max(64) as usize,
-        )?;
-        env.byte_array_from_slice(&json).ok().map(|a| a.into_raw())
-    }));
-    match res {
-        Ok(Some(raw)) => raw,
-        _ => std::ptr::null_mut(),
-    }
 }
 
 /// Decodes an online-map vector tile (MVT) for VTM; see `mvt_decode` for the output layout.

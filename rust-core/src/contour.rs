@@ -223,6 +223,28 @@ pub fn encode_contours(lines: &[ContourLine]) -> Vec<u8> {
     out
 }
 
+/// Decodes Android ARGB_8888 Terrarium PNG pixels into an (n+1)x(n+1) elevation Float grid.
+pub fn decode_terrarium_grid(pixels: &[i32], w: usize, h: usize, n: usize) -> Option<Vec<f32>> {
+    if w == 0 || h == 0 || n == 0 || pixels.len() < w * h {
+        return None;
+    }
+    let stride = n + 1;
+    let mut elev = vec![0.0f32; stride * stride];
+    for gy in 0..=n {
+        let py = ((gy * (h - 1)) / n).min(h - 1);
+        let row_off = py * w;
+        for gx in 0..=n {
+            let px = ((gx * (w - 1)) / n).min(w - 1);
+            let pixel = pixels[row_off + px] as u32;
+            let r = ((pixel >> 16) & 0xFF) as f32;
+            let g = ((pixel >> 8) & 0xFF) as f32;
+            let b = (pixel & 0xFF) as f32;
+            elev[gy * stride + gx] = (r * 256.0 + g + b / 256.0) - 32768.0;
+        }
+    }
+    Some(elev)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

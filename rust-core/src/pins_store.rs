@@ -1,5 +1,4 @@
 use std::collections::{HashMap, HashSet};
-use std::io::Write;
 use std::sync::{OnceLock, RwLock};
 
 const EARTH_RADIUS_M: f64 = 6_371_000.0;
@@ -8,7 +7,6 @@ pub(crate) struct GeoPin {
     pub(crate) id: String,
     pub(crate) layer_id: String,
     pub(crate) name: String,
-    pub(crate) label_shaped: String,
     pub(crate) status_code: u8, // 0=done, 1=issue, 2=pending
     pub(crate) lng: f64,
     pub(crate) lat: f64,
@@ -22,14 +20,9 @@ pub(crate) struct GeoPin {
 
 pub(crate) struct CachedGeoPins {
     pub(crate) version: i64,
-    pub(crate) done_icon: String,
-    pub(crate) issue_icon: String,
-    pub(crate) pending_icon: String,
     pub(crate) pins: Vec<GeoPin>,
     pub(crate) id_to_idx: HashMap<String, usize>,
     pub(crate) x_index: Vec<(f64, usize)>,
-    pub(crate) last_delta_version: i64,
-    pub(crate) last_delta_coords: Vec<(f64, f64)>,
     pub(crate) folder_names: HashMap<String, String>,
     pub(crate) has_folder_names: bool,
 }
@@ -165,56 +158,10 @@ pub(crate) fn lng_lat_to_mercator_unit(lng: f64, lat: f64) -> (f64, f64) {
     (mx, my)
 }
 
-#[cfg(test)]
-#[inline]
-fn web_mercator_px(lng: f64, lat: f64, world_px: f64) -> (f64, f64) {
-    let x = ((lng + 180.0) / 360.0) * world_px;
-    let sin_lat = lat.clamp(-85.05112878, 85.05112878).to_radians().sin();
-    let y = (0.5 - ((1.0 + sin_lat) / (1.0 - sin_lat)).ln() / (4.0 * std::f64::consts::PI)) * world_px;
-    (x, y)
-}
-
-fn truncate_and_shape_label(name: &str) -> String {
-    let trimmed = name.trim();
-    if trimmed.chars().count() > 22 {
-        let prefix: String = trimmed.chars().take(21).collect();
-        let mut shortened = prefix.trim_end().to_string();
-        shortened.push('…');
-        crate::kurdish::shape(&shortened)
-    } else {
-        crate::kurdish::shape(trimmed)
-    }
-}
-
-#[inline]
-fn push_json_str(out: &mut Vec<u8>, s: &str) {
-    out.push(b'"');
-    for &b in s.as_bytes() {
-        match b {
-            b'"' => out.extend_from_slice(b"\\\""),
-            b'\\' => out.extend_from_slice(b"\\\\"),
-            0x08 => out.extend_from_slice(b"\\b"),
-            0x0C => out.extend_from_slice(b"\\f"),
-            b'\n' => out.extend_from_slice(b"\\n"),
-            b'\r' => out.extend_from_slice(b"\\r"),
-            b'\t' => out.extend_from_slice(b"\\t"),
-            0x00..=0x1F => {
-                const HEX: &[u8; 16] = b"0123456789abcdef";
-                out.extend_from_slice(&[
-                    b'\\', b'u', b'0', b'0',
-                    HEX[(b >> 4) as usize],
-                    HEX[(b & 0x0F) as usize],
-                ]);
-            }
-            _ => out.push(b),
-        }
-    }
-    out.push(b'"');
-}
-
 pub fn load_geo_pins(version: i64, payload: &[u8]) -> bool {
     let mut r = BinReader::new(payload);
-    let (Some(done_icon), Some(issue_icon), Some(pending_icon), Some(count)) = (
+    // Three leading strings (old icon ids) stay in the wire format and are ignored.
+    let (Some(_done_icon), Some(_issue_icon), Some(_pending_icon), Some(count)) = (
         r.read_str(),
         r.read_str(),
         r.read_str(),
@@ -246,7 +193,6 @@ pub fn load_geo_pins(version: i64, payload: &[u8]) -> bool {
         pins.push(GeoPin {
             id: id_owned,
             layer_id: layer_id.to_owned(),
-            label_shaped: truncate_and_shape_label(name),
             name: name.to_owned(),
             status_code,
             lng,
@@ -310,417 +256,13 @@ pub fn load_geo_pins(version: i64, payload: &[u8]) -> bool {
     };
     *guard = Some(CachedGeoPins {
         version,
-        done_icon: done_icon.to_owned(),
-        issue_icon: issue_icon.to_owned(),
-        pending_icon: pending_icon.to_owned(),
         pins,
         id_to_idx,
         x_index,
-        last_delta_version: -1,
-        last_delta_coords: Vec::new(),
         folder_names,
         has_folder_names,
     });
     true
-}
-
-/// Zero-GC full filtered GeoJSON builder over resident `GEO_PINS_CACHE` (Organic Maps mode).
-/// Wire: [u8 status_mask][u8 emit_labels][u32 hidden_cnt][hidden...][u32 sent_cnt][sent...]
-/// Builds a compact, spatially thinned GeoJSON FeatureCollection for low/mid zooms (z0..z13.5).
-/// Prioritizes Pending (Not Done) > Issue > Done so unfinished work always wins collisions.
-pub fn build_pins_overview_geojson(
-    version: i64,
-    expected_len: usize,
-    filter_payload: &[u8],
-    max_pins: usize,
-) -> Option<Vec<u8>> {
-    use std::collections::{HashMap, HashSet};
-    use std::io::Write;
-
-    #[inline]
-    fn mix64(mut x: u64) -> u64 {
-        x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        x ^ (x >> 31)
-    }
-
-    let mut r = BinReader::new(filter_payload);
-    let status_mask = r.read_u8()?;
-    let _emit_labels = r.read_u8()?;
-    let hidden_cnt = r.read_u32()? as usize;
-    let mut hidden_layers: HashSet<&str> = HashSet::with_capacity(hidden_cnt.min(4096));
-    for _ in 0..hidden_cnt {
-        hidden_layers.insert(r.read_str()?);
-    }
-    let sent_cnt = r.read_u32()? as usize;
-    let mut sent_ids: HashSet<&str> = HashSet::with_capacity(sent_cnt.min(250_000));
-    for _ in 0..sent_cnt {
-        sent_ids.insert(r.read_str()?);
-    }
-
-    let guard = cache_lock().read().ok()?;
-    let cached = guard.as_ref()?;
-    if cached.version != version || cached.pins.len() != expected_len {
-        return None;
-    }
-
-    if status_mask == 0 || cached.pins.is_empty() {
-        return Some(b"{\"type\":\"FeatureCollection\",\"features\":[]}".to_vec());
-    }
-
-    let has_hidden = !hidden_layers.is_empty();
-    let has_sent = !sent_ids.is_empty();
-    let mut filtered: Vec<usize> = Vec::with_capacity(cached.pins.len().min(65536));
-    for (i, p) in cached.pins.iter().enumerate() {
-        if !p.lng.is_finite() || !p.lat.is_finite() || p.mx < 0.0 || p.my < 0.0 {
-            continue;
-        }
-        if has_hidden && hidden_layers.contains(p.layer_id.as_str()) {
-            continue;
-        }
-        if has_sent && sent_ids.contains(p.id.as_str()) {
-            continue;
-        }
-        let ok = match p.status_code {
-            0 => (status_mask & 1) != 0,
-            1 => (status_mask & 2) != 0,
-            2 => (status_mask & 4) != 0,
-            _ => false,
-        };
-        if ok {
-            filtered.push(i);
-        }
-    }
-
-    // One pin per power-of-2 Web Mercator cell with deterministic hashed rank:
-    // - Zero triple-stacking (fills 3x more distinct map positions cleanly)
-    // - Natural proportional mix of Done / Issue / Pending across neighboring cells
-    // - Strict mathematical superset across tiers (LOD1 ⊂ LOD2 ⊂ LOD3 ⊂ ALL) -> zero flicker
-    let cap = max_pins.clamp(64, 12000);
-    let selected: Vec<usize> = if filtered.len() <= cap {
-        filtered
-    } else {
-        let mut chosen = Vec::new();
-        for shift in (8u32..=20u32).rev() {
-            let scale = (1u64 << shift) as f64;
-            let mut cells: HashMap<(u32, u32), (usize, u64)> = HashMap::with_capacity(cap * 2);
-            for &idx in &filtered {
-                let p = &cached.pins[idx];
-                let gx = (p.mx * scale).clamp(0.0, scale - 1.0) as u32;
-                let gy = (p.my * scale).clamp(0.0, scale - 1.0) as u32;
-                let rank = mix64(idx as u64);
-                cells
-                    .entry((gx, gy))
-                    .and_modify(|existing| {
-                        if rank < existing.1 {
-                            *existing = (idx, rank);
-                        }
-                    })
-                    .or_insert((idx, rank));
-            }
-            if cells.len() <= cap || shift == 8 {
-                chosen = cells.into_values().map(|(idx, _)| idx).collect();
-                break;
-            }
-        }
-        chosen
-    };
-
-    let mut done_idx = Vec::with_capacity(selected.len() / 2);
-    let mut issue_idx = Vec::with_capacity(selected.len() / 4);
-    let mut pending_idx = Vec::with_capacity(selected.len() / 4);
-    for idx in selected {
-        match cached.pins[idx].status_code {
-            0 => done_idx.push(idx),
-            1 => issue_idx.push(idx),
-            _ => pending_idx.push(idx),
-        }
-    }
-    done_idx.sort_unstable();
-    issue_idx.sort_unstable();
-    pending_idx.sort_unstable();
-
-    let total = done_idx.len() + issue_idx.len() + pending_idx.len();
-    let mut out = Vec::with_capacity(64 + total * 112);
-    out.extend_from_slice(b"{\"type\":\"FeatureCollection\",\"features\":[");
-    let mut first = true;
-    let groups: [(&[usize], &str); 3] = [
-        (&done_idx, cached.done_icon.as_str()),
-        (&issue_idx, cached.issue_icon.as_str()),
-        (&pending_idx, cached.pending_icon.as_str()),
-    ];
-    for (indices, icon_id) in groups {
-        for &idx in indices {
-            let p = &cached.pins[idx];
-            if !first {
-                out.push(b',');
-            }
-            first = false;
-            out.extend_from_slice(br#"{"type":"Feature","geometry":{"type":"Point","coordinates":["#);
-            let _ = write!(&mut out, "{:.6},{:.6}", p.lng, p.lat);
-            out.extend_from_slice(br#"]},"properties":{"id":"#);
-            push_json_str(&mut out, &p.id);
-            out.extend_from_slice(br#","icon":"#);
-            push_json_str(&mut out, icon_id);
-            out.extend_from_slice(b"}}");
-        }
-    }
-    out.extend_from_slice(b"]}");
-    Some(out)
-}
-
-pub fn build_pins_geojson_all(
-    version: i64,
-    expected_len: usize,
-    filter_payload: &[u8],
-) -> Option<Vec<u8>> {
-    let guard = cache_lock().read().ok()?;
-    let cached = guard.as_ref()?;
-    if cached.version != version || cached.pins.len() != expected_len {
-        return None;
-    }
-
-    let mut r = BinReader::new(filter_payload);
-    let status_mask = r.read_u8()?;
-    let emit_labels = r.read_u8()? != 0;
-    let hidden_count = r.read_u32()? as usize;
-    let mut hidden_layers: HashSet<&str> = HashSet::with_capacity(hidden_count.min(4096));
-    for _ in 0..hidden_count {
-        hidden_layers.insert(r.read_str()?);
-    }
-    let sent_count = r.read_u32()? as usize;
-    let mut sent_ids: HashSet<&str> = HashSet::with_capacity(sent_count.min(250_000));
-    for _ in 0..sent_count {
-        sent_ids.insert(r.read_str()?);
-    }
-
-    if status_mask == 0 || cached.pins.is_empty() {
-        return Some(br#"{"type":"FeatureCollection","features":[]}"#.to_vec());
-    }
-
-    let has_hidden = !hidden_layers.is_empty();
-    let has_sent = !sent_ids.is_empty();
-    let mut done_idx = Vec::with_capacity(cached.pins.len() / 2);
-    let mut issue_idx = Vec::with_capacity(cached.pins.len() / 4);
-    let mut pending_idx = Vec::with_capacity(cached.pins.len() / 4);
-
-    for (i, p) in cached.pins.iter().enumerate() {
-        if !p.lng.is_finite() || !p.lat.is_finite() {
-            continue;
-        }
-        if has_hidden && hidden_layers.contains(p.layer_id.as_str()) {
-            continue;
-        }
-        if has_sent && sent_ids.contains(p.id.as_str()) {
-            continue;
-        }
-        match p.status_code {
-            0 if (status_mask & 1) != 0 => done_idx.push(i),
-            1 if (status_mask & 2) != 0 => issue_idx.push(i),
-            2 if (status_mask & 4) != 0 => pending_idx.push(i),
-            _ => {}
-        }
-    }
-
-    let total = done_idx.len() + issue_idx.len() + pending_idx.len();
-    let per_pin = if emit_labels { 140 } else { 108 };
-    let mut out = Vec::with_capacity(64 + total * per_pin);
-    out.extend_from_slice(br#"{"type":"FeatureCollection","features":["#);
-
-    let mut first = true;
-    let groups: [(&[usize], &str); 3] = [
-        (&done_idx, cached.done_icon.as_str()),
-        (&issue_idx, cached.issue_icon.as_str()),
-        (&pending_idx, cached.pending_icon.as_str()),
-    ];
-    for (indices, icon_id) in groups {
-        for &idx in indices {
-            let p = &cached.pins[idx];
-            if !first {
-                out.push(b',');
-            }
-            first = false;
-            out.extend_from_slice(br#"{"type":"Feature","geometry":{"type":"Point","coordinates":["#);
-            let _ = write!(&mut out, "{},{}", p.lng, p.lat);
-            out.extend_from_slice(br#"]},"properties":{"id":"#);
-            push_json_str(&mut out, &p.id);
-            if emit_labels {
-                out.extend_from_slice(br#","label":"#);
-                push_json_str(&mut out, &p.label_shaped);
-            }
-            out.extend_from_slice(br#","icon":"#);
-            push_json_str(&mut out, icon_id);
-            out.extend_from_slice(b"}}");
-        }
-    }
-    out.extend_from_slice(b"]}");
-    Some(out)
-}
-
-/// Viewport-culled, Earth-locked Web Mercator pixel-deduped GeoJSON builder.
-/// Preserves true green/orange/red color mix with zero pan flicker.
-#[cfg(test)]
-pub fn build_pins_geojson_viewport(
-    version: i64,
-    expected_len: usize,
-    filter_payload: &[u8],
-) -> Option<Vec<u8>> {
-    let guard = cache_lock().read().ok()?;
-    let cached = guard.as_ref()?;
-    if cached.version != version || cached.pins.len() != expected_len {
-        return None;
-    }
-
-    let mut r = BinReader::new(filter_payload);
-    let status_mask = r.read_u8()?;
-    let hidden_count = r.read_u32()? as usize;
-    let mut hidden_layers: HashSet<&str> = HashSet::with_capacity(hidden_count);
-    for _ in 0..hidden_count {
-        hidden_layers.insert(r.read_str()?);
-    }
-    let sent_count = r.read_u32()? as usize;
-    let mut sent_ids: HashSet<&str> = HashSet::with_capacity(sent_count);
-    for _ in 0..sent_count {
-        sent_ids.insert(r.read_str()?);
-    }
-
-    let use_viewport = r.read_u8()? != 0;
-    let south = r.read_f64()?;
-    let west = r.read_f64()?;
-    let north = r.read_f64()?;
-    let east = r.read_f64()?;
-    let zoom = r.read_f64()?;
-    let clustered = r.read_u8()? != 0;
-    let max_unclustered = r.read_u32()? as usize;
-    let selected_id = r.read_str()?;
-
-    let has_hidden = !hidden_layers.is_empty();
-    let has_sent = !sent_ids.is_empty();
-    let check_vp = use_viewport && north > south && east > west;
-    let emit_labels = cached.pins.len() <= 1500 || zoom >= 14.2;
-
-    let mut candidates: Vec<usize> = Vec::with_capacity(cached.pins.len().min(4096));
-    let mut selected_idx: Option<usize> = None;
-
-    for (i, p) in cached.pins.iter().enumerate() {
-        if !p.lng.is_finite() || !p.lat.is_finite() {
-            continue;
-        }
-        if has_hidden && hidden_layers.contains(p.layer_id.as_str()) {
-            continue;
-        }
-        if has_sent && sent_ids.contains(p.id.as_str()) {
-            continue;
-        }
-        let status_ok = match p.status_code {
-            0 => (status_mask & 1) != 0,
-            1 => (status_mask & 2) != 0,
-            2 => (status_mask & 4) != 0,
-            _ => false,
-        };
-        if !status_ok {
-            continue;
-        }
-        if !selected_id.is_empty() && p.id == selected_id {
-            selected_idx = Some(i);
-        }
-        if check_vp && (p.lat < south || p.lat > north || p.lng < west || p.lng > east) {
-            continue;
-        }
-        candidates.push(i);
-    }
-
-    // Earth-locked Web Mercator pixel deduplication (color-fair: closest pin to cell center wins)
-    let threshold = max_unclustered.max(2400);
-    let final_indices: Vec<usize> = if !clustered && max_unclustered > 0 && check_vp && zoom < 15.8 && candidates.len() > threshold {
-        let z_clamped = zoom.clamp(0.0, 22.0);
-        let world_px = 256.0 * 2.0_f64.powf(z_clamped);
-        let cell_px = if z_clamped >= 14.5 {
-            9.0
-        } else if z_clamped >= 13.0 {
-            11.0
-        } else if z_clamped >= 11.0 {
-            12.5
-        } else {
-            14.0
-        };
-
-        let mut cells: HashMap<(i64, i64), (usize, f64)> = HashMap::with_capacity(threshold);
-        for &idx in &candidates {
-            let p = &cached.pins[idx];
-            let (px_x, px_y) = web_mercator_px(p.lng, p.lat, world_px);
-            let gx = (px_x / cell_px).floor() as i64;
-            let gy = (px_y / cell_px).floor() as i64;
-            let cx = (gx as f64 + 0.5) * cell_px;
-            let cy = (gy as f64 + 0.5) * cell_px;
-            let dist_sq = (px_x - cx) * (px_x - cx) + (px_y - cy) * (px_y - cy);
-            cells
-                .entry((gx, gy))
-                .and_modify(|e| {
-                    if dist_sq < e.1 {
-                        *e = (idx, dist_sq);
-                    }
-                })
-                .or_insert((idx, dist_sq));
-        }
-
-        let mut kept: Vec<usize> = cells.into_values().map(|(idx, _)| idx).collect();
-        if let Some(sel) = selected_idx {
-            if !kept.contains(&sel) {
-                kept.push(sel);
-            }
-        }
-        kept
-    } else {
-        candidates
-    };
-
-    let mut done_idx = Vec::with_capacity(final_indices.len() / 2);
-    let mut issue_idx = Vec::with_capacity(final_indices.len() / 4);
-    let mut pending_idx = Vec::with_capacity(final_indices.len() / 4);
-    for idx in final_indices {
-        match cached.pins[idx].status_code {
-            0 => done_idx.push(idx),
-            1 => issue_idx.push(idx),
-            _ => pending_idx.push(idx),
-        }
-    }
-
-    let total = done_idx.len() + issue_idx.len() + pending_idx.len();
-    let mut out = Vec::with_capacity(64 + total * 136);
-    out.extend_from_slice(br#"{"type":"FeatureCollection","features":["#);
-
-    let mut first = true;
-    let groups: [(&[usize], &str); 3] = [
-        (&done_idx, cached.done_icon.as_str()),
-        (&issue_idx, cached.issue_icon.as_str()),
-        (&pending_idx, cached.pending_icon.as_str()),
-    ];
-
-    for (indices, icon_id) in groups {
-        for &idx in indices {
-            let p = &cached.pins[idx];
-            if !first {
-                out.push(b',');
-            }
-            first = false;
-            out.extend_from_slice(br#"{"type":"Feature","geometry":{"type":"Point","coordinates":["#);
-            let _ = write!(&mut out, "{},{}", p.lng, p.lat);
-            out.extend_from_slice(br#"]},"properties":{"id":"#);
-            push_json_str(&mut out, &p.id);
-            if emit_labels {
-                out.extend_from_slice(br#","label":"#);
-                push_json_str(&mut out, &p.label_shaped);
-            }
-            out.extend_from_slice(br#","icon":"#);
-            push_json_str(&mut out, icon_id);
-            out.extend_from_slice(b"}}");
-        }
-    }
-
-    out.extend_from_slice(b"]}");
-    Some(out)
 }
 
 
@@ -783,12 +325,8 @@ pub fn patch_geo_pins(
     }
 
     let mut coords_changed = false;
-    let mut dirty_coords = Vec::with_capacity(resolved.len() * 2);
     for (i, (idx, layer_id, name, status_code, lng, lat)) in resolved.into_iter().enumerate() {
         let pin = &mut cached.pins[idx];
-        if pin.mx >= 0.0 && pin.my >= 0.0 {
-            dirty_coords.push((pin.mx, pin.my));
-        }
         if pin.layer_id != layer_id {
             pin.layer_id.clear();
             pin.layer_id.push_str(layer_id);
@@ -796,7 +334,6 @@ pub fn patch_geo_pins(
         if pin.name != name {
             pin.name.clear();
             pin.name.push_str(name);
-            pin.label_shaped = truncate_and_shape_label(name);
         }
         pin.status_code = status_code;
         if let Some(ref meta) = search_meta {
@@ -833,14 +370,9 @@ pub fn patch_geo_pins(
             };
             pin.mx = mx;
             pin.my = my;
-            if mx >= 0.0 && my >= 0.0 {
-                dirty_coords.push((mx, my));
-            }
             coords_changed = true;
         }
     }
-    cached.last_delta_version = new_version;
-    cached.last_delta_coords = dirty_coords;
     if coords_changed {
         cached.x_index = cached
             .pins
@@ -856,93 +388,10 @@ pub fn patch_geo_pins(
 }
 
 
-pub fn is_geo_pins_synced(version: i64, expected_len: usize) -> bool {
-    let Ok(guard) = cache_lock().read() else {
-        return false;
-    };
-    match guard.as_ref() {
-        Some(cached) => cached.version == version && cached.pins.len() == expected_len,
-        None => false,
-    }
-}
-
 pub fn clear_geo_pins() {
     if let Ok(mut guard) = cache_lock().write() {
         *guard = None;
     }
-}
-
-#[cfg(test)]
-pub fn build_tracks_geojson_viewport(payload: &[u8]) -> Option<Vec<u8>> {
-    let mut r = BinReader::new(payload);
-    let use_viewport = r.read_u8()? != 0;
-    let south = r.read_f64()?;
-    let west = r.read_f64()?;
-    let north = r.read_f64()?;
-    let east = r.read_f64()?;
-    let zoom = r.read_f64()?;
-    let track_count = r.read_u32()? as usize;
-
-    let check_vp = use_viewport && north > south && east > west;
-    let min_step_sq = if use_viewport && zoom < 14.5 {
-        let step = 0.00012 * 2.0_f64.powf((14.5 - zoom).clamp(0.0, 8.0));
-        step * step
-    } else {
-        0.0
-    };
-
-    let mut out = Vec::with_capacity(64 + payload.len().min(512 * 1024));
-    out.extend_from_slice(br#"{"type":"FeatureCollection","features":["#);
-
-    let mut first_feat = true;
-    let mut pts: Vec<(f64, f64)> = Vec::with_capacity(128);
-
-    for _ in 0..track_count {
-        let raw = r.read_str()?;
-        pts.clear();
-        let mut t_min_lat = f64::INFINITY;
-        let mut t_max_lat = f64::NEG_INFINITY;
-        let mut t_min_lng = f64::INFINITY;
-        let mut t_max_lng = f64::NEG_INFINITY;
-
-        for seg in raw.split(';') {
-            let Some((lng_s, lat_s)) = seg.split_once(',') else { continue; };
-            let (Ok(lng), Ok(lat)) = (lng_s.trim().parse::<f64>(), lat_s.trim().parse::<f64>()) else { continue; };
-            if !lng.is_finite() || !lat.is_finite() { continue; }
-            if lat < t_min_lat { t_min_lat = lat; }
-            if lat > t_max_lat { t_max_lat = lat; }
-            if lng < t_min_lng { t_min_lng = lng; }
-            if lng > t_max_lng { t_max_lng = lng; }
-            pts.push((lng, lat));
-        }
-
-        if pts.len() < 2 { continue; }
-        if check_vp && (t_max_lat < south || t_min_lat > north || t_max_lng < west || t_min_lng > east) {
-            continue;
-        }
-
-        if !first_feat { out.push(b','); }
-        first_feat = false;
-        out.extend_from_slice(br#"{"type":"Feature","geometry":{"type":"LineString","coordinates":["#);
-
-        let last_idx = pts.len() - 1;
-        let mut prev_emitted = pts[0];
-        let _ = write!(&mut out, "[{},{}]", prev_emitted.0, prev_emitted.1);
-
-        for (i, &(lng, lat)) in pts.iter().enumerate().skip(1) {
-            if i != last_idx && min_step_sq > 0.0 {
-                let dx = lng - prev_emitted.0;
-                let dy = lat - prev_emitted.1;
-                if dx * dx + dy * dy < min_step_sq { continue; }
-            }
-            let _ = write!(&mut out, ",[{},{}]", lng, lat);
-            prev_emitted = (lng, lat);
-        }
-        out.extend_from_slice(br#"]},"properties":{}}"#);
-    }
-
-    out.extend_from_slice(b"]}");
-    Some(out)
 }
 
 #[inline]
@@ -1262,103 +711,94 @@ pub fn count_visible_statuses(
     Some(out)
 }
 
+/// Bounding box of the resident pins (optionally one folder) for "zoom to all".
+/// Tracks are not kept in Rust: with tracks, `None` lets Kotlin include them.
+/// Out: [u32 count][f64 min_lat][f64 min_lng][f64 max_lat][f64 max_lng].
+pub fn compute_resident_bounds(
+    version: i64,
+    pins_len: usize,
+    tracks_len: usize,
+    layer_filter: &str,
+) -> Option<[u8; 36]> {
+    if tracks_len > 0 {
+        return None;
+    }
+    let mut min_lat = f64::INFINITY;
+    let mut max_lat = f64::NEG_INFINITY;
+    let mut min_lng = f64::INFINITY;
+    let mut max_lng = f64::NEG_INFINITY;
+    let mut count = 0_u32;
+
+    if pins_len > 0 {
+        let guard = cache_lock().read().ok()?;
+        let cached = guard.as_ref()?;
+        if cached.version != version || cached.pins.len() != pins_len {
+            return None;
+        }
+        for p in &cached.pins {
+            if !layer_filter.is_empty() && p.layer_id != layer_filter {
+                continue;
+            }
+            if p.lat.is_finite()
+                && p.lng.is_finite()
+                && (-90.0..=90.0).contains(&p.lat)
+                && (-180.0..=180.0).contains(&p.lng)
+            {
+                if p.lat < min_lat { min_lat = p.lat; }
+                if p.lat > max_lat { max_lat = p.lat; }
+                if p.lng < min_lng { min_lng = p.lng; }
+                if p.lng > max_lng { max_lng = p.lng; }
+                count = count.saturating_add(1);
+            }
+        }
+    }
+
+    let mut out = [0u8; 36];
+    out[0..4].copy_from_slice(&count.to_le_bytes());
+    if count > 0 {
+        out[4..12].copy_from_slice(&min_lat.to_le_bytes());
+        out[12..20].copy_from_slice(&min_lng.to_le_bytes());
+        out[20..28].copy_from_slice(&max_lat.to_le_bytes());
+        out[28..36].copy_from_slice(&max_lng.to_le_bytes());
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn overview_lod_is_color_fair_strict_superset() {
-        let _guard = TEST_CACHE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let mut load = Vec::new();
-        put_str(&mut load, "pin-done");
-        put_str(&mut load, "pin-issue");
-        put_str(&mut load, "pin-pending");
-        let n = 300u32;
-        load.extend_from_slice(&n.to_le_bytes());
-        for i in 0..n {
-            put_str(&mut load, &format!("p{i}"));
-            put_str(&mut load, "layerA");
-            put_str(&mut load, &format!("MTR-{i}"));
-            load.push((i % 3) as u8);
-            let lng = 42.95 + (i % 30) as f64 * 0.001;
-            let lat = 36.85 + (i / 30) as f64 * 0.001;
-            load.extend_from_slice(&lng.to_le_bytes());
-            load.extend_from_slice(&lat.to_le_bytes());
-        }
-        assert!(load_geo_pins(55, &load));
-
-        let mut flt = vec![0b111u8, 0u8];
-        flt.extend_from_slice(&0u32.to_le_bytes());
-        flt.extend_from_slice(&0u32.to_le_bytes());
-
-        let low = String::from_utf8(build_pins_overview_geojson(55, n as usize, &flt, 64).unwrap()).unwrap();
-        let mid = String::from_utf8(build_pins_overview_geojson(55, n as usize, &flt, 180).unwrap()).unwrap();
-        assert!(low.contains("pin-done"));
-        assert!(low.contains("pin-issue"));
-        assert!(low.contains("pin-pending"));
-        for part in low.split(r#""id":""#).skip(1) {
-            let id = part.split('"').next().unwrap();
-            assert!(mid.contains(&format!(r#""id":"{id}""#)), "missing {id} in finer tier");
-        }
-        clear_geo_pins();
-    }
 
     fn put_str(buf: &mut Vec<u8>, s: &str) {
         buf.extend_from_slice(&(s.len() as u32).to_le_bytes());
         buf.extend_from_slice(s.as_bytes());
     }
 
-    #[test]
-    fn culls_viewport_preserves_color_balance_and_raycasts_lasso() {
-        let _guard = TEST_CACHE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    fn put_pin(buf: &mut Vec<u8>, id: &str, name: &str, status: u8, lng: f64, lat: f64) {
+        put_str(buf, id);
+        put_str(buf, "layerA");
+        put_str(buf, name);
+        buf.push(status);
+        buf.extend_from_slice(&lng.to_le_bytes());
+        buf.extend_from_slice(&lat.to_le_bytes());
+    }
+
+    fn load_header(count: u32) -> Vec<u8> {
         let mut load = Vec::new();
         put_str(&mut load, "pin-done");
         put_str(&mut load, "pin-issue");
         put_str(&mut load, "pin-pending");
-        load.extend_from_slice(&3u32.to_le_bytes());
+        load.extend_from_slice(&count.to_le_bytes());
+        load
+    }
 
-        put_str(&mut load, "p1");
-        put_str(&mut load, "layerA");
-        put_str(&mut load, "هەولێر");
-        load.push(2u8);
-        load.extend_from_slice(&43.89_f64.to_le_bytes());
-        load.extend_from_slice(&36.74_f64.to_le_bytes());
-
-        put_str(&mut load, "p2");
-        put_str(&mut load, "layerA");
-        put_str(&mut load, "Pole A");
-        load.push(0u8);
-        load.extend_from_slice(&43.90_f64.to_le_bytes());
-        load.extend_from_slice(&36.75_f64.to_le_bytes());
-
-        put_str(&mut load, "p3");
-        put_str(&mut load, "layerA");
-        put_str(&mut load, "Zakho");
-        load.push(1u8);
-        load.extend_from_slice(&42.68_f64.to_le_bytes());
-        load.extend_from_slice(&37.14_f64.to_le_bytes());
-
+    #[test]
+    fn lasso_and_bounds_over_resident_pins() {
+        let _guard = TEST_CACHE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut load = load_header(3);
+        put_pin(&mut load, "p1", "هەولێر", 2, 43.89, 36.74);
+        put_pin(&mut load, "p2", "Pole A", 0, 43.90, 36.75);
+        put_pin(&mut load, "p3", "Zakho", 1, 42.68, 37.14);
         assert!(load_geo_pins(11, &load));
-
-        let mut flt = Vec::new();
-        flt.push(0b111u8);
-        flt.extend_from_slice(&0u32.to_le_bytes());
-        flt.extend_from_slice(&0u32.to_le_bytes());
-        flt.push(1u8);
-        flt.extend_from_slice(&36.70_f64.to_le_bytes());
-        flt.extend_from_slice(&43.80_f64.to_le_bytes());
-        flt.extend_from_slice(&36.80_f64.to_le_bytes());
-        flt.extend_from_slice(&44.00_f64.to_le_bytes());
-        flt.extend_from_slice(&15.0_f64.to_le_bytes());
-        flt.push(0u8);
-        flt.extend_from_slice(&2400u32.to_le_bytes());
-        put_str(&mut flt, "");
-
-        let json_bytes = build_pins_geojson_viewport(11, 3, &flt).unwrap();
-        let json = std::str::from_utf8(&json_bytes).unwrap();
-        assert!(json.contains("\"id\":\"p1\""));
-        assert!(json.contains("\"id\":\"p2\""));
-        assert!(!json.contains("\"id\":\"p3\""));
 
         let mut lasso = Vec::new();
         lasso.push(0b111u8);
@@ -1373,61 +813,39 @@ mod tests {
         assert_eq!(u32::from_le_bytes(hit[0..4].try_into().unwrap()), 1);
         assert_eq!(u32::from_le_bytes(hit[4..8].try_into().unwrap()), 0);
 
+        let b = compute_resident_bounds(11, 3, 0, "").unwrap();
+        assert_eq!(u32::from_le_bytes(b[0..4].try_into().unwrap()), 3);
+        assert_eq!(f64::from_le_bytes(b[4..12].try_into().unwrap()), 36.74);
+        assert_eq!(f64::from_le_bytes(b[28..36].try_into().unwrap()), 43.90);
+        // With tracks, Kotlin computes the bounds.
+        assert!(compute_resident_bounds(11, 3, 2, "").is_none());
+
         clear_geo_pins();
     }
 
     #[test]
     fn patches_single_pin_in_place_and_bumps_version() {
         let _guard = TEST_CACHE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let mut load = Vec::new();
-        put_str(&mut load, "pin-done");
-        put_str(&mut load, "pin-issue");
-        put_str(&mut load, "pin-pending");
-        load.extend_from_slice(&2u32.to_le_bytes());
-
-        put_str(&mut load, "p1");
-        put_str(&mut load, "layerA");
-        put_str(&mut load, "Meter 1");
-        load.push(2u8); // pending
-        load.extend_from_slice(&43.89_f64.to_le_bytes());
-        load.extend_from_slice(&36.74_f64.to_le_bytes());
-
-        put_str(&mut load, "p2");
-        put_str(&mut load, "layerA");
-        put_str(&mut load, "Meter 2");
-        load.push(2u8);
-        load.extend_from_slice(&43.90_f64.to_le_bytes());
-        load.extend_from_slice(&36.75_f64.to_le_bytes());
-
+        let mut load = load_header(2);
+        put_pin(&mut load, "p1", "Meter 1", 2, 43.89, 36.74);
+        put_pin(&mut load, "p2", "Meter 2", 2, 43.90, 36.75);
         assert!(load_geo_pins(100, &load));
 
         // Patch only p1 -> Done (0) and bump version 100 -> 101
         let mut delta = Vec::new();
         delta.extend_from_slice(&1u32.to_le_bytes());
-        put_str(&mut delta, "p1");
-        put_str(&mut delta, "layerA");
-        put_str(&mut delta, "Meter 1");
-        delta.push(0u8); // done
-        delta.extend_from_slice(&43.89_f64.to_le_bytes());
-        delta.extend_from_slice(&36.74_f64.to_le_bytes());
+        put_pin(&mut delta, "p1", "Meter 1", 0, 43.89, 36.74);
 
         assert!(patch_geo_pins(100, 101, 2, &delta));
         assert!(!patch_geo_pins(100, 102, 2, &delta)); // stale old version must reject
 
-        // Filter DONE-only on version 101 must return p1 without re-syncing
-        let mut flt = Vec::new();
-        flt.push(0b001u8); // done only
-        flt.extend_from_slice(&0u32.to_le_bytes());
-        flt.extend_from_slice(&0u32.to_le_bytes());
-        flt.push(0u8);
-        for _ in 0..5 { flt.extend_from_slice(&0.0_f64.to_le_bytes()); }
-        flt.push(0u8);
-        flt.extend_from_slice(&0u32.to_le_bytes());
-        put_str(&mut flt, "");
-
-        let json = String::from_utf8(build_pins_geojson_viewport(101, 2, &flt).unwrap()).unwrap();
-        assert!(json.contains(r#""id":"p1""#));
-        assert!(!json.contains(r#""id":"p2""#));
+        {
+            let guard = cache_lock().read().unwrap();
+            let cached = guard.as_ref().unwrap();
+            assert_eq!(cached.version, 101);
+            assert_eq!(cached.pins[cached.id_to_idx["p1"]].status_code, 0);
+            assert_eq!(cached.pins[cached.id_to_idx["p2"]].status_code, 2);
+        }
         clear_geo_pins();
     }
 }
