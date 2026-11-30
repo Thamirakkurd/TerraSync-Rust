@@ -234,7 +234,7 @@ class VtmGpuPinLayer(
         }
 
         override fun update(v: GLViewport) {
-            if (!isReady) setReady()
+            if (!isReady) setReady(true)
         }
 
         override fun render(v: GLViewport) {
