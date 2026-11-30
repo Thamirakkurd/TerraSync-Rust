@@ -467,7 +467,7 @@ class NavigationController(
         val camBearing = when {
             loc.hasBearing() && loc.speed > 1.0f -> loc.bearing
             gpsController.displayedBearing != 0f -> gpsController.displayedBearing
-            else -> b.getBearing().toFloat()
+            else -> -b.getBearing().toFloat()
         }
         b.setNavigationCamera(loc.latitude, loc.longitude, camBearing, 42f, targetZoom)
     }

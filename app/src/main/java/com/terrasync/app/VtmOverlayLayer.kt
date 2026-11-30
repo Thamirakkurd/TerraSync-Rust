@@ -102,7 +102,8 @@ class VtmOverlayLayer(
                 val comma = raw.indexOf(',', start)
                 if (comma in (start + 1) until semi) {
                     val lng = raw.substring(start, comma).trim().toDoubleOrNull()
-                    val lat = raw.substring(comma + 1, semi).trim().toDoubleOrNull()
+                    val comma2 = raw.indexOf(',', comma + 1).let { if (it < 0 || it > semi) semi else it }
+                    val lat = raw.substring(comma + 1, comma2).trim().toDoubleOrNull()
                     if (lng != null && lat != null && lat.isFinite() && lng.isFinite()) {
                         pts.add(lat to lng)
                     }
@@ -221,7 +222,7 @@ class VtmOverlayLayer(
                         float r = length(p);
                         if (r > 1.0) discard;
                         float a = smoothstep(1.0, 0.72, r) * u_color.a;
-                        gl_FragColor = vec4(u_color.rgb, a);
+                        gl_FragColor = vec4(u_color.rgb * a, a);
                         return;
                     }
                     if (u_mode < 1.5) {
@@ -244,7 +245,7 @@ class VtmOverlayLayer(
                         // Subtle blue halo circle
                         float r = length(p);
                         if (r > 0.92) discard;
-                        gl_FragColor = vec4(0.114, 0.475, 0.945, 0.18);
+                        gl_FragColor = vec4(vec3(0.114, 0.475, 0.945) * 0.18, 0.18);
                         return;
                     }
                     float borderW = mix(0.0, 0.46, clamp((q.y + 0.66) / 1.24, 0.0, 1.0));

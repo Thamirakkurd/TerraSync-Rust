@@ -479,8 +479,8 @@ class MapToolsController(
         val hadSelection = viewModel.selectedPinId != null || viewModel.selectedMarkerGeoPoint != null
         viewModel.clearSelection()
         viewModel.pendingSharedPinId = null
+        getBackend()?.setSelectedCoordinate(null, null)
         if (hadSelection) {
-            getBackend()?.setSelectedCoordinate(null, null)
             getBackend()?.syncOverlays()
         }
     }

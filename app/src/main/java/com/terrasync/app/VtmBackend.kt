@@ -92,6 +92,7 @@ class VtmBackend(
         val clientBuilder = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
+            .cache(okhttp3.Cache(File(context.cacheDir, "vtm_raster"), 100L * 1024L * 1024L))
             .addInterceptor { chain ->
                 val req = chain.request().newBuilder()
                     .header("User-Agent", RoutingEngine.userAgent.ifBlank { "TerraSync/3.23 (Android)" })
@@ -143,21 +144,7 @@ class VtmBackend(
         vtmMap.layers().add(hill)
         vtmMap.layers().add(contours)
 
-        val mapFile = findOfflineMapFile()
-        if (mapFile != null) {
-            runCatching {
-                val ts = MapFileTileSource().apply { setMapFile(mapFile.absolutePath) }
-                val vec = vtmMap.setBaseMap(ts)
-                val bld = BuildingLayer(vtmMap, vec)
-                val lbl = LabelLayer(vtmMap, vec)
-                offlineVectorLayer = vec
-                buildingLayer = bld
-                labelLayer = lbl
-                activeOfflineMapPath = mapFile.absolutePath
-                vtmMap.layers().add(bld)
-                vtmMap.layers().add(lbl)
-            }
-        }
+        mountOfflineMapIfChanged()
 
         val rCasing = PathLayer(vtmMap, Color.WHITE, 9.5f * density)
         val rFill = PathLayer(vtmMap, Color.parseColor("#1D79F1"), 6.0f * density)
@@ -287,6 +274,7 @@ class VtmBackend(
 
     override fun loadMapStyle() {
         val vtmMap = vtmMapView?.map() ?: return
+        mountOfflineMapIfChanged()
         val isSat = getStyleMode() == MapStyleMode.SATELLITE
         val dark = isDarkTheme()
         val hasOfflineVec = offlineVectorLayer != null
@@ -375,30 +363,46 @@ class VtmBackend(
     }
 
     override fun reloadOfflineMap() {
+        loadMapStyle()
+    }
+
+    private var activeOfflineMapKey: String? = null
+
+    private fun mountOfflineMapIfChanged() {
         val vtmMap = vtmMapView?.map() ?: return
         val mapFile = findOfflineMapFile()
-        if (mapFile != null && activeOfflineMapPath != mapFile.absolutePath) {
-            runCatching {
-                val ts = MapFileTileSource().apply { setMapFile(mapFile.absolutePath) }
-                val vec = vtmMap.setBaseMap(ts)
-                val bld = BuildingLayer(vtmMap, vec)
-                val lbl = LabelLayer(vtmMap, vec)
-                offlineVectorLayer = vec
-                buildingLayer = bld
-                labelLayer = lbl
-                activeOfflineMapPath = mapFile.absolutePath
-                lastAppliedDarkTheme = null
-                vtmMap.layers().add(bld)
-                vtmMap.layers().add(lbl)
+        if (mapFile == null) {
+            if (offlineVectorLayer != null) {
+                offlineVectorLayer?.isEnabled = false
+                buildingLayer?.isEnabled = false
+                labelLayer?.isEnabled = false
+                offlineVectorLayer = null
+                activeOfflineMapPath = null
+                activeOfflineMapKey = null
             }
-        } else if (mapFile == null) {
-            offlineVectorLayer?.isEnabled = false
-            buildingLayer?.isEnabled = false
-            labelLayer?.isEnabled = false
-            offlineVectorLayer = null
-            activeOfflineMapPath = null
+            return
         }
-        loadMapStyle()
+        val key = mapFile.absolutePath + ":" + mapFile.length() + ":" + mapFile.lastModified()
+        if (key == activeOfflineMapKey) return
+        runCatching {
+            val layers = vtmMap.layers()
+            buildingLayer?.let { layers.remove(it) }
+            labelLayer?.let { layers.remove(it) }
+            val ts = MapFileTileSource().apply { setMapFile(mapFile.absolutePath) }
+            val vec = vtmMap.setBaseMap(ts)
+            val bld = BuildingLayer(vtmMap, vec)
+            val lbl = LabelLayer(vtmMap, vec)
+            var at = routeCasingLayer?.let { layers.indexOf(it) } ?: -1
+            if (at < 0) at = layers.size
+            layers.add(at, bld)
+            layers.add(at + 1, lbl)
+            offlineVectorLayer = vec
+            buildingLayer = bld
+            labelLayer = lbl
+            activeOfflineMapPath = mapFile.absolutePath
+            activeOfflineMapKey = key
+            lastAppliedDarkTheme = null
+        }
     }
 
     override fun setCamera(lat: Double, lng: Double, zoom: Double, animate: Boolean) {

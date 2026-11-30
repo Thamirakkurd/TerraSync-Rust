@@ -203,7 +203,7 @@ class VtmGpuPinLayer(
                         float r = length(p);
                         if (r > 1.0) discard;
                         float alpha = smoothstep(1.0, 0.72, r) * 0.45;
-                        gl_FragColor = vec4(0.353, 0.659, 0.910, alpha);
+                        gl_FragColor = vec4(vec3(0.353, 0.659, 0.910) * alpha, alpha);
                         return;
                     }
                     float u = (v_slot + gl_PointCoord.x) / 3.0;
