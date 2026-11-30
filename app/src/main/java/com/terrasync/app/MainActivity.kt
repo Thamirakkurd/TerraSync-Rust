@@ -929,6 +929,14 @@ class MainActivity : AppCompatActivity() {
                     if (isLassoMode && lassoPendingPinIds.isNotEmpty()) {
                         mapToolsController.clearLassoSelection()
                     }
+                },
+                onUserMovedMap = {
+                    // Dragging the map ends GPS follow, so the next fix no longer pulls the view back.
+                    if (isFollowingGps) {
+                        isFollowingGps = false
+                        updateLocationIconTint()
+                        syncGpsPollingProfile()
+                    }
                 }
             )
         vtm.attach(36.8669, 42.9900, 11.0)

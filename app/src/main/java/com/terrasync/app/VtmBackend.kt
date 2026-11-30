@@ -1,6 +1,8 @@
 package com.terrasync.app
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import okhttp3.OkHttpClient
@@ -61,7 +63,9 @@ class VtmBackend(
     private val onPinTapped: (PinItem) -> Unit,
     private val onMapTapped: (Double, Double) -> Unit,
     private val onMapLongPressed: (Double, Double) -> Unit,
-    private val onCameraChanged: (Double) -> Unit
+    private val onCameraChanged: (Double) -> Unit,
+    /** Called once per touch when the user drags, pinches or rotates the map (ends GPS follow). */
+    private val onUserMovedMap: () -> Unit = {}
 ) : MapBackend {
 
 
@@ -83,6 +87,9 @@ class VtmBackend(
     private var routeFillLayer: PathLayer? = null
     private var overlayLayer: VtmOverlayLayer? = null
     private var pinLayer: VtmGpuPinLayer? = null
+    private var pinLabels: VtmPinLabelLayer? = null
+    private val labelHandler = Handler(Looper.getMainLooper())
+    private val labelRefresh = Runnable { refreshPinLabels() }
     private var activeOfflineMapPath: String? = null
     private var lastAppliedDarkTheme: Boolean? = null
     private var lastHillshadeKey: String? = null
@@ -173,8 +180,35 @@ class VtmBackend(
         vtmMap.layers().add(rFill)
         vtmMap.layers().add(overlays)
         vtmMap.layers().add(pins)
+        val labels = VtmPinLabelLayer(context, vtmMap, density, isDarkTheme)
+        pinLabels = labels
+        vtmMap.layers().add(labels.layer)
 
-        vtmMap.layers().add(object : Layer(vtmMap), GestureListener {
+        val touchSlopPx = 10f * density
+        vtmMap.layers().add(object : Layer(vtmMap), GestureListener, VtmMap.InputListener {
+            private var downX = 0f
+            private var downY = 0f
+            private var movedThisTouch = false
+
+            override fun onInputEvent(e: Event, ev: VtmMotionEvent) {
+                when (ev.action and 0xFF) {
+                    VtmMotionEvent.ACTION_DOWN -> {
+                        downX = ev.x
+                        downY = ev.y
+                        movedThisTouch = false
+                    }
+                    VtmMotionEvent.ACTION_MOVE -> {
+                        if (movedThisTouch) return
+                        val dx = ev.x - downX
+                        val dy = ev.y - downY
+                        if (ev.pointerCount > 1 || dx * dx + dy * dy > touchSlopPx * touchSlopPx) {
+                            movedThisTouch = true
+                            AppExecutors.postMain { if (!isDestroyed) onUserMovedMap() }
+                        }
+                    }
+                }
+            }
+
             override fun onGesture(g: Gesture, e: VtmMotionEvent): Boolean {
                 if (g === Gesture.TAP) {
                     val geo = vtmMap.viewport().fromScreenPoint(e.x, e.y) ?: return false
@@ -219,6 +253,7 @@ class VtmBackend(
                 // UPDATE_EVENT fires on every redraw (each GPS tick, each pin change); only react
                 // when the camera actually moved.
                 if (isDestroyed || e !== VtmMap.POSITION_EVENT) return
+                schedulePinLabels()
                 contourLayer?.scheduleUpdate(
                     mapPosition,
                     DevicePrefs.isContoursEnabled(context),
@@ -317,6 +352,7 @@ class VtmBackend(
     override fun onDestroy() {
         if (isDestroyed) return
         isDestroyed = true
+        labelHandler.removeCallbacks(labelRefresh)
         if (isResumed) {
             isResumed = false
             runCatching { vtmMapView?.onPause() }
@@ -337,6 +373,7 @@ class VtmBackend(
         routeFillLayer = null
         overlayLayer = null
         pinLayer = null
+        pinLabels = null
     }
 
     override fun loadMapStyle() {
@@ -376,6 +413,7 @@ class VtmBackend(
         hillshadeLayer?.isEnabled = showHill
         contourLayer?.isEnabled = showContours
         if (showContours) contourLayer?.scheduleUpdate(vtmMap.mapPosition, true, true) else contourLayer?.clear()
+        schedulePinLabels()
         vtmMap.updateMap(true)
     }
 
@@ -396,6 +434,25 @@ class VtmBackend(
         pinLayer?.setPins(getVisiblePins())
         pinLayer?.setSelectedPin(getSelectedPin())
         syncOverlays()
+        schedulePinLabels()
+    }
+
+    /** Pin names are re-chosen once the camera has settled (debounced). */
+    private fun schedulePinLabels() {
+        labelHandler.removeCallbacks(labelRefresh)
+        labelHandler.postDelayed(labelRefresh, 180L)
+    }
+
+    private fun refreshPinLabels() {
+        if (isDestroyed) return
+        val labels = pinLabels ?: return
+        runCatching {
+            labels.update(
+                pinLayer?.pins ?: emptyList(),
+                DevicePrefs.isShowBookmarkTitles(context),
+                getSelectedPin()?.id
+            )
+        }
     }
 
     override fun setSelectedCoordinate(lat: Double?, lng: Double?) {

@@ -41,6 +41,9 @@ class VtmGpuPinLayer(
         // On-screen pin size relative to the bitmap's native dp size (matches the previous look).
         const val DRAW_SCALE = 0.93f
 
+        // The tapped pin is drawn again on top of all others at this size.
+        const val SELECTED_SCALE = 1.35f
+
         // Two triangles covering the unit square; corner (0,0) is bottom-left.
         val QUAD_CORNERS = floatArrayOf(
             0f, 0f, 1f, 0f, 1f, 1f,
@@ -54,6 +57,9 @@ class VtmGpuPinLayer(
         MapBitmaps.BOOKMARK_PIN_TIP_BOTTOM_PAD_DP / MapBitmaps.BOOKMARK_PIN_CANVAS_H_DP
 
     @Volatile private var currentPins: List<PinItem> = emptyList()
+
+    /** Pins currently drawn (used by the name labels). */
+    val pins: List<PinItem> get() = currentPins
     @Volatile private var selectedPin: PinItem? = null
     @Volatile private var atlasDirty: Boolean = true
 
@@ -130,8 +136,29 @@ class VtmGpuPinLayer(
         mMap.updateMap(false)
     }
 
+    // Quad for the enlarged selected pin, with its status slot; position comes from the uniform.
+    private val selectedBuffer: FloatBuffer = ByteBuffer.allocateDirect(VERTICES_PER_PIN * STRIDE_BYTES)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer()
+
     fun setSelectedPin(pin: PinItem?) {
         selectedPin = pin
+        if (pin != null) {
+            val slot = when (PinStatus.fromRaw(pin.status)) {
+                PinStatus.DONE -> 0f
+                PinStatus.ISSUE -> 1f
+                PinStatus.PENDING -> 2f
+            }
+            synchronized(dataLock) {
+                selectedBuffer.position(0)
+                for (k in 0 until VERTICES_PER_PIN) {
+                    selectedBuffer.put(0f); selectedBuffer.put(0f)
+                    selectedBuffer.put(QUAD_CORNERS[k * 2]); selectedBuffer.put(QUAD_CORNERS[k * 2 + 1])
+                    selectedBuffer.put(slot)
+                }
+                selectedBuffer.position(0)
+            }
+        }
         mMap.updateMap(false)
     }
 
@@ -395,6 +422,22 @@ class VtmGpuPinLayer(
             GLES20.glUniform1f(uMode, 0.0f)
             bindVertices(buf)
             GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, count * VERTICES_PER_PIN)
+
+            // Selected pin again, larger and on top of its neighbours.
+            if (sel != null) {
+                val sx = MercatorProjection.longitudeToX(sel.lng)
+                val sy = MercatorProjection.latitudeToY(sel.lat)
+                GLES20.glUniform2f(
+                    uOrigin,
+                    ((sx - v.pos.x) * worldScale).toFloat(),
+                    ((sy - v.pos.y) * worldScale).toFloat()
+                )
+                GLES20.glUniform2f(uSizePx, pinW * SELECTED_SCALE, pinH * SELECTED_SCALE)
+                synchronized(dataLock) {
+                    bindVertices(selectedBuffer)
+                    GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, VERTICES_PER_PIN)
+                }
+            }
 
             GLES20.glDisableVertexAttribArray(aRelPos)
             GLES20.glDisableVertexAttribArray(aCorner)
