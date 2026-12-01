@@ -57,10 +57,10 @@ object PinEditHistoryAudit {
 
     /**
      * "08:00 – 17:00" for the screen, kept in that order on Kurdish and Arabic screens (an
-     * invisible left-to-right isolate; without it they show "17:00 – 08:00").
+     * invisible direction isolate; without it they show "17:00 – 08:00").
      */
     fun formatWindow(startMin: Int, endMin: Int): String =
-        "\u2066${formatMinutes(startMin)} – ${formatMinutes(endMin)}\u2069"
+        "\u2068${formatMinutes(startMin)} – ${formatMinutes(endMin)}\u2069"
 
     /**
      * Returns true if [minuteOfDay] is outside the configured [startMin]..[endMin] window.

@@ -364,7 +364,7 @@ internal fun MainActivity.showDailyWhatsAppReportDialog(
                 val visited = report.doneCount + report.issueCount
                 val total = report.totalPins
                 val pct = if (total > 0) ((visited * 100.0) / total).roundToInt() else 0
-                tvProgressPct.text = "\u2066$pct% ($visited / $total)\u2069"
+                tvProgressPct.text = "\u2068$pct% ($visited / $total)\u2069"
                 chipDone.text = "✓ ${report.doneCount} $doneLbl"
                 chipIssue.text = "⚠ ${report.issueCount} $issueLbl"
                 chipPending.text = "○ ${report.pendingCount} $pendingLbl"

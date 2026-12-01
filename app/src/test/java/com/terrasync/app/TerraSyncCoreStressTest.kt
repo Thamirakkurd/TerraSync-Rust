@@ -439,7 +439,7 @@ class TerraSyncCoreStressTest {
         assertEquals("6h 35m", eta(23700.0))
         assertEquals("22h 43m", eta(81780.0))
         assertEquals("\u20682.5 km\u2069", formatDistanceShort(2500.0))
-        assertEquals("\u2066${PinEditHistoryAudit.formatMinutes(480)} – 17:00\u2069", PinEditHistoryAudit.formatWindow(480, 1020))
+        assertEquals("\u2068${PinEditHistoryAudit.formatMinutes(480)} – 17:00\u2069", PinEditHistoryAudit.formatWindow(480, 1020))
     }
 
     @Test

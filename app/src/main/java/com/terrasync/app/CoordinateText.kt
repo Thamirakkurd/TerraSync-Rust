@@ -27,10 +27,10 @@ object CoordinateText {
         "${"%.6f".format(Locale.US, lat)}, ${"%.6f".format(Locale.US, lng)}"
 
     /**
-     * [format] for showing on screen: wrapped in an invisible left-to-right isolate, so a
+     * [format] for showing on screen: wrapped in an invisible direction isolate (no letters inside, so it reads left to right), so a
      * Kurdish or Arabic screen still shows "lat, lng" and not "lng ,lat". Not for copying.
      */
-    fun display(lat: Double, lng: Double): String = "\u2066" + format(lat, lng) + "\u2069"
+    fun display(lat: Double, lng: Double): String = "\u2068" + format(lat, lng) + "\u2069"
 
     private const val NUM = """-?\d{1,3}(?:\.\d+)?"""
 
