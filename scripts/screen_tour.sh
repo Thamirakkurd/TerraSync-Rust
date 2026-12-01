@@ -38,11 +38,33 @@ wait_for() { # pattern, seconds
   return 1
 }
 
+# The emulator's own launcher sometimes stops responding; its "isn't responding" box would
+# cover every screenshot. Tap "Wait" when it is there.
+dismiss_anr() {
+  adb shell dumpsys window 2> /dev/null | grep -E "mCurrentFocus|mFocusedWindow" | grep -q "Not Responding" || return 0
+  adb shell uiautomator dump /sdcard/ts_ui.xml > /dev/null 2>&1
+  local b
+  b=$(adb shell cat /sdcard/ts_ui.xml 2> /dev/null | tr '>' '\n' | grep -E 'text="(Wait|Close app)"' | head -1 | grep -o 'bounds="[^"]*"')
+  if [ -n "$b" ]; then
+    local nums x1 y1 x2 y2
+    nums=$(echo "$b" | grep -o '[0-9]\+' | tr '\n' ' ')
+    read -r x1 y1 x2 y2 <<< "$nums"
+    adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
+    echo "closed an 'isn't responding' box"
+    sleep 1
+  fi
+}
+
 shot() { # file
+  dismiss_anr
   adb exec-out screencap -p > "$1" || echo "screencap failed: $1"
 }
 
 adb install -r -g "$APK" || exit 1
+# Hide system "isn't responding" boxes (emulator launcher), so they don't cover the app.
+adb shell settings put global hide_error_dialogs 1 || true
+adb shell settings put secure anr_show_background 0 || true
+dismiss_anr
 adb emu geo fix "$GPS_LNG" "$GPS_LAT" || true
 adb logcat -c
 adb logcat -v time TS_TOUR:I AndroidRuntime:E '*:S' > "$LOG" 2>&1 &
@@ -78,7 +100,7 @@ for ROUND in day_en night_en ku; do
     wait_for "ready $id " 45 || true
     sleep 0.6
     shot "$OUT/$ROUND/$(printf %02d "$n")_$STEP.png"
-    case "$BACK_AFTER" in *" $STEP "*) adb shell input keyevent 4; sleep 1 ;; esac
+    case "$BACK_AFTER" in *" $STEP "*) dismiss_anr; adb shell input keyevent 4; sleep 1 ;; esac
     n=$((n + 1))
   done
 done

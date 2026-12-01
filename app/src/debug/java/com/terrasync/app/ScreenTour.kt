@@ -146,7 +146,7 @@ internal class ScreenTour(private val activity: MainActivity) {
                 "map_street" -> { activity.mapBackend?.setCamera(36.2236, 43.9935, 17.2, animate = false); settleMs = 5000 }
                 "map_overview" -> { activity.mapBackend?.setCamera(36.35, 44.2, 8.6, animate = false); settleMs = 5000 }
                 "pin_card" -> { openPin("T-100"); settleMs = 3500 }
-                "pin_card_short" -> { openPin("T-118"); settleMs = 3500 }
+                "pin_card_short" -> { openPin("T-121"); settleMs = 3500 }
                 "pin_more" -> { openPin("T-100"); later(1600) { clickContentDescription(AppStrings.moreActions(activity)) }; settleMs = 3200 }
                 "pin_edit" -> { openPin("T-100"); later(1600) { clickText(AppStrings.edit(activity)) }; settleMs = 3200 }
                 "pin_history" -> {
