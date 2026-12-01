@@ -6,8 +6,10 @@ name: Build Offline Region Maps
 # the list the app reads (file, date, size, checksum, outline of each region).
 # Places mapped twice (a fuel station as a point and as an area) are cut down to one first,
 # and every area carries one icon position, so each place shows one icon.
-# Also on the release: world.map (the map server's world overview, built into the app) and a
-# "prepared" Kurdistan copy for the in-app test (simplified shapes at zoom 12-13).
+# Zoom 12-13 get their own simplified shapes (much faster on weak phones), and each region's
+# road graph for offline routing is built from the same area and published next to its map
+# (the app downloads both with one button). Also on the release: world.map (the map server's
+# world overview, built into the app).
 # Runs on the 1st of every month, or by hand from the Actions tab. The 2nd and 3rd are spare
 # days: they build only if this month's maps are not published yet (the OSM download server
 # sometimes refuses GitHub's machines).
@@ -66,7 +68,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq osmium-tool
-          pip install --no-cache-dir "shapely>=2.0"
+          pip install --no-cache-dir "shapely>=2.0" osmium
           mkdir -p tools/osmosis-dl tools/osmosis
           gh release download "$OSMOSIS_VERSION" -R openstreetmap/osmosis -D tools/osmosis-dl \
             -p '*.tgz' -p '*.tar' -p '*.zip' || gh release download -R openstreetmap/osmosis \
@@ -107,6 +109,8 @@ jobs:
           DATA_DATE=$(osmium fileinfo -g header.option.osmosis_replication_timestamp work/iraq.osm.pbf || true)
           echo "DATA_DATE=${DATA_DATE:-unknown}" >> "$GITHUB_ENV"
           echo "MAP_DATE=$(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
+          # Tells the app a file changed even when it is rebuilt on the same day.
+          echo "MAP_VERSION=$(date -u +%Y%m%d%H%M)" >> "$GITHUB_ENV"
           echo "OSM data from: ${DATA_DATE:-unknown}"
 
       - name: One icon per place (drop places mapped twice)
@@ -156,26 +160,33 @@ jobs:
             # makes v5 files, like the map server's files the app was tested with.
             # label-position + polylabel: each area stores one icon/name position (the middle
             # of the whole area), so an area cut into several tiles still shows one icon.
-            # scripts/tag-mapping.xml: the writer's default list of kept tags, with mosques
-            # (places of worship) from zoom 15 and also on areas.
+            # scripts/tag-mapping.xml: the writer's default list of kept tags, with mosques,
+            # schools and other important places from zoom 14 and places of worship on areas.
+            # zoom-interval-conf: zoom 12-13 read their own simplified shapes (default: the
+            # full street-level detail), much faster to draw when zoomed out.
             java -Xmx5g -cp "$CP" org.openstreetmap.osmosis.core.Osmosis \
               --rb file="work/region-$id.osm.pbf" \
               --mw file="out/$id-$MAP_DATE.map" type=hd threads=4 bbox="$BBOX" \
                 preferred-languages=en,ku,ckb,ar tag-values=true label-position=true polylabel=true \
                 tag-conf-file=scripts/tag-mapping.xml \
+                zoom-interval-conf=5,0,7,10,8,11,12,12,13,14,14,21 \
                 comment="TerraSync $id, OpenStreetMap data $DATA_DATE"
           done
-          # Test copy of Kurdistan for the in-app "Prepared map (test)" switch: zoom 12-13 get
-          # their own simplified shapes (normally they read the full street-level detail).
-          BBOX=$(python3 -c "import json; print(next(r['writerBbox'] for r in json.load(open('work/regions/regions.json')) if r['id']=='kurdistan'))")
-          java -Xmx5g -cp "$CP" org.openstreetmap.osmosis.core.Osmosis \
-            --rb file="work/region-kurdistan.osm.pbf" \
-            --mw file="out/kurdistan-prepared-$MAP_DATE.map" type=hd threads=4 bbox="$BBOX" \
-              preferred-languages=en,ku,ckb,ar tag-values=true label-position=true polylabel=true \
-              tag-conf-file=scripts/tag-mapping.xml \
-              zoom-interval-conf=5,0,7,10,8,11,12,12,13,14,14,21 \
-              comment="TerraSync kurdistan (prepared test copy), OpenStreetMap data $DATA_DATE"
           ls -lh out
+
+      - name: Road graphs for offline routing (one per region)
+        if: env.SKIP != '1'
+        run: |
+          for id in kurdistan iraq; do
+            BOX=$(python3 -c "import json,sys; print(','.join(str(v) for v in next(r['bbox'] for r in json.load(open('work/regions/regions.json')) if r['id']==sys.argv[1])))" "$id")
+            NAME=$(python3 -c "import json,sys; print(next(r['name'] for r in json.load(open('work/regions/regions.json')) if r['id']==sys.argv[1]))" "$id")
+            # Kurdistan: every drivable road + town detail; Iraq: main roads (as before).
+            PROFILE=$([ "$id" = kurdistan ] && echo kurdistan || echo iraq)
+            python3 scripts/build_road_packs.py --pbf "work/region-$id.osm.pbf" --out-dir work/roads \
+              --pack-id "region_$id" --name "$NAME" --profile "$PROFILE" --bbox "$BOX"
+            mv "work/roads/pack_region_$id.tsr" "out/roads-$id-$MAP_DATE.tsr"
+          done
+          ls -lh out/*.tsr
 
       - name: List the whole-country maps (countries without our own regions)
         if: env.SKIP != '1'
@@ -206,9 +217,8 @@ jobs:
           python3 scripts/build_region_maps.py index --regions work/regions/regions.json \
             --maps-dir out --date "$MAP_DATE" --data-date "$DATA_DATE" \
             --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}" \
-            --output out/maps.json --countries work/countries.json \
-            --test kurdistan-prepared=kurdistan
-          python3 -c "import json; d=json.load(open('out/maps.json')); print(json.dumps([{k: r[k] for k in ('file','bytes','dataDate')} for r in d['regions'] + d['tests']], indent=1))"
+            --output out/maps.json --countries work/countries.json --version "$MAP_VERSION"
+          python3 -c "import json; d=json.load(open('out/maps.json')); print(json.dumps([{k: r.get(k) for k in ('file','bytes','dataDate','version','roads')} for r in d['regions']], indent=1))"
 
       - name: Publish on the "maps" release
         if: env.SKIP != '1'
@@ -221,12 +231,16 @@ jobs:
               --notes "Offline map files for TerraSync (Kurdistan, Iraq), rebuilt on the 1st of every month from OpenStreetMap data (© OpenStreetMap contributors, ODbL). maps.json lists the current files."
           fi
           # New map files first, then the list that points to them.
-          gh release upload "$RELEASE_TAG" out/*.map --clobber
+          gh release upload "$RELEASE_TAG" out/*.map out/*.tsr --clobber
           gh release upload "$RELEASE_TAG" out/maps.json --clobber
+          # The prepared test copy is no longer made (all maps are made that way now).
+          for asset in $(gh release view "$RELEASE_TAG" --json assets -q '.assets[].name' | grep -- '-prepared-' || true); do
+            gh release delete-asset "$RELEASE_TAG" "$asset" -y
+          done
           # Keep this month's and last month's files (a download may still be running).
           KEEP=$(gh release view "$RELEASE_TAG" --json assets -q '.assets[].name' \
             | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}\.map$' | sed 's/\.map$//' | sort -u | tail -n 2)
-          for asset in $(gh release view "$RELEASE_TAG" --json assets -q '.assets[].name' | grep '\.map$'); do
+          for asset in $(gh release view "$RELEASE_TAG" --json assets -q '.assets[].name' | grep -E '\.(map|tsr)$'); do
             d=$(echo "$asset" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' || true)
             if [ -n "$d" ] && ! echo "$KEEP" | grep -qx "$d"; then
               echo "Removing old $asset"

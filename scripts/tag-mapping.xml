@@ -2,8 +2,10 @@
 <!--
   TerraSync: the Mapsforge map writer 0.25.0 default tag mapping with these changes
   (used by .github/workflows/maps.yml):
-  - amenity=place_of_worship points from zoom 15 (default 17), so mosques show from
-    about a 500 m scale bar.
+  - Important places kept from zoom 14 (defaults 16-17): places of worship, schools,
+    kindergartens, universities, police, town halls, fire stations, post offices. Zoom 14 is
+    where the street-level part of the file starts, so this costs no space, and the app's
+    style alone decides when their icons show (mosques from about a 500 m scale bar).
   - amenity=place_of_worship and religion kept on areas too (marked at the end), so a
     mosque drawn as a building outline also shows its icon.
 -->
@@ -59,22 +61,22 @@
         <osm-tag key="amenity" value="bus_station" zoom-appear="15"/>
         <osm-tag key="amenity" value="cinema" zoom-appear="17"/>
         <osm-tag key="amenity" value="fountain" zoom-appear="17"/>
-        <osm-tag key="amenity" value="fire_station" zoom-appear="17"/>
+        <osm-tag key="amenity" value="fire_station" zoom-appear="14"/>
         <osm-tag key="amenity" value="grave_yard" zoom-appear="15"/>
-        <osm-tag key="amenity" value="kindergarten" zoom-appear="17"/>
+        <osm-tag key="amenity" value="kindergarten" zoom-appear="14"/>
         <osm-tag key="amenity" value="library" zoom-appear="17"/>
         <osm-tag key="amenity" value="parking" zoom-appear="14"/>
-        <osm-tag key="amenity" value="place_of_worship" zoom-appear="15"/>
-        <osm-tag key="amenity" value="police" zoom-appear="16"/>
+        <osm-tag key="amenity" value="place_of_worship" zoom-appear="14"/>
+        <osm-tag key="amenity" value="police" zoom-appear="14"/>
         <osm-tag key="amenity" value="post_box" zoom-appear="17"/>
-        <osm-tag key="amenity" value="post_office" zoom-appear="17"/>
+        <osm-tag key="amenity" value="post_office" zoom-appear="14"/>
         <osm-tag key="amenity" value="recycling" zoom-appear="17"/>
-        <osm-tag key="amenity" value="school" zoom-appear="17"/>
+        <osm-tag key="amenity" value="school" zoom-appear="14"/>
         <osm-tag key="amenity" value="telephone" zoom-appear="17"/>
         <osm-tag key="amenity" value="theatre" zoom-appear="17"/>
-        <osm-tag key="amenity" value="townhall" zoom-appear="17"/>
+        <osm-tag key="amenity" value="townhall" zoom-appear="14"/>
         <osm-tag key="amenity" value="toilets" zoom-appear="17"/>
-        <osm-tag key="amenity" value="university" zoom-appear="17"/>
+        <osm-tag key="amenity" value="university" zoom-appear="14"/>
 
         <osm-tag key="emergency" value="phone" zoom-appear="16"/>
 
@@ -674,7 +676,7 @@
     </ways>
     <!-- TerraSync: places of worship drawn as areas (buildings, grounds) -->
     <ways>
-        <osm-tag key="amenity" label-position="true" value="place_of_worship" zoom-appear="15"/>
+        <osm-tag key="amenity" label-position="true" value="place_of_worship" zoom-appear="14"/>
         <osm-tag key="religion" renderable="false" value="christian"/>
         <osm-tag key="religion" renderable="false" value="jewish"/>
         <osm-tag key="religion" renderable="false" value="muslim"/>

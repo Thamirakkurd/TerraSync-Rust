@@ -12,3 +12,5 @@ TerraSync_*.txt
 .test_runs/
 rust-core/target/
 app/src/main/jniLibs/
+__pycache__/
+*.pyc

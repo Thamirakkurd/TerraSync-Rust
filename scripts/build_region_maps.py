@@ -2,8 +2,10 @@
 """Cuts a country's OpenStreetMap extract into download regions for the offline map.
 
 Used by .github/workflows/maps.yml. For Iraq:
-  kurdistan  Duhok, Erbil, Sulaymaniyah, Halabja and Kirkuk governorates
-  iraq       the rest of Iraq
+  kurdistan  Duhok, Erbil, Sulaymaniyah, Halabja and Kirkuk governorates, plus the districts
+             in KURDISTAN_DISTRICTS (Sheikhan, Akre, Tel Kaif, Hamdaniya, Sinjar, Makhmur,
+             Khanaqin, Tuz Khurmatu)
+  iraq       the rest of Iraq (it keeps those districts too, so nobody loses them)
 Each region is cut a little larger than its border (OVERLAP_DEG) so two downloaded
 regions meet without a gap.
 
@@ -38,6 +40,20 @@ KURDISTAN_GOVERNORATES = {
     "Sulaymaniyah": r"sula[iy]mani|slemani|silêmanî|السليمانية|سلێمانی",
     "Halabja": r"halabja|hełebce|helebce|حلبجة|هەڵەبجە",
     "Kirkuk": r"kirkuk|kerkuk|karkuk|كركوك|کەرکووک",
+}
+# Districts outside those governorates that also go into the Kurdistan file (the user's
+# choice for the app). Each is found as the biggest administrative area (admin_level 5-7)
+# that holds the town given here and has a matching name. One not found is left out with a
+# warning (the maps are still made).
+KURDISTAN_DISTRICTS = {
+    "Sheikhan": ((36.698, 43.350), r"sh[ei]+kh?[aā]n|ş[eê]x[aā]n|shexan|الشيخان|شيخان|شێخان"),
+    "Akre": ((36.741, 43.893), r"\ba[kq]r[eêa]h?\b|akr[eê]|عقرة|ئاکرێ|ئاكرێ|ئاکرە"),
+    "Tel Kaif": ((36.492, 43.120), r"t[ae]l+[ -]?k[ae][iy]f|tilkaif|tel ?keppe|تلكيف|تل ?كيف|تلکێف"),
+    "Hamdaniya": ((36.271, 43.378), r"hamdan[iy]|الحمدانية|حمدانية|حەمدانی"),
+    "Sinjar": ((36.321, 41.875), r"sinjar|shingal|şengal|sindschar|سنجار|شنگال|شەنگال"),
+    "Makhmur": ((35.776, 43.581), r"makhm[uo]+r|mexm[uû]r|مخمور|مەخموور|مەخمور"),
+    "Khanaqin": ((34.345, 45.390), r"kh[aā]n[aā]q[iī]n|xaneq[iî]n|خانقين|خانەقین"),
+    "Tuz Khurmatu": ((34.889, 44.633), r"t[uo]+z\b|tuz ?khurm|طوز|توز|خورماتو"),
 }
 # Must end up inside / outside the Kurdistan cut (city centres).
 INSIDE = {"Duhok": (36.867, 42.990), "Erbil": (36.191, 44.009), "Sulaymaniyah": (35.561, 45.437),
@@ -104,13 +120,31 @@ def write_cut(path, geom):
 def cmd_cut(args):
     country = read_poly(args.poly)
     found = {}
+    # District -> (area, names, level) of the biggest matching area holding its town.
+    districts = {}
     print("Administrative areas (admin_level 3-4) in the extract:")
     for feat in read_geojsonseq(args.boundaries):
         props = feat.get("properties", {})
         level = str(props.get("admin_level", ""))
+        names = names_of(props)
+        if level in ("5", "6", "7"):
+            geom = None
+            for district, ((lat, lng), pattern) in KURDISTAN_DISTRICTS.items():
+                if not re.search(pattern, names, re.IGNORECASE):
+                    continue
+                try:
+                    if geom is None:
+                        geom = shape(feat["geometry"]).buffer(0)
+                except Exception:
+                    break
+                if not geom.contains(Point(lng, lat)):
+                    continue
+                print(f"  district {district}: level {level}: {names} ({geom.area:.4f} sq deg)")
+                if district not in districts or geom.area > districts[district][0].area:
+                    districts[district] = (geom, names, level)
+            continue
         if level not in ("3", "4"):
             continue
-        names = names_of(props)
         print(f"  level {level}: {names}")
         if level != "4":
             continue
@@ -124,15 +158,25 @@ def cmd_cut(args):
     for gov, geoms in found.items():
         print(f"Using {gov}: {len(geoms)} area(s)")
 
-    kurdistan = unary_union([g for geoms in found.values() for g in geoms]).buffer(0)
-    for city, (lat, lng) in INSIDE.items():
+    core = unary_union([g for geoms in found.values() for g in geoms]).buffer(0)
+    for district in KURDISTAN_DISTRICTS:
+        if district in districts:
+            geom, names, level = districts[district]
+            print(f"Adding district {district}: level {level}: {names}")
+        else:
+            print(f"::warning::District {district} not found in the boundaries; left out of Kurdistan")
+    kurdistan = unary_union([core] + [d[0] for d in districts.values()]).buffer(0)
+    inside = dict(INSIDE)
+    inside.update({name: town for name, (town, _) in KURDISTAN_DISTRICTS.items() if name in districts})
+    for city, (lat, lng) in inside.items():
         if not kurdistan.contains(Point(lng, lat)):
             sys.exit(f"Check failed: {city} is not inside the Kurdistan region")
     for city, (lat, lng) in OUTSIDE.items():
         if kurdistan.contains(Point(lng, lat)):
             sys.exit(f"Check failed: {city} is inside the Kurdistan region")
 
-    rest = country.difference(kurdistan).buffer(0)
+    # The Iraq file keeps the added districts (it leaves out only the five governorates).
+    rest = country.difference(core).buffer(0)
     regions = [
         ("kurdistan", "Kurdistan", kurdistan),
         ("iraq", "Iraq", rest),
@@ -183,7 +227,7 @@ def cmd_index(args):
     out = []
     for m in meta:
         name, path, size = checked_map(args, m["id"])
-        out.append({
+        entry = {
             "id": m["id"],
             "name": m["name"],
             "country": m["country"],
@@ -195,7 +239,24 @@ def cmd_index(args):
             "sha256": sha256_of(path),
             "bbox": m["bbox"],
             "outline": m["outline"],
-        })
+        }
+        if args.version:
+            entry["version"] = args.version
+        # The region's road graph (offline routing), downloaded together with the map.
+        roads = f"roads-{m['id']}-{args.date}.tsr"
+        roads_path = os.path.join(args.maps_dir, roads)
+        if os.path.exists(roads_path):
+            with open(roads_path, "rb") as f:
+                if f.read(2) != b"\x1f\x8b":
+                    sys.exit(f"{roads} is not a road graph file")
+            entry["roads"] = {
+                "file": roads,
+                "url": f"{args.base_url}/{roads}",
+                "bytes": os.path.getsize(roads_path),
+                "sha256": sha256_of(roads_path),
+            }
+            print(f"{roads}: {os.path.getsize(roads_path) / 1048576:.1f} MB")
+        out.append(entry)
     # Test copies of a region (same area, made differently), used by the app's test switch.
     tests = []
     for spec in args.test or []:
@@ -244,6 +305,7 @@ def main():
     i.add_argument("--base-url", required=True)
     i.add_argument("--output", required=True)
     i.add_argument("--countries", help="countries.json from index_country_maps.py (optional)")
+    i.add_argument("--version", help="build stamp; tells the app a file changed on the same date")
     i.add_argument("--test", action="append", metavar="TEST_ID=REGION_ID",
                    help="test copy of a region, e.g. kurdistan-prepared=kurdistan")
     i.set_defaults(func=cmd_index)

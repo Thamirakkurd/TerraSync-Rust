@@ -509,16 +509,9 @@ def download_pbf(dest: Path, url: str = GEOFABRIK_IRAQ_PBF_URL) -> None:
     print(f"Downloaded {dest.stat().st_size / (1024.0 * 1024.0):.2f} MB")
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Build TerraSync TSR1 offline road packs.")
-    parser.add_argument("--pbf", type=Path, default=Path("iraq-latest.osm.pbf"), help="Input OSM PBF path")
-    parser.add_argument("--out-dir", type=Path, default=Path("dist"), help="Output directory for .tsr packs")
-    args = parser.parse_args()
-
-    if not args.pbf.exists():
-        download_pbf(args.pbf)
-
-    builders = [
+def default_builders() -> List[PackBuilder]:
+    """The two fixed packs of the road-packs release (older app versions download these)."""
+    return [
         PackBuilder(
             pack_id="kurdistan_north",
             region_name="Kurdistan",
@@ -542,6 +535,50 @@ def main() -> int:
             simplify_tolerance_m=25.0,
         ),
     ]
+
+
+def region_builder(pack_id: str, name: str, profile: str, bbox: str) -> PackBuilder:
+    """One pack for a whole map region (maps.yml). The region's cut .pbf holds only that
+    area, so the box is just the region's bounds."""
+    min_lng, min_lat, max_lng, max_lat = (float(v) for v in bbox.split(","))
+    if profile == "kurdistan":
+        return PackBuilder(
+            pack_id=pack_id, region_name=name,
+            min_lat=min_lat, min_lng=min_lng, max_lat=max_lat, max_lng=max_lng,
+            core_highways=CORE_DRIVABLE_HIGHWAYS,
+            minor_highways=MINOR_ACCESS_HIGHWAYS,
+            minor_detail_boxes=KURDISTAN_DETAIL_BOXES,
+            simplify_tolerance_m=12.0,
+        )
+    return PackBuilder(
+        pack_id=pack_id, region_name=name,
+        min_lat=min_lat, min_lng=min_lng, max_lat=max_lat, max_lng=max_lng,
+        core_highways=ARTERIAL_HIGHWAYS,
+        simplify_tolerance_m=25.0,
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Build TerraSync TSR1 offline road packs.")
+    parser.add_argument("--pbf", type=Path, default=Path("iraq-latest.osm.pbf"), help="Input OSM PBF path")
+    parser.add_argument("--out-dir", type=Path, default=Path("dist"), help="Output directory for .tsr packs")
+    # One pack for a map region (maps.yml) instead of the two fixed packs.
+    parser.add_argument("--pack-id", help="region pack id, e.g. region_kurdistan")
+    parser.add_argument("--name", help="region name stored in the pack")
+    parser.add_argument("--profile", choices=["kurdistan", "iraq"], default="iraq",
+                        help="kurdistan: all drivable roads + town detail; iraq: main roads only")
+    parser.add_argument("--bbox", help="region bounds minLng,minLat,maxLng,maxLat")
+    args = parser.parse_args()
+
+    if not args.pbf.exists():
+        download_pbf(args.pbf)
+
+    if args.pack_id:
+        if not args.bbox:
+            parser.error("--bbox is needed with --pack-id")
+        builders = [region_builder(args.pack_id, args.name or args.pack_id, args.profile, args.bbox)]
+    else:
+        builders = default_builders()
 
     t0 = time.monotonic()
     print(f"Pass 1/2: Counting junction nodes from {args.pbf} ...")
