@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Places file for the app's category search (Restaurants, Fuel, Mosques, Hospitals, Pharmacies).
+"""Places file for the app's offline place search: the category chips (Restaurants, Fuel,
+Mosques, Hospitals, Pharmacies) and search by name (every named place, villages and
+neighbourhoods included).
 
 Used by .github/workflows/maps.yml for each region, from the region's OpenStreetMap data
 (after places mapped twice were cut to one). Published next to the region's map; the app
@@ -12,15 +14,23 @@ Categories (OpenStreetMap tags):
               in the name: mosque, masjid, jami, مزگەوت, مسجد, جامع)
   hospital    amenity=hospital or healthcare=hospital
   pharmacy    amenity=pharmacy or healthcare=pharmacy
+  place       named city, town, village, hamlet, suburb, neighbourhood, quarter, locality
+  other       any other named amenity, shop, tourism, leisure, office, craft, healthcare,
+              historic or building (name search only)
+
+Each line also has the place's type (cafe, supermarket, village, ...), shown under its name.
 
 Areas get one position inside the area. The same place listed twice (point + area, or two
-points) is listed once: same category and same name within 60 m, unnamed within 30 m,
-fuel stations within 25 m whatever the names.
+points) is listed once: same category and same name within 60 m (villages and neighbourhoods:
+1.5 km), unnamed within 30 m, fuel stations within 25 m whatever the names. Unnamed places
+are kept only in the five chip categories.
 
-Input:  --features  osmium export GeoJSON-seq (points and areas, all tags)
+Input:  --features  osmium export GeoJSON-seq (points and areas, all tags); may be given
+                    more than once (the chip categories and the named places come
+                    from two exports; a place in both is listed once)
 Output: --out       gzip TSV, one place per line:
-                    category, lat, lng, name, name:en, Kurdish name, name:ar
-                    (first line: "#terrasync-places<TAB>1", then a "#" column header line)
+                    category, lat, lng, name, name:en, Kurdish name, name:ar, type
+                    (first line: "#terrasync-places<TAB>2", then a "#" column header line)
 """
 
 import argparse
@@ -33,10 +43,15 @@ from collections import defaultdict
 
 from shapely.geometry import shape
 
-CATEGORIES = ("restaurant", "fuel", "mosque", "hospital", "pharmacy")
+CATEGORIES = ("restaurant", "fuel", "mosque", "hospital", "pharmacy", "place", "other")
+SETTLEMENTS = {"city", "town", "village", "hamlet", "suburb", "neighbourhood", "quarter", "locality",
+               "isolated_dwelling", "borough"}
+# Keys whose value says what a named place is, in order of preference.
+TYPE_KEYS = ("amenity", "shop", "tourism", "leisure", "office", "craft", "healthcare", "historic", "building")
 MOSQUE_WORDS = re.compile(r"mosque|masjid|jami|mizgeft|mizgewt|مزگەوت|مزگه‌وت|مزگەفت|مسجد|جامع", re.IGNORECASE)
 NAME_KEYS = ("name", "name:en", "name:ckb", "name:ku", "name:kmr", "name:ar")
 SAME_NAME_M = 60.0
+SETTLEMENT_SAME_NAME_M = 1500.0
 UNNAMED_M = 30.0
 FUEL_ANY_M = 25.0
 METRES_PER_DEGREE = 111_320.0
@@ -51,6 +66,30 @@ def read_geojsonseq(path):
 
 
 def category(props):
+    """(category, type) of a feature, or (None, None)."""
+    cat = chip_category(props)
+    kind = place_type(props)
+    if cat:
+        return cat, kind
+    place = (props.get("place") or "").strip()
+    if place in SETTLEMENTS and props.get("name"):
+        return "place", place
+    if props.get("name") and kind:
+        return "other", kind
+    return None, None
+
+
+def place_type(props):
+    for k in TYPE_KEYS:
+        v = (props.get(k) or "").strip()
+        if v and v not in ("yes", "no"):
+            return v.split(";")[0].strip()
+        if v == "yes" and k == "building":
+            return "building"
+    return ""
+
+
+def chip_category(props):
     amenity = (props.get("amenity") or "").strip()
     health = (props.get("healthcare") or "").strip()
     if amenity in ("restaurant", "fast_food"):
@@ -90,7 +129,7 @@ def collect(features):
     places = []
     for f in features:
         props = f.get("properties") or {}
-        cat = category(props)
+        cat, kind = category(props)
         if cat is None:
             continue
         try:
@@ -119,6 +158,7 @@ def collect(features):
             "en": clean(props.get("name:en")),
             "ku": clean(ku),
             "ar": clean(props.get("name:ar")),
+            "type": clean(kind),
             "area": area,
             "tags": len(props),
         })
@@ -127,12 +167,13 @@ def collect(features):
 
 def drop_doubles(places):
     """One entry per real place (see the module notes)."""
-    cell = SAME_NAME_M / METRES_PER_DEGREE
     by_cat = defaultdict(list)
     for p in places:
         by_cat[p["cat"]].append(p)
     kept = []
     for cat, items in by_cat.items():
+        same_name_m = SETTLEMENT_SAME_NAME_M if cat == "place" else SAME_NAME_M
+        cell = same_name_m / METRES_PER_DEGREE
         grid = defaultdict(list)
         for i, p in enumerate(items):
             grid[(int(p["lat"] // cell), int(p["lng"] // cell))].append(i)
@@ -153,7 +194,7 @@ def drop_doubles(places):
                         b = items[j]
                         m = metres_between((a["lat"], a["lng"]), (b["lat"], b["lng"]))
                         same = bool(a["name"]) and norm(a["name"]) == norm(b["name"])
-                        if (same and m <= SAME_NAME_M) or (not b["name"] and m <= UNNAMED_M) \
+                        if (same and m <= same_name_m) or (not b["name"] and m <= UNNAMED_M) \
                                 or (cat == "fuel" and m <= FUEL_ANY_M):
                             gone.add(j)
     return kept
@@ -162,19 +203,21 @@ def drop_doubles(places):
 def write(places, out):
     places = sorted(places, key=lambda p: (CATEGORIES.index(p["cat"]), round(p["lat"], 3), p["lng"]))
     with open(out, "wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as gz:
-        gz.write("#terrasync-places\t1\n".encode())
-        gz.write("#category\tlat\tlng\tname\tname:en\tname:ku\tname:ar\n".encode())
+        gz.write("#terrasync-places\t2\n".encode())
+        gz.write("#category\tlat\tlng\tname\tname:en\tname:ku\tname:ar\ttype\n".encode())
         for p in places:
-            row = [p["cat"], f"{p['lat']:.6f}", f"{p['lng']:.6f}", p["name"], p["en"], p["ku"], p["ar"]]
+            row = [p["cat"], f"{p['lat']:.6f}", f"{p['lng']:.6f}", p["name"], p["en"], p["ku"], p["ar"], p["type"]]
             gz.write(("\t".join(row) + "\n").encode("utf-8"))
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--features", required=True)
+    ap.add_argument("--features", required=True, action="append")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
-    places = collect(read_geojsonseq(args.features))
+    places = []
+    for path in args.features:
+        places += collect(read_geojsonseq(path))
     found = len(places)
     places = drop_doubles(places)
     counts = defaultdict(int)

@@ -189,17 +189,25 @@ jobs:
           done
           ls -lh out/*.tsr
 
-      - name: Places for category search (one per region)
+      - name: Places for offline search (one per region)
         if: env.SKIP != '1'
         run: |
+          # Two exports: the chip categories (named or not), and every named place
+          # (shops, cafés, schools, ..., villages and neighbourhoods) for search by name.
           for id in kurdistan iraq; do
             if osmium tags-filter "work/region-$id.osm.pbf" \
                   nwr/amenity=restaurant,fast_food,fuel,place_of_worship,hospital,pharmacy \
                   nwr/healthcare=hospital,pharmacy -o "work/places-$id.osm.pbf" -O \
                 && osmium export "work/places-$id.osm.pbf" -f geojsonseq --geometry-types=point,polygon \
                   -o "work/places-$id.geojsonseq" -O \
+                && osmium tags-filter "work/region-$id.osm.pbf" nwr/name -o "work/named-$id.osm.pbf" -O \
+                && osmium tags-filter "work/named-$id.osm.pbf" nwr/amenity nwr/shop nwr/tourism nwr/leisure \
+                  nwr/office nwr/craft nwr/healthcare nwr/historic nwr/place wr/building \
+                  -o "work/named-places-$id.osm.pbf" -O \
+                && osmium export "work/named-places-$id.osm.pbf" -f geojsonseq --geometry-types=point,polygon \
+                  -o "work/named-$id.geojsonseq" -O \
                 && python3 scripts/build_places.py --features "work/places-$id.geojsonseq" \
-                  --out "out/places-$id-$MAP_DATE.tsv.gz"; then
+                  --features "work/named-$id.geojsonseq" --out "out/places-$id-$MAP_DATE.tsv.gz"; then
               :
             else
               # Never stops the maps: the app then shows "no places" for this region.
