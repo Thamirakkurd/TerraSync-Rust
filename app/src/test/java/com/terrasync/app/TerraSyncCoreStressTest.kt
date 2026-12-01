@@ -447,6 +447,12 @@ class TerraSyncCoreStressTest {
         assertEquals("\u2068Feeder A\u2069", DesignSystem.isolateBidi("Feeder A"))
         assertEquals("   ", DesignSystem.isolateBidi("   "))
         assertEquals("\u2068دهۆک\u2069 • \u20681.2 km\u2069", DesignSystem.joinBidi("دهۆک", "1.2 km", ""))
+        // Mid-line parts get plain marks picked from their first letter (Android ignored isolates there).
+        assertEquals("\u200E30 Nov\u200E  •  \u200F5 دەرەوەی کات\u200F",
+            DesignSystem.joinMarked("30 Nov", "5 دەرەوەی کات", sep = "  •  "))
+        assertEquals("\u200ESupervisor\u200E • \u200Fتەواوبوو: Meter Linked\u200F",
+            DesignSystem.joinMarked("Supervisor", "", "تەواوبوو: Meter Linked"))
+        assertEquals("\u200E12\u200E", DesignSystem.markBidi("12"))
 
         val sampleMs = 1701001800000L
         assertTrue(Regex("""\d{2} [A-Za-z]{3} \d{2}:\d{2}""").matches(TimeFormatters.canonicalHistory(sampleMs)))

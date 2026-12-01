@@ -243,6 +243,8 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem, onlyPinId: Stri
     val night = p.isDark
     val txtPrimary = p.textPrimary
     val txtSub = p.textSecondary
+    // Day headers and "who • action" lines read in the app language's direction (see DesignSystem.markBidi).
+    val lineDirection = if (AppStrings.isRtl(this)) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
     val isOwner = isLayerOwner(layer)
     val isLocal = LocalFolderStore.isLocalLayerId(layer.id)
 
@@ -428,6 +430,7 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem, onlyPinId: Stri
                 }
                 1 -> {
                     val hdr = DesignSystem.createSectionHeader(ctx, "", p)
+                    hdr.textDirection = lineDirection
                     hdr.layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                     SimpleVH(hdr)
                 }
@@ -520,6 +523,7 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem, onlyPinId: Stri
                     titleRow.addView(tvAfterBadge)
                     val tvAction = TextView(ctx).apply {
                         textSize = 12.5f
+                        textDirection = lineDirection
                         maxLines = 2
                         ellipsize = TextUtils.TruncateAt.END
                         setPadding(0, dp(2), 0, 0)
@@ -622,7 +626,7 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem, onlyPinId: Stri
                         vh.tvAction.text = DesignSystem.isolateBidi(who)
                     } else {
                         vh.tvPinTitle.text = DesignSystem.isolateBidi(entry.pin.name)
-                        vh.tvAction.text = DesignSystem.joinBidi(who, action)
+                        vh.tvAction.text = DesignSystem.joinMarked(who, action)
                     }
                     vh.tvAction.setTextColor(
                         when {
@@ -738,7 +742,7 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem, onlyPinId: Stri
             } else {
                 groupedByDate.forEach { (dateLabel, dayEntries) ->
                     val dayLate = dayEntries.count { it.isOutsideWorkHours }
-                    val headerTxt = DesignSystem.joinBidi(
+                    val headerTxt = DesignSystem.joinMarked(
                         dateLabel,
                         if (dayLate > 0) AppStrings.afterHoursCount(this@buildEditHistoryPage, dayLate)
                         else AppStrings.editsCount(this@buildEditHistoryPage, dayEntries.size),

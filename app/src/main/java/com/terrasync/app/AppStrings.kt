@@ -608,7 +608,7 @@ object AppStrings {
         ctx, "$name map ready", "نەخشەی $name ئامادەیە", "نەخشەیا $name ئامادەیە", "خريطة $name جاهزة"
     )
     fun mapInstalledOn(ctx: Context, date: String, size: String) = tr(
-        ctx, "Downloaded · $date · $size", "داگیراوە · $date · $size", "هاتیە داگرتن · $date · $size", "محمّلة · $date · $size"
+        ctx, "Downloaded · $date · $size", "داگیراوە · \u200E$date\u200E · $size", "هاتیە داگرتن · \u200E$date\u200E · $size", "محمّلة · \u200E$date\u200E · $size"
     )
     fun mapUpdateAvailable(ctx: Context, date: String, size: String) = tr(
         ctx, "Update available · $date · $size", "نوێکردنەوە بەردەستە · $date · $size", "نویکرن بەردەستە · $date · $size", "تحديث متوفر · $date · $size"

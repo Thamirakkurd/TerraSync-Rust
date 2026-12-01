@@ -1063,6 +1063,28 @@ object DesignSystem {
     fun joinBidi(vararg parts: String, sep: String = " • "): String =
         parts.filter { it.isNotBlank() }.joinToString(sep) { isolateBidi(it) }
 
+    /**
+     * Like [isolateBidi], but with plain direction marks: RLM (U+200F) when the text starts with a
+     * Kurdish/Arabic letter, otherwise LRM (U+200E). Android ignored isolates in the middle of a
+     * line, so "5 دەرەوەی کات" lost its number order and "تەواوبوو: Meter Linked" was swapped.
+     */
+    fun markBidi(raw: String): String {
+        if (raw.isBlank()) return raw
+        val rtl = raw.firstNotNullOfOrNull { c ->
+            when (Character.getDirectionality(c)) {
+                Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> true
+                Character.DIRECTIONALITY_LEFT_TO_RIGHT -> false
+                else -> null
+            }
+        } ?: false
+        val m = if (rtl) '\u200F' else '\u200E'
+        return "$m$raw$m"
+    }
+
+    /** [joinBidi] with [markBidi]; put the line in a TextView whose direction is set to the app language. */
+    fun joinMarked(vararg parts: String, sep: String = " • "): String =
+        parts.filter { it.isNotBlank() }.joinToString(sep) { markBidi(it) }
+
     /** Reusable single-line pill MaterialButton with zero default vertical insets & snappy press. */
     fun createCompactButton(
         ctx: Context,
