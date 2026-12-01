@@ -46,8 +46,9 @@ sealed interface SearchRowItem {
     data class Header(val title: String) : SearchRowItem {
         override val stableId: String = "hdr:$title"
     }
-    data class WebPlace(val place: PlaceResult, val isFirst: Boolean, val isLast: Boolean) : SearchRowItem {
-        override val stableId: String = "web:${place.lat},${place.lng}:${place.title}"
+    /** A place row: from the internet search, or [offline] from the downloaded maps' places. */
+    data class WebPlace(val place: PlaceResult, val isFirst: Boolean, val isLast: Boolean, val offline: Boolean = false) : SearchRowItem {
+        override val stableId: String = (if (offline) "off:" else "web:") + "${place.lat},${place.lng}:${place.title}"
     }
     /** Coordinates found in the search box; [name] is set when a pasted message carried one. */
     data class CoordJump(val lat: Double, val lng: Double, val name: String? = null) : SearchRowItem {
@@ -334,7 +335,11 @@ class BookmarkSearchAdapter(
                 val vh = holder as WebPlaceVH
                 vh.topDivider.visibility = if (item.isFirst) View.GONE else View.VISIBLE
                 vh.cardWrap.background = DesignSystem.createGroupedRowBackground(ctx, palette, item.isFirst, item.isLast, 18f)
-                vh.tvTitle.text = "\uD83C\uDF10 ${DesignSystem.isolateBidi(item.place.title)}"
+                vh.tvTitle.text = if (item.offline) {
+                    DesignSystem.isolateBidi(item.place.title)
+                } else {
+                    "\uD83C\uDF10 ${DesignSystem.isolateBidi(item.place.title)}"
+                }
                 if (item.place.subtitle.isNotBlank()) {
                     vh.tvSub.text = DesignSystem.isolateBidi(item.place.subtitle)
                     vh.tvSub.visibility = View.VISIBLE
@@ -424,6 +429,7 @@ class SearchController(
     private var webSearchSeq = 0
     /** Last coordinates found in a paste, so the "Go to coordinates" card can show the name. */
     private var lastPastedCoord: CoordinateText.Found? = null
+    private val mapStore by lazy { RegionMapStore.getInstance(activity) }
     private val doneDotColor by lazy { Color.parseColor(PinStatus.DONE.colorHex) }
     private val issueDotColor by lazy { Color.parseColor(PinStatus.ISSUE.colorHex) }
     private val pendingDotColor by lazy { Color.parseColor(PinStatus.PENDING.colorHex) }
@@ -701,7 +707,7 @@ class SearchController(
             ).apply { topMargin = dp(10) }
         }
         val chipRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        PlacesIndex.Category.entries.forEachIndexed { idx, cat ->
+        PlacesIndex.Category.chips.forEachIndexed { idx, cat ->
             chipRow.addView(MaterialButton(activity).apply {
                 text = AppStrings.categoryPlural(activity, cat)
                 textSize = 13.5f
@@ -722,7 +728,7 @@ class SearchController(
                 iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
                 DesignSystem.applySecondaryTonalButton(this, p)
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)).apply {
-                    if (idx < PlacesIndex.Category.entries.lastIndex) marginEnd = dp(8)
+                    if (idx < PlacesIndex.Category.chips.lastIndex) marginEnd = dp(8)
                 }
                 UiAnimations.attachSnappyPress(this)
                 setOnClickListener {
@@ -833,6 +839,8 @@ class SearchController(
             val hasDigits = trimmed.any { it.isDigit() }
             val loc = gpsController.currentLocation
             val unit = getCachedSpeedUnit()
+            // Places of the downloaded maps, nearest to what the map shows (else to the person).
+            val placesRef = getMapCenter() ?: loc?.let { LatLng(it.latitude, it.longitude) }
             AppExecutors.uiQueryExecutor.execute {
                 val asciiCoords = buildString(trimmed.length) {
                     for (ch in trimmed) append(when (ch) {
@@ -870,7 +878,33 @@ class SearchController(
                             )
                         )
                     }
-                } else if (parsedCoord == null && latestWebItems.isEmpty()) {
+                }
+                // Offline search by name: shops, cafés, schools, villages, ... on the downloaded maps.
+                val placeHits = if (parsedCoord != null) emptyList() else runCatching {
+                    PlacesIndex.searchByName(
+                        PlacesIndex.load(mapStore.placesFiles()), trimmed,
+                        placesRef?.latitude, placesRef?.longitude
+                    )
+                }.getOrDefault(emptyList())
+                if (placeHits.isNotEmpty()) {
+                    val lang = DevicePrefs.getMapLabelLanguage(activity)
+                    nextLocal.add(SearchRowItem.Header(AppStrings.offlinePlacesCount(activity, placeHits.size)))
+                    placeHits.forEachIndexed { idx, hit ->
+                        val p = hit.place
+                        val label = PlaceCategoryUi.typeLabel(activity, p)
+                        val metres = loc?.let { PlacesIndex.metres(it.latitude, it.longitude, p.lat, p.lng) }
+                        val sub = if (metres != null) "$label · ${formatDistanceShort(metres, unit)}" else label
+                        nextLocal.add(
+                            SearchRowItem.WebPlace(
+                                PlaceResult(p.displayName(lang).ifBlank { label }, sub, p.lat, p.lng),
+                                isFirst = idx == 0,
+                                isLast = idx == placeHits.lastIndex,
+                                offline = true
+                            )
+                        )
+                    }
+                }
+                if (matches.isEmpty() && placeHits.isEmpty() && parsedCoord == null && latestWebItems.isEmpty()) {
                     nextLocal.add(SearchRowItem.WebStatus(AppStrings.noBookmarksMatchFilter(activity), showRetry = false))
                 }
 
@@ -883,6 +917,8 @@ class SearchController(
         }
 
         renderLocalMatches("")
+        // Read the places files now, so the first letters typed already find places.
+        AppExecutors.uiQueryExecutor.execute { runCatching { PlacesIndex.load(mapStore.placesFiles()) } }
         var searchPageRunnable: Runnable? = null
         var pastedChunk = false
         var cleaningPaste = false

@@ -21,6 +21,49 @@ object PlaceCategoryUi {
         PlacesIndex.Category.MOSQUE -> R.drawable.ic_cat_mosque
         PlacesIndex.Category.HOSPITAL -> R.drawable.ic_cat_hospital
         PlacesIndex.Category.PHARMACY -> R.drawable.ic_cat_pharmacy
+        PlacesIndex.Category.PLACE, PlacesIndex.Category.OTHER -> R.drawable.ic_location_pin_glyph
+    }
+
+    private val TYPE_NAMES = mapOf(
+        "cafe" to arrayOf("Café", "کافێ", "کافێ", "مقهى"),
+        "supermarket" to arrayOf("Supermarket", "سوپەرمارکێت", "سوپەرمارکێت", "سوبرماركت"),
+        "convenience" to arrayOf("Shop", "دوکان", "دوکان", "متجر"),
+        "mall" to arrayOf("Mall", "مۆڵ", "مۆڵ", "مول"),
+        "bakery" to arrayOf("Bakery", "نانەواخانە", "نانپێژخانە", "مخبز"),
+        "school" to arrayOf("School", "قوتابخانە", "قوتابخانە", "مدرسة"),
+        "university" to arrayOf("University", "زانکۆ", "زانکۆ", "جامعة"),
+        "college" to arrayOf("College", "پەیمانگا", "پەیمانگە", "كلية"),
+        "kindergarten" to arrayOf("Kindergarten", "باخچەی ساوایان", "باخچێ زارۆکان", "روضة"),
+        "bank" to arrayOf("Bank", "بانک", "بانک", "مصرف"),
+        "hotel" to arrayOf("Hotel", "هوتێل", "هوتێل", "فندق"),
+        "park" to arrayOf("Park", "پارک", "پارک", "حديقة"),
+        "police" to arrayOf("Police", "پۆلیس", "پۆلیس", "شرطة"),
+        "clinic" to arrayOf("Clinic", "نۆرینگە", "نۆرینگەه", "عيادة"),
+        "townhall" to arrayOf("Town hall", "شارەوانی", "شارەوانی", "بلدية"),
+        "city" to arrayOf("City", "شار", "باژێر", "مدينة"),
+        "town" to arrayOf("Town", "شارۆچکە", "باژێرۆک", "بلدة"),
+        "village" to arrayOf("Village", "گوند", "گوند", "قرية"),
+        "hamlet" to arrayOf("Hamlet", "گوندۆچکە", "گوندۆک", "قرية صغيرة"),
+        "suburb" to arrayOf("District", "گەڕەک", "تاخ", "حي"),
+        "neighbourhood" to arrayOf("Neighbourhood", "گەڕەک", "تاخ", "حي"),
+        "quarter" to arrayOf("Neighbourhood", "گەڕەک", "تاخ", "حي"),
+        "building" to arrayOf("Building", "بینا", "ئاڤاهی", "مبنى")
+    )
+
+    /** What a place is, in the app language: "Village", "Café", "Fuel station", ... */
+    fun typeLabel(ctx: android.content.Context, place: PlacesIndex.Place): String {
+        if (place.category.chip) return AppStrings.categorySingle(ctx, place.category)
+        val t = place.type.lowercase(java.util.Locale.ROOT)
+        TYPE_NAMES[t]?.let { names ->
+            return when (DevicePrefs.getAppLanguage(ctx)) {
+                AppLanguage.KURDISH_SORANI -> names[1]
+                AppLanguage.KURDISH_BADINI -> names[2]
+                AppLanguage.ARABIC -> names[3]
+                else -> names[0]
+            }
+        }
+        // Anything else: the map's own word, made readable ("car_repair" → "Car repair").
+        return t.replace('_', ' ').replaceFirstChar { it.uppercase() }.ifBlank { AppStrings.categorySingle(ctx, place.category) }
     }
 }
 
@@ -118,7 +161,7 @@ class PlaceSearchController(
     }
 
     private fun openPlace(place: PlacesIndex.Place, name: String) {
-        val label = AppStrings.categorySingle(activity, place.category)
+        val label = PlaceCategoryUi.typeLabel(activity, place)
         selectCoordinateOnMap(LatLng(place.lat, place.lng), name.ifBlank { label }, label, 16.5)
     }
 

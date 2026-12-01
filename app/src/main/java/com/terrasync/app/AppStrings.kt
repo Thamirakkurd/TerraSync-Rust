@@ -336,6 +336,8 @@ object AppStrings {
         PlacesIndex.Category.MOSQUE -> tr(ctx, "Mosques", "مزگەوتەکان", "مزگەفت", "مساجد")
         PlacesIndex.Category.HOSPITAL -> tr(ctx, "Hospitals", "نەخۆشخانەکان", "نەخۆشخانە", "مستشفيات")
         PlacesIndex.Category.PHARMACY -> tr(ctx, "Pharmacies", "دەرمانخانەکان", "دەرمانخانە", "صيدليات")
+        PlacesIndex.Category.PLACE -> tr(ctx, "Towns & villages", "شار و گوندەکان", "باژێر و گوند", "مدن وقرى")
+        PlacesIndex.Category.OTHER -> tr(ctx, "Places", "شوێنەکان", "جه", "أماكن")
     }
     fun categorySingle(ctx: Context, c: PlacesIndex.Category) = when (c) {
         PlacesIndex.Category.RESTAURANT -> tr(ctx, "Restaurant", "چێشتخانە", "خوارنگەه", "مطعم")
@@ -343,7 +345,10 @@ object AppStrings {
         PlacesIndex.Category.MOSQUE -> tr(ctx, "Mosque", "مزگەوت", "مزگەفت", "مسجد")
         PlacesIndex.Category.HOSPITAL -> tr(ctx, "Hospital", "نەخۆشخانە", "نەخۆشخانە", "مستشفى")
         PlacesIndex.Category.PHARMACY -> tr(ctx, "Pharmacy", "دەرمانخانە", "دەرمانخانە", "صيدلية")
+        PlacesIndex.Category.PLACE -> tr(ctx, "Town or village", "شار یان گوند", "باژێر یان گوند", "مدينة أو قرية")
+        PlacesIndex.Category.OTHER -> tr(ctx, "Place", "شوێن", "جه", "مكان")
     }
+    fun offlinePlacesCount(ctx: Context, n: Int) = tr(ctx, "Places on your maps ($n)", "شوێنەکان لە نەخشەکانت ($n)", "جه ل نەخشێن تە ($n)", "أماكن في خرائطك ($n)")
     fun placesNearby(ctx: Context, n: Int) = tr(ctx, "$n nearby", "$n لە نزیکەوە", "$n ل نێزیک", "$n بالقرب")
     fun placesNoneFound(ctx: Context) = tr(ctx, "None found on the downloaded maps", "هیچ شتێک لە نەخشە دابەزێنراوەکاندا نەدۆزرایەوە", "چ د نەخشێن داگرتی دا نەهاتە دیتن", "لم يُعثر على شيء في الخرائط المنزّلة")
     fun placesNeedMapUpdate(ctx: Context) = tr(ctx, "Update the map to search places", "نەخشەکە نوێ بکەرەوە بۆ گەڕان بە شوێنەکاندا", "نەخشێ نوی بکە بو گەڕیانا جهان", "حدّث الخريطة للبحث عن الأماكن")
@@ -355,10 +360,10 @@ object AppStrings {
     fun searchPlaceholder(ctx: Context) = tr(ctx, "Search pins, places, or coords...", "گەڕان بۆ نیشانە، شوێن یان کۆردینەیت...", "ل نیشان، جهـ یان کۆردینەیتان بگەڕە...", "ابحث عن نقاط أو أماكن أو إحداثيات...")
     fun searchHintPrompt(ctx: Context) = tr(
         ctx,
-        "Type a pin name, status, or lat, lng coordinates — or tap Search Map Places for online locations.",
-        "ناوی نیشانە، دۆخ، یان کۆردینەیت بنووسە — یان گەڕان لە نەخشە داگرە بۆ شوێنە ئۆنلاینەکان.",
-        "ناڤێ نیشانێ، بارودۆخ یان کۆردینەیتان بنڤیسە — یان ل نەخشەی بگەڕە بو جهێن ئۆنلاین.",
-        "اكتب اسم النقطة أو الحالة أو الإحداثيات — أو اضغط البحث في الخريطة للمواقع عبر الإنترنت."
+        "Type a pin, a place or a village, or lat, lng coordinates. Places on your maps are found offline; Search Map Places looks online.",
+        "نیشانە، شوێن یان گوندێک، یان کۆردینەیت بنووسە. شوێنەکانی نەخشەکانت بێ ئینتەرنێت دەدۆزرێنەوە؛ گەڕان لە نەخشە ئۆنلاین دەگەڕێت.",
+        "نیشانەکێ، جهەکێ یان گوندەکێ، یان کۆردینەیتان بنڤیسە. جهێن نەخشێن تە بێ ئینتەرنێت دهێنە دیتن؛ گەڕیان ل نەخشەی ئۆنلاین دگەڕیت.",
+        "اكتب نقطة أو مكانًا أو قرية أو إحداثيات. أماكن خرائطك تُوجد دون إنترنت؛ البحث في الخريطة يبحث عبر الإنترنت."
     )
     fun retry(ctx: Context) = tr(ctx, "Retry", "هەوڵدانەوە", "دووبارە هەولبدە", "إعادة المحاولة")
     fun loadingBookmarks(ctx: Context) = tr(ctx, "Loading pins...", "نیشانەکان بار دەکرێن...", "نیشان دهێنە بارکرن...", "جارٍ تحميل النقاط...")

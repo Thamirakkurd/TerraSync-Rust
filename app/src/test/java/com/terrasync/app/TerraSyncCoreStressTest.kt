@@ -678,6 +678,36 @@ class TerraSyncCoreStressTest {
     }
 
     @Test
+    fun placesAreFoundByNameOffline() {
+        val text = listOf(
+            "#terrasync-places\t2",
+            "restaurant\t36.875695\t42.971000\tOpera House\tOpera House\tئۆپێرا\t\trestaurant",
+            "place\t36.881085\t42.971000\tŞaxkê\tShakhke\tشاخکێ\t\tvillage",
+            "place\t36.990000\t42.700000\tShakhke Kevn\t\t\t\tvillage",
+            "other\t36.876593\t42.971000\tCafe Nali\t\t\t\tcafe",
+            "other\t36.877000\t42.972000\tمزگەوتی گەورە\t\t\t\tbuilding",
+            "fuel\t36.873000\t42.971000\t\t\t\t\tfuel"
+        )
+        val places = PlacesIndex.parse(text.asSequence())
+        assertEquals(6, places.size)
+        assertEquals("village", places[1].type)
+        assertFalse(PlacesIndex.Category.PLACE.chip)
+        assertEquals(5, PlacesIndex.Category.chips.size)
+        // Accents and letter forms do not matter; nearer first among equally good matches.
+        val shakhke = PlacesIndex.searchByName(places, "saxke", 36.88, 42.97)
+        assertEquals("Şaxkê", shakhke.first().place.name)
+        assertEquals(listOf("Şaxkê", "Shakhke Kevn"), PlacesIndex.searchByName(places, "shakhke", 36.88, 42.97).map { it.place.name })
+        assertEquals("ئۆپێرا", PlacesIndex.searchByName(places, "اوپیرا", null, null).firstOrNull()?.place?.nameKu)
+        // Kurdish ە typed as Arabic ه still matches.
+        assertEquals("مزگەوتی گەورە", PlacesIndex.searchByName(places, "مزگهوت", null, null).first().place.name)
+        // Every word must match; one letter is not a search.
+        assertEquals(listOf("Cafe Nali"), PlacesIndex.searchByName(places, "nali cafe", null, null).map { it.place.name })
+        assertTrue(PlacesIndex.searchByName(places, "c", null, null).isEmpty())
+        assertTrue(PlacesIndex.searchByName(places, "zakho", null, null).isEmpty())
+        assertEquals("sakhke", PlacesIndex.searchText("  ŞAKHKE! "))
+    }
+
+    @Test
     fun testsRunTheRustCore() {
         // On GitHub the Rust core is built for the test machine: every test here runs it.
         if (System.getenv("TERRASYNC_EXPECT_RUST") == "1") {
