@@ -138,7 +138,6 @@ class PlaceAndPinDialogController(
         hideSoftKeyboard()
         setQuickSelectPinId(null)
         val p = currentPalette()
-        val night = p.isDark
         val txtPrimary = p.textPrimary
         val txtSub = p.textSecondary
 
@@ -148,6 +147,7 @@ class PlaceAndPinDialogController(
         clearSheetStickyHeader()
         sheetContent.removeAllViews()
 
+        // Header: icon circle, place name, address · distance, coordinates (tap to copy), elevation
         val header = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.TOP
@@ -156,18 +156,15 @@ class PlaceAndPinDialogController(
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
                 topMargin = dp(2)
-                bottomMargin = dp(8)
+                bottomMargin = dp(12)
             }
         }
-        header.addView(
-            DesignSystem.createHeaderBadge(activity, R.drawable.ic_location_pin_glyph, p, sizeDp = 54).apply {
-                (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(12)
-            }
-        )
+        header.addView(CardKit.iconCircle(activity, p, p.surfaceTonal, p.textPrimary))
         val unit = DevicePrefs.getSpeedUnit(activity)
         val distText = getCurrentLocation()?.let {
             AppStrings.distanceAway(activity, formatDistanceShort(RoutingEngine.haversineMeters(it.latitude, it.longitude, lat, lng), unit))
         } ?: ""
+        val coordsText = CoordinateText.format(lat, lng)
 
         val titleCol = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -219,8 +216,7 @@ class PlaceAndPinDialogController(
         tappedSubView = TextView(activity).apply {
             text = DesignSystem.isolateBidi(subtitle)
             textSize = 12.5f
-            setTextColor(p.accentPrimary)
-            setTypeface(null, Typeface.BOLD)
+            setTextColor(txtSub)
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -235,8 +231,7 @@ class PlaceAndPinDialogController(
                 if (subtitle.isNotBlank()) " • $distText" else distText
             } else ""
             textSize = 12.5f
-            setTextColor(p.accentPrimary)
-            setTypeface(null, Typeface.BOLD)
+            setTextColor(txtSub)
             maxLines = 1
             DesignSystem.applyTabularNumerals(this)
             visibility = if (distText.isNotBlank()) View.VISIBLE else View.GONE
@@ -248,33 +243,8 @@ class PlaceAndPinDialogController(
         tappedSubRow.addView(tappedSubView)
         tappedSubRow.addView(tappedDistView)
         titleCol.addView(tappedSubRow)
-        header.addView(titleCol)
-        header.addView(DesignSystem.createSheetCloseButton(activity, p) { hideInScreenSheet() })
-        sheetContent.addView(header)
-
-        val tappedCoordRow = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = dp(12)
-            }
-        }
-        val coordCol = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(6)
-            }
-        }
-        coordCol.addView(TextView(activity).apply {
-            text = "${"%.6f".format(Locale.US, lat)}, ${"%.6f".format(Locale.US, lng)}"
-            textSize = 13f
-            setTextColor(txtSub)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            DesignSystem.applyTabularNumerals(this)
+        titleCol.addView(CardKit.coordinatesLine(activity, p, lat, lng) {
+            copyToClipboard(AppStrings.coordinatesWord(activity), coordsText)
         })
         val elevationView = TextView(activity).apply {
             textSize = 12.5f
@@ -284,154 +254,73 @@ class PlaceAndPinDialogController(
             visibility = View.GONE
             setPadding(0, dp(2), 0, 0)
         }
-        coordCol.addView(elevationView)
-        tappedCoordRow.addView(coordCol)
+        titleCol.addView(elevationView)
         loadTappedElevation(elevationView, lat, lng)
-        tappedCoordRow.addView(ImageButton(activity).apply {
-            setImageResource(R.drawable.ic_copy)
-            setColorFilter(p.accentPrimary)
-            contentDescription = "Copy Coordinates"
-            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(2) }
-            setPadding(dp(9), dp(9), dp(9), dp(9))
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            UiAnimations.applyRowRipple(activity, this, night)
-            UiAnimations.attachSnappyPress(this, 0.90f)
-            setOnClickListener {
-                copyToClipboard("GPS", "${"%.6f".format(Locale.US, lat)}, ${"%.6f".format(Locale.US, lng)}")
-            }
-        })
-        tappedCoordRow.addView(ImageButton(activity).apply {
-            setImageResource(R.drawable.ic_share)
-            setColorFilter(p.iconTint)
-            contentDescription = "Share Place"
-            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
-            setPadding(dp(9), dp(9), dp(9), dp(9))
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            UiAnimations.applyRowRipple(activity, this, night)
-            UiAnimations.attachSnappyPress(this)
-            setOnClickListener {
-                val titleNow = viewModel.tappedLocation?.title ?: tappedResolvedTitle
-                val msg = makePinShareMessage(titleNow, lat, lng, "")
-                safeStartActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, msg)
-                }, "Share TerraSync Place"), "No app available to handle this action")
-            }
-        })
-        sheetContent.addView(tappedCoordRow)
+        header.addView(titleCol)
+        header.addView(DesignSystem.createSheetCloseButton(activity, p) { hideInScreenSheet() })
+        sheetContent.addView(header)
 
-        val routeRow = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            isBaselineAligned = false
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10) }
-        }
-        routeRow.addView(MaterialButton(activity).apply {
-            text = AppStrings.routeTo(activity)
-            textSize = 14f
-            isAllCaps = false
-            setSingleLine(true)
-            ellipsize = TextUtils.TruncateAt.END
-            gravity = Gravity.CENTER
-            insetTop = 0
-            insetBottom = 0
-            minWidth = 0
-            minimumWidth = 0
-            minHeight = 0
-            minimumHeight = 0
-            setPadding(dp(12), 0, dp(12), 0)
-            cornerRadius = dp(23)
-            DesignSystem.applyPrimaryCtaButton(this, p)
-            layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(8) }
-            UiAnimations.attachSnappyPress(this)
-            setOnClickListener { openRoutePreview(lat, lng, viewModel.tappedLocation?.title ?: tappedResolvedTitle, viewModel.travelMode) }
-        })
-        routeRow.addView(MaterialButton(activity).apply {
-            text = AppStrings.routeFrom(activity)
-            textSize = 14f
-            isAllCaps = false
-            setSingleLine(true)
-            ellipsize = TextUtils.TruncateAt.END
-            gravity = Gravity.CENTER
-            insetTop = 0
-            insetBottom = 0
-            minWidth = 0
-            minimumWidth = 0
-            minHeight = 0
-            minimumHeight = 0
-            setPadding(dp(12), 0, dp(12), 0)
-            cornerRadius = dp(23)
-            DesignSystem.applySecondaryTonalButton(this, p)
-            layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f)
-            UiAnimations.attachSnappyPress(this)
-            setOnClickListener { setRouteOrigin(lat, lng, viewModel.tappedLocation?.title ?: tappedResolvedTitle) }
-        })
-        sheetContent.addView(routeRow)
-
-        val btnRow = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            isBaselineAligned = false
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        btnRow.addView(MaterialButton(activity).apply {
-            text = AppStrings.savePin(activity)
-            textSize = 13.5f
-            isAllCaps = false
-            setSingleLine(true)
-            ellipsize = TextUtils.TruncateAt.END
-            gravity = Gravity.CENTER
-            insetTop = 0
-            insetBottom = 0
-            minWidth = 0
-            minimumWidth = 0
-            minHeight = 0
-            minimumHeight = 0
-            setPadding(dp(10), 0, dp(10), 0)
-            cornerRadius = dp(21)
-            DesignSystem.applySecondaryTonalButton(this, p)
-            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(8) }
-            UiAnimations.attachSnappyPress(this)
-            setOnClickListener {
-                val curTitle = viewModel.tappedLocation?.title ?: tappedResolvedTitle
-                val curSub = viewModel.tappedLocation?.subtitle ?: tappedResolvedSub
-                val preName = if (curTitle == "Selected Location" || curTitle == "Shared Location") "" else curTitle
-                showAddPinDialog(LatLng(lat, lng), prefillName = preName, prefillDesc = curSub)
+        // Pills: Navigate (dark) · Share · Save pin · More (route from here, other maps app)
+        fun titleNow() = viewModel.tappedLocation?.title ?: tappedResolvedTitle
+        sheetContent.addView(CardKit.pillRow(
+            activity, p,
+            listOf(
+                CardKit.Pill(AppStrings.navigate(activity), R.drawable.ic_navigate, main = true) {
+                    openRoutePreview(lat, lng, titleNow(), viewModel.travelMode)
+                },
+                CardKit.Pill(AppStrings.share(activity), R.drawable.ic_share) {
+                    val msg = makePinShareMessage(titleNow(), lat, lng, "")
+                    safeStartActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, msg)
+                    }, "Share TerraSync Place"), "No app available to handle this action")
+                },
+                CardKit.Pill(AppStrings.saveShort(activity), R.drawable.ic_plus) {
+                    val curTitle = titleNow()
+                    val curSub = viewModel.tappedLocation?.subtitle ?: tappedResolvedSub
+                    val preName = if (curTitle == "Selected Location" || curTitle == "Shared Location" ||
+                        curTitle == AppStrings.coordinatesWord(activity)
+                    ) "" else curTitle
+                    showAddPinDialog(LatLng(lat, lng), prefillName = preName, prefillDesc = curSub)
+                }
+            ),
+            onMore = {
+                DesignSystem.showActionBottomSheet(
+                    ctx = activity,
+                    palette = p,
+                    title = titleNow(),
+                    subtitle = coordsText,
+                    actions = listOf(
+                        SheetActionItem(
+                            title = AppStrings.routeFromHere(activity),
+                            iconRes = R.drawable.ic_my_location
+                        ) { setRouteOrigin(lat, lng, titleNow()) },
+                        SheetActionItem(
+                            title = AppStrings.openInOtherMaps(activity),
+                            iconRes = R.drawable.ic_map
+                        ) {
+                            val label = android.net.Uri.encode(titleNow())
+                            val geoUri = android.net.Uri.parse("geo:$lat,$lng?q=$lat,$lng($label)")
+                            safeStartActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, geoUri), "Open in"), "No external map app installed")
+                        },
+                        SheetActionItem(
+                            title = "${AppStrings.copyWord(activity)} · ${AppStrings.coordinatesWord(activity)}",
+                            iconRes = R.drawable.ic_copy
+                        ) { copyToClipboard(AppStrings.coordinatesWord(activity), coordsText) }
+                    )
+                )
             }
-        })
-        btnRow.addView(MaterialButton(activity).apply {
-            text = AppStrings.copyGps(activity)
-            textSize = 13.5f
-            isAllCaps = false
-            setSingleLine(true)
-            ellipsize = TextUtils.TruncateAt.END
-            gravity = Gravity.CENTER
-            insetTop = 0
-            insetBottom = 0
-            minWidth = 0
-            minimumWidth = 0
-            minHeight = 0
-            minimumHeight = 0
-            setPadding(dp(10), 0, dp(10), 0)
-            cornerRadius = dp(21)
-            DesignSystem.applySecondaryTonalButton(this, p)
-            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
-            UiAnimations.attachSnappyPress(this)
-            setOnClickListener { copyToClipboard("GPS", "${"%.6f".format(Locale.US, lat)}, ${"%.6f".format(Locale.US, lng)}") }
-        })
-        sheetContent.addView(btnRow)
+        ))
 
         UiAnimations.animateSheetContentReveal(sheetContent)
-        showInScreenSheet(315, false, true)
+        showInScreenSheet(250, false, true)
     }
 
     fun showFieldQuickSelectSheet(pin: PinItem, isIssue: Boolean) {
         setQuickSelectPinId(pin.id)
         val p = currentPalette()
         val night = p.isDark
-        val accentColor = if (isIssue) Color.parseColor(PinStatus.ISSUE.colorHex) else p.green
+        val accentColor = DesignSystem.statusColor(p, if (isIssue) PinStatus.ISSUE else PinStatus.DONE)
         val presets = if (isIssue) ISSUE_PRESETS else DONE_PRESETS
         val statusKey = if (isIssue) "issue" else "done"
 
@@ -494,9 +383,6 @@ class PlaceAndPinDialogController(
             minLines = 1
             imeOptions = EditorInfo.IME_ACTION_DONE
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-            if (PinStatus.fromRaw(pin.status).key == statusKey) {
-                setText(pin.issueReason)
-            }
             background = GradientDrawable().apply {
                 setColor(p.cardSurface)
                 cornerRadius = dp(12).toFloat()
@@ -546,52 +432,118 @@ class PlaceAndPinDialogController(
             hideInScreenSheet()
         }
 
-        val presetsCard = DesignSystem.createGroupedCard(activity, p, radiusDp = 16f, paddingHDp = 0, paddingVDp = 2, bottomMarginDp = 10)
-        presets.forEachIndexed { idx, preset ->
+        // Radio rows: pick one answer, then Save. "Other" opens a note field.
+        val noneKey = "\u0000none"
+        val otherKey = "\u0000other"
+        val options = buildList {
+            if (!isIssue) add(noneKey)
+            addAll(presets)
+            add(otherKey)
+        }
+        val currentReason = if (PinStatus.fromRaw(pin.status).key == statusKey) pin.issueReason.trim() else ""
+        var selected: String? = when {
+            currentReason.isNotBlank() && currentReason in presets -> currentReason
+            currentReason.isNotBlank() -> otherKey
+            !isIssue -> noneKey
+            else -> null
+        }
+        if (selected == otherKey) etReason.setText(currentReason)
+
+        lateinit var btnSave: MaterialButton
+        val radioViews = mutableListOf<Pair<String, View>>()
+        fun syncRadios() {
+            radioViews.forEach { (key, dot) ->
+                val on = key == selected
+                dot.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(if (on) accentColor else Color.TRANSPARENT)
+                    setStroke(dp(2), if (on) accentColor else p.iconMuted)
+                }
+                (dot as? android.widget.FrameLayout)?.getChildAt(0)?.visibility = if (on) View.VISIBLE else View.INVISIBLE
+            }
+            etReason.visibility = if (selected == otherKey) View.VISIBLE else View.GONE
+            val canSave = when (selected) {
+                null -> false
+                otherKey -> !isIssue || etReason.text.isNotBlank()
+                else -> true
+            }
+            btnSave.isEnabled = canSave
+            btnSave.alpha = if (canSave) 1f else 0.4f
+        }
+
+        val presetsCard = DesignSystem.createGroupedCard(activity, p, radiusDp = 18f, paddingHDp = 0, paddingVDp = 2, bottomMarginDp = 10)
+        options.forEachIndexed { idx, key ->
             if (idx > 0) {
-                presetsCard.addView(DesignSystem.createHairlineDivider(activity, p, 14, 14))
+                presetsCard.addView(DesignSystem.createHairlineDivider(activity, p, 48, 14))
             }
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(48)
+                minimumHeight = dp(52)
                 setPadding(dp(14), dp(10), dp(14), dp(10))
                 UiAnimations.applyRowRipple(activity, this, night)
-                setOnClickListener { commitSelection(preset) }
             }
-            row.addView(View(activity).apply {
+            val dot = android.widget.FrameLayout(activity).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(12) }
+            }
+            dot.addView(View(activity).apply {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(accentColor)
+                    setColor(Color.WHITE)
                 }
-                layoutParams = LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(12) }
+                layoutParams = android.widget.FrameLayout.LayoutParams(dp(8), dp(8), Gravity.CENTER)
             })
+            row.addView(dot)
             row.addView(TextView(activity).apply {
-                text = AppStrings.presetLabel(activity, preset)
-                textSize = 14.5f
-                setTypeface(null, Typeface.BOLD)
+                text = when (key) {
+                    noneKey -> AppStrings.noNoteOption(activity)
+                    otherKey -> AppStrings.otherNoteOption(activity)
+                    else -> AppStrings.presetLabel(activity, key)
+                }
+                textSize = 15f
                 setTextColor(p.textPrimary)
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             })
-            row.addView(TextView(activity).apply {
-                text = AppStrings.tap(activity)
-                textSize = 12f
-                setTextColor(p.accent)
-                setTypeface(null, Typeface.BOLD)
-            })
+            row.setOnClickListener {
+                UiAnimations.hapticTick(row)
+                selected = key
+                syncRadios()
+                if (key == otherKey) {
+                    etReason.requestFocus()
+                    val imm = activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                    imm?.showSoftInput(etReason, 0)
+                    keepReasonVisibleAboveKeyboard()
+                } else {
+                    hideSoftKeyboard()
+                }
+            }
+            radioViews += key to dot
             presetsCard.addView(row)
         }
         sheetContent.addView(presetsCard)
         sheetContent.addView(etReason)
+        etReason.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) { syncRadios() }
+        })
+
+        fun chosenReason(): String = when (selected) {
+            null, noneKey -> ""
+            otherKey -> etReason.text.toString()
+            else -> selected.orEmpty()
+        }
 
         val btnRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             isBaselineAligned = false
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, 0)
         }
         btnRow.addView(MaterialButton(activity).apply {
             text = AppStrings.cancel(activity)
-            textSize = 13.5f
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
             isAllCaps = false
             setSingleLine(true)
             ellipsize = TextUtils.TruncateAt.END
@@ -603,18 +555,19 @@ class PlaceAndPinDialogController(
             minHeight = 0
             minimumHeight = 0
             setPadding(dp(10), 0, dp(10), 0)
-            cornerRadius = dp(12)
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 0.8f).apply { marginEnd = dp(8) }
-            DesignSystem.styleSegmentedButton(this, false, p)
+            cornerRadius = dp(23)
+            layoutParams = LinearLayout.LayoutParams(0, dp(46), 0.8f).apply { marginEnd = dp(8) }
+            DesignSystem.applySecondaryTonalButton(this, p)
             UiAnimations.attachSnappyPress(this)
             setOnClickListener {
                 val fresh = viewModel.folderSnapshot.pinById[pin.id] ?: pin
                 showPinCard(fresh, true, false)
             }
         })
-        btnRow.addView(MaterialButton(activity).apply {
+        btnSave = MaterialButton(activity).apply {
             text = if (isIssue) AppStrings.saveIssue(activity) else AppStrings.saveDone(activity)
-            textSize = 13.5f
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
             isAllCaps = false
             setSingleLine(true)
             ellipsize = TextUtils.TruncateAt.END
@@ -626,14 +579,21 @@ class PlaceAndPinDialogController(
             minHeight = 0
             minimumHeight = 0
             setPadding(dp(10), 0, dp(10), 0)
-            setTextColor(Color.WHITE)
-            setBackgroundColor(accentColor)
-            cornerRadius = dp(12)
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1.3f)
+            DesignSystem.applyPrimaryCtaButton(this, p)
+            cornerRadius = dp(23)
+            layoutParams = LinearLayout.LayoutParams(0, dp(46), 1.3f)
             UiAnimations.attachSnappyPress(this)
-            setOnClickListener { commitSelection(etReason.text.toString()) }
-        })
+            setOnClickListener { commitSelection(chosenReason()) }
+        }
+        btnRow.addView(btnSave)
         sheetContent.addView(btnRow)
+        etReason.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE && btnSave.isEnabled) {
+                commitSelection(chosenReason())
+                true
+            } else false
+        }
+        syncRadios()
 
         UiAnimations.animateContentSwap(sheetContent, forward = true)
         showInScreenSheet(420, true, true)

@@ -601,4 +601,43 @@ class TerraSyncCoreStressTest {
         assertEquals("Fish & Chips", PinText.cleanName("Fish & Chips"))
         assertEquals("&unknown; stays", PinText.cleanName("&unknown; stays"))
     }
+    @Test
+    fun pastedTextGivesOnlyTheCoordinates() {
+        fun near(expLat: Double, expLng: Double, f: CoordinateText.Found?) {
+            assertNotNull(f)
+            assertEquals(expLat, f!!.lat, 1e-6)
+            assertEquals(expLng, f.lng, 1e-6)
+        }
+        // WhatsApp location text (forwarded)
+        val wa = CoordinateText.find("Forwarded\nLatitude: 36.873244\nLongitude: 42.971315")
+        near(36.873244, 42.971315, wa)
+        assertEquals("36.873244, 42.971315", wa!!.formatted)
+        assertNull(wa.name)
+        // Same text pasted into a one-line box (new lines become spaces)
+        near(36.873244, 42.971315, CoordinateText.find("Latitude: 36.873244 Longitude: 42.971315"))
+        // TerraSync share message: name on the first line
+        val share = CoordinateText.find(
+            "Taxa Şaxkê\n36.873241, 42.971309\nOpen in TerraSync: https://thamirakkurd.github.io/TerraSync/pin?lat=36.8732405&lng=42.971309&name=Taxa%20%C5%9Eaxk%C3%AA"
+        )
+        assertNotNull(share)
+        assertEquals("Taxa Şaxkê", share!!.name)
+        assertEquals(36.87324, share.lat, 1e-5)
+        // Plain pairs, comma or space
+        near(36.873241, 42.971309, CoordinateText.find("36.873241, 42.971309"))
+        near(36.873241, 42.971309, CoordinateText.find("go here 36.873241 42.971309 please"))
+        // Arabic-Indic digits and the Arabic comma
+        near(36.8732, 42.9713, CoordinateText.find("٣٦٫٨٧٣٢، ٤٢٫٩٧١٣"))
+        // Links
+        near(36.8732, 42.9713, CoordinateText.find("https://www.google.com/maps/@36.8732,42.9713,17z"))
+        near(36.8732, 42.9713, CoordinateText.find("https://maps.google.com/?q=36.8732,42.9713"))
+        near(36.8732, 42.9713, CoordinateText.find("geo:36.8732,42.9713?z=15"))
+        // Degrees, minutes, seconds (Google Maps copy) and N/E decimals
+        near(36.873250, 42.971306, CoordinateText.find("36°52'23.7\"N 42°58'16.7\"E"))
+        near(36.8732, -42.9713, CoordinateText.find("36.8732°N 42.9713°W"))
+        // Not coordinates
+        assertNull(CoordinateText.find("Pole 12 meter 3"))
+        assertNull(CoordinateText.find("London 2024"))
+        assertNull(CoordinateText.find(""))
+        assertNull(CoordinateText.find("Latitude: 95.0 Longitude: 42.0"))
+    }
 }

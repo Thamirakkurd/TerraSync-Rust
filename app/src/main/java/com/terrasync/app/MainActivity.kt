@@ -717,7 +717,14 @@ class MainActivity : AppCompatActivity() {
             setRouteOrigin = ::setRouteOrigin,
             showFieldQuickSelectSheet = { pin, isIssue -> placeDialogController.showFieldQuickSelectSheet(pin, isIssue) },
             showEditPinDialog = { pin -> placeDialogController.showEditPinDialog(pin) },
-            notifySyncError = ::notifySyncError
+            notifySyncError = ::notifySyncError,
+            openPinEditHistory = { pin ->
+                val layer = viewModel.folderSnapshot.layerById[pin.layerId]
+                if (layer != null) {
+                    hideInScreenSheet()
+                    openFullPage { buildEditHistoryPage(layer, onlyPinId = pin.id) }
+                }
+            }
         )
 
         placeDialogController = PlaceAndPinDialogController(

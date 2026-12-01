@@ -49,8 +49,9 @@ sealed interface SearchRowItem {
     data class WebPlace(val place: PlaceResult, val isFirst: Boolean, val isLast: Boolean) : SearchRowItem {
         override val stableId: String = "web:${place.lat},${place.lng}:${place.title}"
     }
-    data class CoordJump(val lat: Double, val lng: Double) : SearchRowItem {
-        override val stableId: String = "coord:$lat,$lng"
+    /** Coordinates found in the search box; [name] is set when a pasted message carried one. */
+    data class CoordJump(val lat: Double, val lng: Double, val name: String? = null) : SearchRowItem {
+        override val stableId: String = "coord:$lat,$lng:${name.orEmpty()}"
     }
     data class BookmarkMatch(
         val entry: SearchIndexEntry,
@@ -217,16 +218,51 @@ class BookmarkSearchAdapter(
                 WebPlaceVH(cardWrap, topDivider, row, tvTitle, tvSub)
             }
             4 -> {
-                val card = DesignSystem.createGroupedCard(ctx, palette, radiusDp = 16f, paddingHDp = 14, paddingVDp = 12, bottomMarginDp = 8)
-                val tv = TextView(ctx).apply {
-                    tag = "coord"
-                    textSize = 14.5f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(palette.accentPrimary)
-                    DesignSystem.applyTabularNumerals(this)
-                    UiAnimations.applyRowRipple(ctx, this, palette.isDark)
+                // Coordinates card: what was found, and one button to go there.
+                val card = DesignSystem.createGroupedCard(ctx, palette, radiusDp = 18f, paddingHDp = 14, paddingVDp = 12, bottomMarginDp = 10)
+                val top = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, 0, 0, dp(10))
                 }
-                card.addView(tv)
+                top.addView(DesignSystem.createHeaderBadge(
+                    ctx, R.drawable.ic_location_pin_glyph, palette,
+                    bgColor = palette.surfaceCanvas, glyphColor = palette.textPrimary, sizeDp = 40
+                ).apply { (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(12) })
+                val col = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                col.addView(TextView(ctx).apply {
+                    tag = "coordTitle"
+                    textSize = 15f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(palette.textPrimary)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                })
+                col.addView(TextView(ctx).apply {
+                    tag = "coordValue"
+                    textSize = 13f
+                    textDirection = View.TEXT_DIRECTION_LTR
+                    setTextColor(palette.textSecondary)
+                    DesignSystem.applyTabularNumerals(this)
+                })
+                top.addView(col)
+                card.addView(top)
+                card.addView(MaterialButton(ctx).apply {
+                    tag = "coordGo"
+                    text = AppStrings.goToCoordinates(ctx)
+                    textSize = 14f
+                    setTypeface(null, Typeface.BOLD)
+                    isAllCaps = false
+                    insetTop = 0
+                    insetBottom = 0
+                    cornerRadius = dp(22)
+                    DesignSystem.applyPrimaryCtaButton(this, palette)
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44))
+                    UiAnimations.attachSnappyPress(this)
+                })
                 SimpleVH(card)
             }
             else -> {
@@ -312,11 +348,12 @@ class BookmarkSearchAdapter(
                 }
             }
             is SearchRowItem.CoordJump -> {
-                val tv = (holder as SimpleVH).view.findViewWithTag<TextView>("coord") ?: return
-                tv.text = "\uD83D\uDCCD ${AppStrings.goToCoordinates(ctx)}: ${"%.6f".format(Locale.US, item.lat)}, ${"%.6f".format(Locale.US, item.lng)}"
-                tv.setOnClickListener {
+                val v = (holder as SimpleVH).view
+                v.findViewWithTag<TextView>("coordTitle")?.text = item.name ?: AppStrings.coordinatesWord(ctx)
+                v.findViewWithTag<TextView>("coordValue")?.text = CoordinateText.format(item.lat, item.lng)
+                v.findViewWithTag<View>("coordGo")?.setOnClickListener {
                     closeFullPage()
-                    selectCoordinateOnMap(LatLng(item.lat, item.lng), "Coordinates", "", 16.5)
+                    selectCoordinateOnMap(LatLng(item.lat, item.lng), item.name ?: AppStrings.coordinatesWord(ctx), "", 16.5)
                 }
             }
             is SearchRowItem.BookmarkMatch -> {
@@ -383,6 +420,8 @@ class SearchController(
 ) {
 
     private var webSearchSeq = 0
+    /** Last coordinates found in a paste, so the "Go to coordinates" card can show the name. */
+    private var lastPastedCoord: CoordinateText.Found? = null
     private val doneDotColor by lazy { Color.parseColor(PinStatus.DONE.colorHex) }
     private val issueDotColor by lazy { Color.parseColor(PinStatus.ISSUE.colorHex) }
     private val pendingDotColor by lazy { Color.parseColor(PinStatus.PENDING.colorHex) }
@@ -628,29 +667,15 @@ class SearchController(
                     AppToast.show(activity, "Clipboard is empty")
                     return@setOnClickListener
                 }
-                val normalized = buildString(raw.length) {
-                for (i in raw.indices) {
-                    val ch = raw[i]
-                    append(
-                        when (ch) {
-                            in '\u0660'..'\u0669' -> ('0'.code + (ch.code - 0x0660)).toChar()
-                            in '\u06F0'..'\u06F9' -> ('0'.code + (ch.code - 0x06F0)).toChar()
-                            else -> ch
-                        }
-                    )
+                // Only the coordinates go into the box; the card under it has "Go to coordinates".
+                val found = CoordinateText.find(raw)
+                if (found != null) {
+                    lastPastedCoord = found
+                    etQuery.setText(found.formatted)
+                    etQuery.setSelection(etQuery.text.length)
+                    return@setOnClickListener
                 }
-            }
-            val coordMatch = Regex("""(-?\d{1,2}\.\d{3,})\s*[,\s]+\s*(-?\d{1,3}\.\d{3,})""").find(normalized)
-                if (coordMatch != null) {
-                    val lat = coordMatch.groupValues[1].toDoubleOrNull()
-                    val lng = coordMatch.groupValues[2].toDoubleOrNull()
-                    if (lat != null && lng != null && lat in -90.0..90.0 && lng in -180.0..180.0) {
-                        hideSoftKeyboard()
-                        closeFullPage()
-                        selectCoordinateOnMap(LatLng(lat, lng), "Copied Location", "", 16.5)
-                        return@setOnClickListener
-                    }
-                }
+                val normalized = CoordinateText.normalize(raw)
                 val clean = normalized.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(64).orEmpty()
                 if (clean.isNotBlank()) {
                     etQuery.setText(clean)
@@ -780,7 +805,10 @@ class SearchController(
                 val matches = searchPinsUnified(ver, pinsSnapshot, folderNameById, tokens, hasDigits, loc, unit)
                 val nextLocal = ArrayList<SearchRowItem>(matches.size + 3)
                 if (parsedCoord != null) {
-                    nextLocal.add(SearchRowItem.CoordJump(parsedCoord.first, parsedCoord.second))
+                    val pasted = lastPastedCoord?.takeIf {
+                        it.formatted == CoordinateText.format(parsedCoord.first, parsedCoord.second)
+                    }
+                    nextLocal.add(SearchRowItem.CoordJump(parsedCoord.first, parsedCoord.second, pasted?.name))
                 }
                 if (matches.isNotEmpty()) {
                     nextLocal.add(SearchRowItem.Header(AppStrings.bookmarksCount(activity, matches.size)))
@@ -809,9 +837,13 @@ class SearchController(
 
         renderLocalMatches("")
         var searchPageRunnable: Runnable? = null
+        var pastedChunk = false
+        var cleaningPaste = false
         etQuery.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                // Many characters at once = a paste (typing adds one at a time).
+                pastedChunk = count >= 8 && !cleaningPaste
                 val q = s?.toString() ?: ""
                 btnClearQuery.visibility = if (q.isNotEmpty()) View.VISIBLE else View.GONE
                 searchPageRunnable?.let { etQuery.removeCallbacks(it) }
@@ -819,7 +851,19 @@ class SearchController(
                 searchPageRunnable = r
                 etQuery.postDelayed(r, if (q.isEmpty()) 0L else 120L)
             }
-            override fun afterTextChanged(s: Editable?) {}
+            override fun afterTextChanged(s: Editable?) {
+                if (!pastedChunk || s == null) return
+                pastedChunk = false
+                // A pasted message with a location (WhatsApp "Latitude: … Longitude: …", a shared
+                // pin, a map link): keep only "lat, lng"; the card below offers "Go to coordinates".
+                val found = CoordinateText.find(s.toString()) ?: return
+                if (s.toString().trim() == found.formatted) return
+                lastPastedCoord = found
+                cleaningPaste = true
+                s.replace(0, s.length, found.formatted)
+                cleaningPaste = false
+                etQuery.setSelection(etQuery.text.length)
+            }
         })
 
         fun runWebSearch() {

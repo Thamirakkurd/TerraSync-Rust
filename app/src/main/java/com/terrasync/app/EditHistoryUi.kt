@@ -237,7 +237,8 @@ internal fun MainActivity.showWorkingHoursDialog(onSaved: () -> Unit) {
     )
 }
 
-internal fun MainActivity.buildEditHistoryPage(layer: LayerItem): View {
+/** Edit History of a folder; with [onlyPinId] it shows only that pin's edits (pin card "See all"). */
+internal fun MainActivity.buildEditHistoryPage(layer: LayerItem, onlyPinId: String? = null): View {
     val p = currentPalette()
     val night = p.isDark
     val txtPrimary = p.textPrimary
@@ -308,7 +309,10 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem): View {
     }
     headerActions.addView(btnShareAudit)
 
-    val (outer, body) = makePageFrame(pageTitle(AppStrings.editHistory(this), layer.name), {
+    val (outer, body) = makePageFrame(pageTitle(
+        AppStrings.editHistory(this),
+        onlyPinId?.let { id -> pinsByLayerId[layer.id]?.firstOrNull { it.id == id }?.name } ?: layer.name
+    ), {
         if (pageBackStack.isNotEmpty()) pageBackStack.removeAt(pageBackStack.lastIndex).invoke() else closeFullPage()
     }, headerActions, scrollable = false)
 
@@ -687,7 +691,7 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem): View {
         val workStart = DevicePrefs.getWorkStartMinutes(this)
         val workEnd = DevicePrefs.getWorkEndMinutes(this)
         val windowStr = "${PinEditHistoryAudit.formatMinutes(workStart)} – ${PinEditHistoryAudit.formatMinutes(workEnd)}"
-        val layerPinsSnap = pinsByLayerId[layer.id].orEmpty().toList()
+        val layerPinsSnap = pinsByLayerId[layer.id].orEmpty().filter { onlyPinId == null || it.id == onlyPinId }
         val allPinsSnap = pins.toList()
         val aliasesSnap = buildLocalDeviceAliasMap()
         val curTimeFilter = timeFilter
