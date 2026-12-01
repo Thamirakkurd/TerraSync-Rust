@@ -92,7 +92,7 @@ class RegionMapStore private constructor(context: Context) {
         /** Name of the copy; a new built-in world file gets a new name (old copies are removed). */
         private const val WORLD_FILE = "world-v1.map"
         private const val TEST_PREFIX = "test-"
-        /** The world overview is drawn up to this zoom; downloaded maps from the next one. */
+        /** The world overview (land and sea) is drawn up to this zoom, under any downloaded maps. */
         const val WORLD_MAX_ZOOM = 7
         /** The download card shows from this zoom (about a country on screen), not further out. */
         const val CARD_MIN_ZOOM = 7.0

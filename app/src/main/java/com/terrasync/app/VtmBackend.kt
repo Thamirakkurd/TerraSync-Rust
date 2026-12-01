@@ -645,7 +645,7 @@ class VtmBackend(
         // Test setting: the prepared copy of a region (when downloaded) and areas drawn in one pass.
         val prepared = DevicePrefs.isPreparedMapTest(context)
         val files = regionMaps.mapFilesToDraw(prepared).filter { it.isFile && it.length() > 1024L }
-        // Built-in world overview: drawn up to zoom WORLD_MAX_ZOOM; the downloaded maps from the next zoom.
+        // Built-in world overview (land and sea), drawn up to zoom WORLD_MAX_ZOOM.
         val world = regionMaps.worldMapFile()?.takeIf { it.isFile && it.length() > 1024L }
         if (files.isEmpty() && world == null) {
             if (offlineVectorLayer != null) {
@@ -676,14 +676,12 @@ class VtmBackend(
             val ts = MultiMapFileTileSource().apply {
                 // Neighbouring regions overlap a little at their border: draw shared ways once.
                 setDeduplicate(true)
+                // The world overview (land and sea only) goes first so it lies under the
+                // downloaded maps; it stops at WORLD_MAX_ZOOM, so closer in only downloaded maps show.
                 if (world != null) {
                     add(MapFileTileSource().apply { setMapFile(world.absolutePath) }, 0, RegionMapStore.WORLD_MAX_ZOOM)
-                    for (f in files) {
-                        add(MapFileTileSource().apply { setMapFile(f.absolutePath) }, RegionMapStore.WORLD_MAX_ZOOM + 1, 30)
-                    }
-                } else {
-                    for (f in files) add(MapFileTileSource().apply { setMapFile(f.absolutePath) })
                 }
+                for (f in files) add(MapFileTileSource().apply { setMapFile(f.absolutePath) })
                 if (lang != null) setPreferredLanguage(lang)
             }
             // Areas as triangles (one pass) instead of the stencil fill (two passes); new tiles only.

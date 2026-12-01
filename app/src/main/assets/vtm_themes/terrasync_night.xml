@@ -84,7 +84,7 @@
         <area use="water" />
     </m>
     <m e="way" k="natural" v="nosea">
-        <area fill="#1D1D1D" />
+        <area fill="#1B1D1F" />
     </m>
     <m closed="yes" e="way" k="highway|building" v="~">
         <m k="landuse">
