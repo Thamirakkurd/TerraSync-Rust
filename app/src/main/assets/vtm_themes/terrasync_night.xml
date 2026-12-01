@@ -815,25 +815,25 @@
                 </m>
                 <m v="place_of_worship" zoom-min="15" select="first">
                     <m k="denomination|religion" v="buddhist">
-                        <symbol src="assets:symbols/place_of_worship/buddhist.svg" />
+                        <symbol src="assets:ts_symbols/place_of_worship/buddhist.svg" />
                     </m>
                     <m k="denomination|religion" v="christian">
-                        <symbol src="assets:symbols/place_of_worship/christian.svg" />
+                        <symbol src="assets:ts_symbols/place_of_worship/christian.svg" />
                     </m>
                     <m k="denomination|religion" v="hindu">
-                        <symbol src="assets:symbols/place_of_worship/hindu.svg" />
+                        <symbol src="assets:ts_symbols/place_of_worship/hindu.svg" />
                     </m>
                     <m k="denomination|religion" v="jewish">
-                        <symbol src="assets:symbols/place_of_worship/jewish.svg" />
+                        <symbol src="assets:ts_symbols/place_of_worship/jewish.svg" />
                     </m>
                     <m k="denomination|religion" v="muslim|moslem">
-                        <symbol src="assets:symbols/place_of_worship/islamic.svg" />
+                        <symbol src="assets:ts_symbols/place_of_worship/islamic.svg" />
                     </m>
                     <m k="denomination|religion" v="shinto">
-                        <symbol src="assets:symbols/place_of_worship/shinto.svg" />
+                        <symbol src="assets:ts_symbols/place_of_worship/shinto.svg" />
                     </m>
                     <m k="denomination|religion" v="~|*">
-                        <symbol src="assets:symbols/place_of_worship/unknown.svg" />
+                        <symbol src="assets:ts_symbols/place_of_worship/unknown.svg" />
                     </m>
                 </m>
                 <m v="post_box" zoom-min="17">

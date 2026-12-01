@@ -515,7 +515,7 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem): View {
                     vh.tvAction.text = DesignSystem.joinBidi(entry.operatorShort, entry.actionSummary)
                     vh.tvAction.setTextColor(
                         when {
-                            entry.actionStatus == "issue" -> p.red
+                            entry.actionStatus == "issue" -> DesignSystem.statusColor(p, PinStatus.ISSUE)
                             entry.actionStatus == "done" -> p.green
                             else -> txtSub
                         }

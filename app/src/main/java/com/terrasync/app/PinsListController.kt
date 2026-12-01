@@ -663,7 +663,7 @@ class PinsListController(
                         vh.tvSub.text = DesignSystem.joinBidi(*subParts.toTypedArray())
                         vh.tvSub.setTextColor(
                             when {
-                                st == PinStatus.ISSUE -> p.red
+                                st == PinStatus.ISSUE -> DesignSystem.statusColor(p, PinStatus.ISSUE)
                                 st == PinStatus.DONE && cleanNote.isNotBlank() -> p.green
                                 else -> txtSub
                             }
