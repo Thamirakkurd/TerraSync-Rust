@@ -102,6 +102,12 @@ android {
                     "robolectric.dependency.repo.url",
                     "https://maven-central.storage-download.googleapis.com/maven2"
                 )
+                // CI builds the Rust core for its own machine too, so the tests run the Rust
+                // code (the app has no Kotlin copies of it).
+                System.getenv("TERRASYNC_HOST_LIB_DIR")?.takeIf { dir -> dir.isNotBlank() }?.let { dir ->
+                    it.systemProperty("java.library.path", dir)
+                    it.environment("TERRASYNC_EXPECT_RUST", "1")
+                }
                 it.testLogging.showStandardStreams = true
                 it.testLogging.events(
                     org.gradle.api.tasks.testing.logging.TestLogEvent.PASSED,

@@ -657,4 +657,12 @@ class OfflineRoutingAndStoreRobolectricTest {
         assertEquals(listOf("asia/syria", "asia/turkey"), here.map { it.id })
         assertEquals("30 Nov 2026", MapDates.display("2026-11-30").let { if (Locale.getDefault().language == "en") it else "30 Nov 2026" })
     }
+
+    @Test
+    fun testsRunTheRustCore() {
+        // On GitHub the Rust core is built for the test machine: every test here runs it.
+        if (System.getenv("TERRASYNC_EXPECT_RUST") == "1") {
+            assertTrue("Rust core did not load in the tests", RustCoreBridge.isAvailable())
+        }
+    }
 }

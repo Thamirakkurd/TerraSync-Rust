@@ -26,6 +26,10 @@ jobs:
           workspaces: rust-core
       - name: Run Rust Core Unit Tests
         run: cargo test --manifest-path rust-core/Cargo.toml
+      - name: Build Rust Core for the Test Machine (app tests run the Rust code)
+        run: |
+          cargo build --release --manifest-path rust-core/Cargo.toml
+          ls -lh rust-core/target/release/libterrasync_core.so
       - name: Install cargo-ndk (prebuilt)
         uses: taiki-e/install-action@v2
         with:
@@ -70,6 +74,8 @@ jobs:
             robolectric-sdk-${{ runner.os }}-
 
       - name: Run Unit Tests (-Xmx128m Stress + Pipeline + Robolectric SQLite)
+        env:
+          TERRASYNC_HOST_LIB_DIR: ${{ github.workspace }}/rust-core/target/release
         run: |
           gradle testDebugUnitTest --tests "*TerraSyncCoreStressTest" -PunitTestMaxHeap=128m
           gradle testDebugUnitTest --tests "*OfflineRoutingAndStoreRobolectricTest" -PunitTestMaxHeap=512m
