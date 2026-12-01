@@ -25,7 +25,7 @@ STEPS=(
   settings settings_map settings_lang settings_nav settings_data settings_offline about
 )
 # Steps that leave a dialog open: Back closes it before the next step.
-BACK_AFTER=" pin_more pin_edit daily_report "
+BACK_AFTER=" pin_more pin_edit layers daily_report "
 
 wait_for() { # pattern, seconds
   local pat="$1" t="$2" i=0

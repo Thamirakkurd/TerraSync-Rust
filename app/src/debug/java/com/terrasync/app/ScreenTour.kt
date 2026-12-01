@@ -49,6 +49,7 @@ internal class ScreenTour(private val activity: MainActivity) {
         DevicePrefs.setOperatorSetupDone(ctx, true)
         DevicePrefs.setThemeMode(ctx, "day")
         DevicePrefs.setAppLanguage(ctx, AppLanguage.ENGLISH)
+        DevicePrefs.setShowBookmarkTitles(ctx, true) // pin names on the map, like on the phones
         AppExecutors.batchIoExecutor.execute {
             val have = LocalFolderStore.loadAll(ctx).layers.any { it.name == SAMPLE_FOLDER }
             if (!have) {
