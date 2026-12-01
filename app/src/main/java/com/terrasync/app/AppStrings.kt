@@ -23,9 +23,11 @@ object AppStrings {
     fun tr(ctx: Context, en: String, ku: String, ar: String): String = tr(ctx, en, ku, ku, ar)
 
     fun search(ctx: Context) = tr(ctx, "Search", "گەڕان", "گەڕیان", "بحث")
-    fun bookmarks(ctx: Context) = tr(ctx, "Bookmarks", "نیشانکراوەکان", "نیشانکری", "الإشارات المرجعية")
+    fun foldersTitle(ctx: Context) = tr(ctx, "Folders", "فۆڵدەرەکان", "فۆڵدەر", "المجلدات")
+    fun filterTab(ctx: Context) = tr(ctx, "Filter", "پاڵاوتن", "فلتەر", "تصفية")
+    fun lassoTool(ctx: Context) = tr(ctx, "Lasso", "لاسۆ", "لاسۆ", "لاسو")
     fun settings(ctx: Context) = tr(ctx, "Settings", "ڕێکخستنەکان", "ڕێکخستن", "الإعدادات")
-    fun about(ctx: Context) = tr(ctx, "About TerraSync", "دەربارەی TerraSync", "دەربارەی TerraSync", "حول TerraSync")
+    fun aboutRow(ctx: Context) = tr(ctx, "About", "دەربارە", "دەربارە", "حول التطبيق")
 
     // Settings Sections
     fun secMapShaders(ctx: Context) = tr(ctx, "Map", "نەخشە", "نەخشە", "الخريطة")
@@ -33,7 +35,6 @@ object AppStrings {
     fun secNavigationRouting(ctx: Context) = tr(ctx, "Navigation & Routing", "ڕێنمایی و ڕێگا", "ڕێنیشاندان و ڕێک", "الملاحة والتوجيه")
     fun secFieldDataSync(ctx: Context) = tr(ctx, "Field Data & Sync", "داتای مەیدانی و هاوکاتکردن", "داتایێن مەیدانی و هەڤدەمکرن", "البيانات الميدانية والمزامنة")
     fun secOfflineCache(ctx: Context) = tr(ctx, "Offline Maps & Cache", "نەخشەی بێ ئینتەرنێت", "نەخشەیێ بێ ئینتەرنێت و کاش", "الخرائط دون اتصال والذاكرة")
-    fun secAboutBuild(ctx: Context) = tr(ctx, "About & Build", "دەربارە و وەشان", "دەربارە و وەشان", "حول التطبيق والبناء")
 
     // Common UI labels
     fun routeTo(ctx: Context) = tr(ctx, "Route To", "ڕێگا بۆ ئێرە", "ڕێک بو ڤێرێ", "المسار إلى هنا")
@@ -46,8 +47,8 @@ object AppStrings {
     fun pending(ctx: Context) = tr(ctx, "Pending", "چاوەڕوان", "چاڤەڕێ", "قيد الانتظار")
     fun done(ctx: Context) = tr(ctx, "Done", "تەواوبوو", "ب دوماهیک هات", "مكتمل")
     fun issue(ctx: Context) = tr(ctx, "Issue", "کێشە", "ئاریشە", "مشكلة")
-    fun showAllBookmarks(ctx: Context) = tr(ctx, "Show all bookmarks on map", "پیشاندانی هەموو نیشانکراوەکان", "نیشاندانا هەمی نیشانکریان", "إظهار جميع الإشارات على الخريطة")
-    fun showBookmarkTitles(ctx: Context) = tr(ctx, "Show bookmark titles", "پیشاندانی ناوی نیشانکراوەکان", "نیشاندانا ناڤێ نیشانکریان", "إظهار أسماء الإشارات")
+    fun showAllBookmarks(ctx: Context) = tr(ctx, "Show all pins on map", "پیشاندانی هەموو نیشانەکان", "نیشاندانا هەمی نیشانان", "إظهار جميع النقاط على الخريطة")
+    fun showBookmarkTitles(ctx: Context) = tr(ctx, "Show pin names", "پیشاندانی ناوی نیشانەکان", "نیشاندانا ناڤێن نیشانان", "إظهار أسماء النقاط")
     fun searchMapPlaces(ctx: Context) = tr(ctx, "Search Map Places", "گەڕان لە نەخشە", "ل نەخشەی بگەڕە", "البحث في الخريطة")
     fun nearestPending(ctx: Context) = tr(ctx, "Nearest Pending", "نزیکترین چاوەڕوان", "نێزیکترین چاڤەڕێ", "أقرب نقطة معلقة")
     fun zoom(ctx: Context) = tr(ctx, "Zoom", "نزیککردنەوە", "نێزیککرن", "تكبير")
@@ -221,6 +222,30 @@ object AppStrings {
     fun pause(ctx: Context) = tr(ctx, "Pause", "وەستان", "ڕاگرتن", "إيقاف مؤقت")
     fun resumeDownload(ctx: Context) = tr(ctx, "Resume Download", "بەردەوامبوون", "بەردەوامبوون", "استئناف التنزيل")
     fun delete(ctx: Context) = tr(ctx, "Delete", "سڕینەوە", "ژێبرن", "حذف")
+    fun selectBtn(ctx: Context) = tr(ctx, "Select", "هەڵبژاردن", "هەلبژارتن", "تحديد")
+    fun selectedCount(ctx: Context, n: Int) = tr(ctx, "$n selected", "$n هەڵبژێردرا", "$n هاتنە هەلبژارتن", "تم تحديد $n")
+    fun tapEditsToSelect(ctx: Context) = tr(ctx, "Tap edits to select them", "دەستکارییەکان دابگرە بۆ هەڵبژاردن", "گوهارتنان بکرتێنە بو هەلبژارتنێ", "اضغط على التعديلات لتحديدها")
+    fun removeEditsTitle(ctx: Context, n: Int) = tr(
+        ctx,
+        if (n == 1) "Remove 1 edit?" else "Remove $n edits?",
+        "$n دەستکاری لاببرێت؟",
+        "$n گوهارتن ژێببن؟",
+        "حذف $n من التعديلات؟"
+    )
+    fun removeEditsMsg(ctx: Context) = tr(
+        ctx,
+        "Only these edits are removed. The pins stay on the map.",
+        "تەنها ئەم دەستکارییانە لادەبرێن. نیشانەکان لەسەر نەخشە دەمێننەوە.",
+        "تنێ ئەڤ گوهارتنە دهێنە ژێبرن. نیشان ل سەر نەخشەی دمینن.",
+        "تُحذف هذه التعديلات فقط. تبقى النقاط على الخريطة."
+    )
+    fun editsRemoved(ctx: Context, n: Int) = tr(
+        ctx,
+        if (n == 1) "1 edit removed" else "$n edits removed",
+        "$n دەستکاری لابرا",
+        "$n گوهارتن هاتنە ژێبرن",
+        "تم حذف $n من التعديلات"
+    )
     fun clearTempCache(ctx: Context) = tr(ctx, "Temporary files", "فایلە کاتییەکان", "فایلێن دەمکی", "الملفات المؤقتة")
     fun clearTempCacheSub(ctx: Context) = tr(
         ctx,
@@ -270,10 +295,10 @@ object AppStrings {
     )
     fun bookmarksCount(ctx: Context, count: Int) = tr(
         ctx,
-        "Bookmarks ($count)",
-        "نیشانکراوەکان ($count)",
-        "نیشانکری ($count)",
-        "الإشارات المرجعية ($count)"
+        "Pins ($count)",
+        "نیشانەکان ($count)",
+        "نیشان ($count)",
+        "النقاط ($count)"
     )
     fun searching(ctx: Context) = tr(ctx, "Searching...", "دەگەڕێت...", "گەڕیان...", "جارٍ البحث...")
     fun noPlacesFound(ctx: Context) = tr(ctx, "No places found", "هیچ شوێنێک نەدۆزرایەوە", "چ جهـ نەهاتنە دیتن", "لم يتم العثور على أماكن")
@@ -288,15 +313,15 @@ object AppStrings {
     fun searchPlaceholder(ctx: Context) = tr(ctx, "Search pins, places, or coords...", "گەڕان بۆ نیشانە، شوێن یان کۆردینەیت...", "ل نیشان، جهـ یان کۆردینەیتان بگەڕە...", "ابحث عن نقاط أو أماكن أو إحداثيات...")
     fun searchHintPrompt(ctx: Context) = tr(
         ctx,
-        "Type a bookmark name, status, or lat, lng coordinates — or tap Search Map Places for online locations.",
+        "Type a pin name, status, or lat, lng coordinates — or tap Search Map Places for online locations.",
         "ناوی نیشانە، دۆخ، یان کۆردینەیت بنووسە — یان گەڕان لە نەخشە داگرە بۆ شوێنە ئۆنلاینەکان.",
         "ناڤێ نیشانێ، بارودۆخ یان کۆردینەیتان بنڤیسە — یان ل نەخشەی بگەڕە بو جهێن ئۆنلاین.",
         "اكتب اسم النقطة أو الحالة أو الإحداثيات — أو اضغط البحث في الخريطة للمواقع عبر الإنترنت."
     )
     fun retry(ctx: Context) = tr(ctx, "Retry", "هەوڵدانەوە", "دووبارە هەولبدە", "إعادة المحاولة")
-    fun loadingBookmarks(ctx: Context) = tr(ctx, "Loading bookmarks...", "نیشانکراوەکان بار دەکرێت...", "نیشانکری دهێنە بارکرن...", "جارٍ تحميل الإشارات...")
+    fun loadingBookmarks(ctx: Context) = tr(ctx, "Loading pins...", "نیشانەکان بار دەکرێن...", "نیشان دهێنە بارکرن...", "جارٍ تحميل النقاط...")
     fun loadingEditHistory(ctx: Context) = tr(ctx, "Loading edit history...", "مێژووی دەستکاری بار دەکرێت...", "مێژوویا گوهارتنان دهێتە بارکرن...", "جارٍ تحميل سجل التعديلات...")
-    fun noBookmarksMatchFilter(ctx: Context) = tr(ctx, "No bookmarks match this filter.", "هیچ نیشانەیەک لەگەڵ ئەم پاڵاوتنە ناگونجێت.", "چ نیشان لگەل ڤێ فلتەرێ ناگونجن.", "لا توجد نقاط تطابق هذا التصفية.")
+    fun noBookmarksMatchFilter(ctx: Context) = tr(ctx, "No pins match this filter.", "هیچ نیشانەیەک لەگەڵ ئەم پاڵاوتنە ناگونجێت.", "چ نیشان لگەل ڤێ فلتەرێ ناگونجن.", "لا توجد نقاط تطابق هذا التصفية.")
 
     // Settings Map & Shaders Localization (#REC-01)
     fun mapStyleTitle(ctx: Context) = tr(ctx, "Map Style", "شێوازی نەخشە", "شێوازێ نەخشەی", "نمط الخريطة")
@@ -358,7 +383,7 @@ object AppStrings {
     fun lassoAssignTeams(ctx: Context, n: Int) = tr(ctx, "Assign / Split Into Teams ($n pins)", "دابەشکردن بەسەر تیمەکان ($n نیشانە)", "دابەشکرن لسەر تیمان ($n نیشان)", "توزيع / تقسيم على الفرق ($n نقطة)")
     fun lassoSmartRoute(ctx: Context, n: Int) = tr(ctx, "Smart Multi-Stop Route ($n pins)", "ڕێگای زیرەک ($n نیشانە)", "ڕێکا زیرەک ($n نیشان)", "مسار ذكي متعدد النقاط ($n نقطة)")
 
-    // Bookmarks & Folder Action Sheet
+    // Folders page & folder action sheet
     fun uploadCloud(ctx: Context) = tr(ctx, "Upload Cloud", "بارکردن بۆ هەور", "بلندکرن بو عەوری", "رفع للسحابة")
     fun shareCodeBtn(ctx: Context, code: String) = tr(ctx, "Share ($code)", "هاوبەش ($code)", "هەڤپشک ($code)", "مشاركة ($code)")
     fun zoomMap(ctx: Context) = tr(ctx, "Zoom Map", "نزیککردنەوە", "نێزیککرنا نەخشەی", "تكبير الخريطة")
@@ -394,7 +419,6 @@ object AppStrings {
     fun localBadge(ctx: Context) = tr(ctx, "LOCAL", "ناوخۆیی", "ناڤخۆیی", "محلي")
     fun pinnedBadge(ctx: Context) = tr(ctx, "\uD83D\uDCCC PINNED", "\uD83D\uDCCC پارێزراو", "\uD83D\uDCCC پاراستی", "\uD83D\uDCCC مثبت")
     fun pinsWord(ctx: Context) = tr(ctx, "pins", "نیشانە", "نیشان", "نقطة")
-    fun bookmarksWord(ctx: Context) = tr(ctx, "bookmarks", "نیشانە", "نیشان", "علامة")
     fun foldersWord(ctx: Context) = tr(ctx, "folders", "فۆڵدەر", "فۆڵدەر", "مجلدات")
     fun tracksWord(ctx: Context) = tr(ctx, "tracks", "ڕێڕەو", "ڕێک", "مسارات")
     fun localWord(ctx: Context) = tr(ctx, "local", "ناوخۆیی", "ناڤخۆیی", "محلي")
@@ -456,10 +480,6 @@ object AppStrings {
     fun voicePromptsSub(ctx: Context) = tr(ctx, "Spoken maneuver guidance during active navigation", "ڕێنمایی دەنگی لە کاتی چالاکبوونی ڕێنمایی", "ڕێنیشاندانا دەنگی دەمێ ڕێنیشاندانا کارا", "إرشادات صوتية أثناء الملاحة النشطة")
     fun keepScreenAwakeTitle(ctx: Context) = tr(ctx, "Keep Screen Awake", "شاشە بە کراوەیی بهێڵەرەوە", "شاشەی ڤەکری بهێلە", "إبقاء الشاشة مضاءة")
     fun keepScreenAwakeSub(ctx: Context) = tr(ctx, "Prevent display sleep during field surveys", "ڕێگرتن لە کوژانەوەی شاشە لە کاتی کاری مەیدانیدا", "ڕێگریکرن ژ ڤەمراندنا شاشەی دەمێ کارێ مەیدانی", "منع انطفاء الشاشة أثناء العمل الميداني")
-    fun showBookmarkTitlesTitle(ctx: Context) = tr(ctx, "Show Bookmark Titles on Map", "پیشاندانی ناوی نیشانەکان لەسەر نەخشە", "نیشاندانا ناڤێن نیشانان لسەر نەخشەی", "إظهار عناوين النقاط على الخريطة")
-    fun showBookmarkTitlesSub(ctx: Context) = tr(ctx, "Show each pin's name under it", "ناوی نیشانەکان لە ژێر ئایکۆنەکان پیشان دەدات", "ناڤێن نیشانان ل ژێر ئایکۆنان نیشان ددەت", "عرض أسماء النقاط أسفل الدبابيس دون تداخل")
-    fun quickMapToolsTitle(ctx: Context) = tr(ctx, "Quick Map Tools", "ئامرازە خێراکانی نەخشە", "ئامرازێن بلەز یێن نەخشەی", "أدوات الخريطة السريعة")
-    fun quickMapToolsSub(ctx: Context) = tr(ctx, "Show Lasso circle-select tool on the map", "پیشاندانی ئامرازی بازنەیی لاسۆ لەسەر نەخشە", "نیشاندانا ئامرازێ لاسۆ لسەر نەخشەی", "إظهار أداة التحديد الدائري (لاسو) على الخريطة")
     fun firebaseSyncTitle(ctx: Context) = tr(ctx, "Cloud sync", "هاوکاتکردنی هەور", "هەڤدەمکرنا عەوری", "مزامنة السحابة")
     fun cloudLiveConnected(ctx: Context) = tr(ctx, "Cloud live connected", "هەور ڕاستەوخۆ پەیوەستە", "عەور ڕاستەوخۆ گرێدایە", "السحابة متصلة مباشرة")
     fun offlineCacheActive(ctx: Context) = tr(ctx, "Offline cache active", "کاشی ئۆفلاین چالاکە", "کاشێ ئۆفلاین کارایە", "الذاكرة المحلية نشطة")
@@ -472,7 +492,6 @@ object AppStrings {
     fun saveBtn(ctx: Context) = tr(ctx, "Save", "پاشەکەوت", "تۆمارکرن", "حفظ")
     fun reduceMotionTitle(ctx: Context) = tr(ctx, "Reduce Motion", "کەمکردنەوەی جووڵە", "کێمکرنا لڤینان", "تقليل الحركة")
     fun reduceMotionSub(ctx: Context) = tr(ctx, "Disable slide transitions for instant screen swaps", "ناچالاککردنی جووڵەی پەڕەکان بۆ خێرایی زیاتر", "ڕاوەستاندنا لڤینا پەڕان بو لەزاتیا پتر", "تعطيل حركات الانتقال لتبديل فوري")
-    fun openAboutDiag(ctx: Context) = tr(ctx, "Open About & Diagnostics", "کردنەوەی دەربارە و پشکنین", "ڤەکرنا دەربارە و زانیاریان", "فتح حول التطبيق والتشخيص")
     fun backupRestoreTitle(ctx: Context) = tr(ctx, "Backup & Restore (.tsbackup)", "پاشەکەوت و گەڕاندنەوە (.tsbackup)", "پاشەکەفت و زڤڕاندن (.tsbackup)", "النسخ الاحتياطي والاستعادة (.tsbackup)")
     fun backupRestoreSub(ctx: Context) = tr(ctx, "Save or restore all local folders, pins, tracks, sent flags, and app settings in one file.", "پاشەکەوتکردن یان گەڕاندنەوەی هەموو فۆڵدەر و نیشانە و ڕێکخستنەکان لە یەک فایلدا.", "تۆمارکرن یان زڤڕاندنا هەمی فۆڵدەر و نیشان و ڕێکخستنان د ئێک فایل دا.", "حفظ أو استعادة جميع المجلدات والنقاط والإعدادات في ملف واحد.")
     fun exportBackupBtn(ctx: Context) = tr(ctx, "Export Backup", "هەناردەی پاشەکەوت", "هنارتنا پاشەکەفتێ", "تصدير نسخة")

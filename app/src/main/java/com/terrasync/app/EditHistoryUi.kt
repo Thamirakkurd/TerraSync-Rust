@@ -76,8 +76,7 @@ internal fun MainActivity.showWorkingHoursDialog(onSaved: () -> Unit) {
             isAllCaps = false
             insetTop = 0
             insetBottom = 0
-            setTextColor(Color.WHITE)
-            setBackgroundColor(p.accent)
+            DesignSystem.applySecondaryTonalButton(this, p)
             cornerRadius = dp(10)
             DesignSystem.applyTabularNumerals(this)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40))
@@ -248,6 +247,39 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem): View {
 
     var currentEntries: List<PinEditEntry> = emptyList()
 
+    // Select mode: tick edits, then delete them together (replaces the red ✕ on every row).
+    var selectMode = false
+    val selectedKeys = linkedSetOf<String>()
+    var visibleEntriesByKey: Map<String, PinEditEntry> = emptyMap()
+    lateinit var syncSelectionChrome: () -> Unit
+    lateinit var deleteSelectedEdits: () -> Unit
+
+    val headerActions = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+    val btnSelect = MaterialButton(this).apply {
+        text = AppStrings.selectBtn(this@buildEditHistoryPage)
+        textSize = 12.5f
+        isAllCaps = false
+        insetTop = 0
+        insetBottom = 0
+        minWidth = 0
+        minimumWidth = 0
+        setPadding(dp(12), 0, dp(12), 0)
+        DesignSystem.applySecondaryTonalButton(this, p)
+        cornerRadius = dp(19)
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply { marginEnd = dp(6) }
+        visibility = if (isOwner) View.VISIBLE else View.GONE
+        UiAnimations.attachSnappyPress(this)
+        setOnClickListener {
+            selectMode = !selectMode
+            selectedKeys.clear()
+            syncSelectionChrome()
+        }
+    }
+    headerActions.addView(btnSelect)
+
     val btnShareAudit = MaterialButton(this).apply {
         text = AppStrings.share(this@buildEditHistoryPage)
         textSize = 12.5f
@@ -257,9 +289,8 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem): View {
         minWidth = 0
         minimumWidth = 0
         setPadding(dp(12), 0, dp(12), 0)
-        setTextColor(Color.WHITE)
-        setBackgroundColor(p.accent)
-        cornerRadius = dp(10)
+        DesignSystem.applySecondaryTonalButton(this, p)
+        cornerRadius = dp(19)
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38))
         UiAnimations.attachSnappyPress(this)
         setOnClickListener {
@@ -275,10 +306,11 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem): View {
             }, "Share Edit History Audit"))
         }
     }
+    headerActions.addView(btnShareAudit)
 
-    val (outer, body) = makePageFrame(AppStrings.editHistory(this), {
+    val (outer, body) = makePageFrame(pageTitle(AppStrings.editHistory(this), layer.name), {
         if (pageBackStack.isNotEmpty()) pageBackStack.removeAt(pageBackStack.lastIndex).invoke() else closeFullPage()
-    }, btnShareAudit, scrollable = false)
+    }, headerActions, scrollable = false)
 
     var timeFilter = "all" // "all", "after_hours", "in_hours"
     var operatorFilter: String? = null
@@ -298,6 +330,50 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem): View {
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
     }
     body.addView(recycler)
+
+    val selectionBar = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        visibility = View.GONE
+        setPadding(dp(14), dp(10), dp(10), dp(10))
+        background = DesignSystem.buildOpaqueDrawable(
+            ctx = this@buildEditHistoryPage,
+            fillColor = p.cardSurface,
+            radiusDp = 22f,
+            strokeColor = p.borderSubtle,
+            strokeDp = 1f
+        )
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(6)
+            bottomMargin = dp(6)
+        }
+    }
+    val tvSelCount = TextView(this).apply {
+        textSize = 14f
+        setTypeface(null, Typeface.BOLD)
+        setTextColor(txtPrimary)
+        DesignSystem.applyTabularNumerals(this)
+        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) }
+    }
+    val btnDeleteSelected = MaterialButton(this).apply {
+        text = AppStrings.delete(this@buildEditHistoryPage)
+        textSize = 13f
+        setTypeface(null, Typeface.BOLD)
+        isAllCaps = false
+        insetTop = 0
+        insetBottom = 0
+        minWidth = 0
+        minimumWidth = 0
+        setPadding(dp(18), 0, dp(18), 0)
+        DesignSystem.applyDeleteButton(this, p)
+        cornerRadius = dp(21)
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42))
+        UiAnimations.attachSnappyPress(this)
+        setOnClickListener { deleteSelectedEdits() }
+    }
+    selectionBar.addView(tvSelCount)
+    selectionBar.addView(btnDeleteSelected)
+    body.addView(selectionBar)
 
     lateinit var renderAuditRef: (Boolean) -> Unit
 
@@ -319,10 +395,11 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem): View {
             val tvPinTitle: TextView,
             val tvAfterBadge: TextView,
             val tvAction: TextView,
-            val btnDel: TextView,
+            val selCircle: android.widget.FrameLayout,
+            val selIcon: android.widget.ImageView,
             val cardBg: GradientDrawable,
             val dotBg: GradientDrawable,
-            val delBg: GradientDrawable,
+            val selBg: GradientDrawable,
             val defaultRowBg: android.graphics.drawable.Drawable?
         ) : RecyclerView.ViewHolder(cardWrap)
 
@@ -447,27 +524,28 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem): View {
                     infoCol.addView(tvAction)
                     row.addView(infoCol)
 
-                    val btnDel = TextView(ctx).apply {
-                        text = "✕"
-                        textSize = 13f
-                        setTypeface(null, Typeface.BOLD)
-                        setTextColor(p.red)
-                        gravity = Gravity.CENTER
-                        layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginStart = dp(6) }
-                        UiAnimations.attachSnappyPress(this)
+                    val selBg = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+                    val selCircle = android.widget.FrameLayout(ctx).apply {
+                        layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginStart = dp(8) }
+                        background = selBg
+                        visibility = View.GONE
                     }
-                    row.addView(btnDel)
+                    val selIcon = android.widget.ImageView(ctx).apply {
+                        setImageResource(R.drawable.ic_check)
+                        setColorFilter(Color.WHITE)
+                        layoutParams = android.widget.FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER)
+                    }
+                    selCircle.addView(selIcon)
+                    row.addView(selCircle)
                     val cardBg = GradientDrawable().apply { setColor(p.cardSurface) }
                     cardWrap.background = cardBg
                     val dotBg = GradientDrawable().apply { shape = GradientDrawable.OVAL }
                     railDot.background = dotBg
-                    val delBg = GradientDrawable().apply { cornerRadius = dp(10).toFloat() }
-                    btnDel.background = delBg
                     UiAnimations.applyRowRipple(ctx, row, night)
                     val defaultRowBg = row.background
                     cardWrap.addView(divider)
                     cardWrap.addView(row)
-                    EntryVH(cardWrap, divider, row, tvClock, railTop, railDot, railBot, tvPinTitle, tvAfterBadge, tvAction, btnDel, cardBg, dotBg, delBg, defaultRowBg)
+                    EntryVH(cardWrap, divider, row, tvClock, railTop, railDot, railBot, tvPinTitle, tvAfterBadge, tvAction, selCircle, selIcon, cardBg, dotBg, selBg, defaultRowBg)
                 }
             }
         }
@@ -494,10 +572,31 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem): View {
                     } else {
                         vh.clickRow.background = vh.defaultRowBg
                     }
+                    val canSelect = isOwner && entry.historyLineIndex >= 0
+                    val key = item.stableId
                     vh.clickRow.setOnClickListener {
-                        ensurePinVisibleOnMap(entry.pin)
-                        closeFullPage()
-                        selectPinAndOpenCard(entry.pin, zoomIfFar = true)
+                        if (selectMode) {
+                            if (!canSelect) return@setOnClickListener
+                            UiAnimations.hapticTick(vh.clickRow)
+                            if (!selectedKeys.remove(key)) selectedKeys.add(key)
+                            val pos = vh.bindingAdapterPosition
+                            if (pos != RecyclerView.NO_POSITION) notifyItemChanged(pos)
+                            syncSelectionChrome()
+                        } else {
+                            ensurePinVisibleOnMap(entry.pin)
+                            closeFullPage()
+                            selectPinAndOpenCard(entry.pin, zoomIfFar = true)
+                        }
+                    }
+                    // Long-press starts Select mode with this edit ticked.
+                    vh.clickRow.setOnLongClickListener {
+                        if (!canSelect || selectMode) return@setOnLongClickListener false
+                        UiAnimations.hapticLongPress(vh.clickRow)
+                        selectMode = true
+                        selectedKeys.clear()
+                        selectedKeys.add(key)
+                        syncSelectionChrome()
+                        true
                     }
                     vh.tvClock.text = entry.clockTime
                     vh.tvClock.setTextColor(if (entry.isOutsideWorkHours) p.red else txtPrimary)
@@ -520,32 +619,68 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem): View {
                             else -> txtSub
                         }
                     )
-                    if (isOwner && entry.historyLineIndex >= 0) {
-                        vh.btnDel.visibility = View.VISIBLE
-                        vh.delBg.setColor(if (entry.isOutsideWorkHours) Color.parseColor(if (night) "#452328" else "#FCE3E1") else p.chipSurface)
-                        vh.btnDel.setOnClickListener {
-                            showThemedDialog(
-                                themedDialogBuilder("Remove this submission?")
-                                    .setMessage("[${entry.fullTimeLabel}] ${entry.operatorShort}\n${entry.pin.name} → ${entry.actionSummary}\n\nOnly this edit will be removed. The pin remains on the map.")
-                                    .setPositiveButton("Delete Edit") { _, _ ->
-                                        deletePinHistoryEntryUnified(entry.pin, entry.historyLineIndex)
-                                        AppToast.show(ctx, "Submission removed")
-                                        renderAuditRef(false)
-                                    }
-                                    .setNegativeButton(AppStrings.cancel(ctx), null)
-                                    .create(),
-                                destructivePositive = true
-                            )
-                        }
+                    if (selectMode && canSelect) {
+                        val ticked = key in selectedKeys
+                        vh.selCircle.visibility = View.VISIBLE
+                        vh.selBg.setColor(if (ticked) p.accentPrimary else Color.TRANSPARENT)
+                        vh.selBg.setStroke(dp(2), if (ticked) p.accentPrimary else p.iconMuted)
+                        vh.selIcon.visibility = if (ticked) View.VISIBLE else View.INVISIBLE
                     } else {
-                        vh.btnDel.visibility = View.GONE
-                        vh.btnDel.setOnClickListener(null)
+                        vh.selCircle.visibility = View.GONE
                     }
                 }
             }
         }
     }
     recycler.adapter = timelineAdapter
+
+    syncSelectionChrome = {
+        btnSelect.text = if (selectMode) AppStrings.cancel(this) else AppStrings.selectBtn(this)
+        btnShareAudit.visibility = if (selectMode) View.GONE else View.VISIBLE
+        selectionBar.visibility = if (selectMode) View.VISIBLE else View.GONE
+        val n = selectedKeys.size
+        tvSelCount.text = if (n == 0) AppStrings.tapEditsToSelect(this) else AppStrings.selectedCount(this, n)
+        tvSelCount.setTextColor(if (n == 0) txtSub else txtPrimary)
+        btnDeleteSelected.isEnabled = n > 0
+        btnDeleteSelected.alpha = if (n > 0) 1f else 0.4f
+        timelineAdapter.notifyDataSetChanged()
+    }
+
+    deleteSelectedEdits = deleteSelected@{
+        val chosen = selectedKeys.mapNotNull { visibleEntriesByKey[it] }.filter { it.historyLineIndex >= 0 }
+        if (chosen.isEmpty()) return@deleteSelected
+        showThemedDialog(
+            themedDialogBuilder(AppStrings.removeEditsTitle(this, chosen.size))
+                .setMessage(AppStrings.removeEditsMsg(this))
+                .setPositiveButton(AppStrings.delete(this)) { _, _ ->
+                    // Several edits of one pin: remove them one by one, finding each line by its
+                    // text, because the line numbers move after each removal.
+                    fun historyLines(pin: PinItem) =
+                        pin.editHistory.lines().map { it.trim() }.filter { it.isNotBlank() }
+                    var removed = 0
+                    chosen.groupBy { it.pin.id }.forEach { (_, entries) ->
+                        val original = historyLines(entries.first().pin)
+                        val targets = entries.mapNotNull { original.getOrNull(it.historyLineIndex) }
+                        var cur = entries.first().pin
+                        for (line in targets) {
+                            val idx = historyLines(cur).indexOf(line)
+                            if (idx >= 0) {
+                                cur = deletePinHistoryEntryUnified(cur, idx)
+                                removed++
+                            }
+                        }
+                    }
+                    AppToast.show(this, AppStrings.editsRemoved(this, removed))
+                    selectMode = false
+                    selectedKeys.clear()
+                    syncSelectionChrome()
+                    renderAuditRef(false)
+                }
+                .setNegativeButton(AppStrings.cancel(this), null)
+                .create(),
+            destructivePositive = true
+        )
+    }
 
     fun renderAudit(animateReload: Boolean = false) {
         val mySeq = ++auditSeq
@@ -602,6 +737,8 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem): View {
             runOnUiThread {
                 if (isFinishing || isDestroyed || mySeq != auditSeq) return@runOnUiThread
                 currentEntries = allEntries
+                visibleEntriesByKey = rows.filterIsInstance<HistoryRowItem.EntryRow>().associate { it.stableId to it.entry }
+                if (selectedKeys.retainAll(visibleEntriesByKey.keys) && selectMode) syncSelectionChrome()
                 headerHost.removeAllViews()
 
                 // 1. Summary & Working-Hours Control Card
@@ -669,8 +806,8 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem): View {
                     minimumWidth = 0
                     setPadding(dp(14), 0, dp(14), 0)
                     cornerRadius = dp(18)
-                    setTextColor(p.accentPrimary)
-                    backgroundTintList = ColorStateList.valueOf(p.accentPrimarySoft)
+                    setTextColor(p.textPrimary)
+                    backgroundTintList = ColorStateList.valueOf(p.surfaceTonal)
                     strokeWidth = 0
                     elevation = 0f
                     stateListAnimator = null

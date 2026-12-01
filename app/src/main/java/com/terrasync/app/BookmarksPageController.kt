@@ -111,7 +111,7 @@ class BookmarksPageController(
             }
         })
         appBar.addView(TextView(activity).apply {
-            text = AppStrings.bookmarks(activity)
+            text = AppStrings.foldersTitle(activity)
             textSize = 20f
             setTextColor(txtPrimary)
             setTypeface(null, Typeface.BOLD)
@@ -131,8 +131,8 @@ class BookmarksPageController(
                 DesignSystem.showActionBottomSheet(
                     ctx = activity,
                     palette = p,
-                    title = "Bookmarks Actions",
-                    subtitle = "${snapNow.layers.size} ${AppStrings.foldersWord(activity)} • ${snapNow.pins.size} ${AppStrings.bookmarksWord(activity)}",
+                    title = AppStrings.foldersTitle(activity),
+                    subtitle = "${snapNow.layers.size} ${AppStrings.foldersWord(activity)} • ${snapNow.pins.size} ${AppStrings.pinsWord(activity)}",
                     actions = listOf(
                         SheetActionItem(
                             title = AppStrings.importSheetOrKmlTitle(activity),
@@ -253,8 +253,8 @@ class BookmarksPageController(
             minHeight = 0
             minimumHeight = 0
             setPadding(dp(10), 0, dp(10), 0)
-            setTextColor(Color.WHITE)
-            backgroundTintList = ColorStateList.valueOf(p.accentPrimary)
+            setTextColor(p.onActionDark)
+            backgroundTintList = ColorStateList.valueOf(p.actionDark)
             cornerRadius = dp(12)
             layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(8) }
             UiAnimations.attachSnappyPress(this)
@@ -429,7 +429,7 @@ class BookmarksPageController(
             setTypeface(null, Typeface.BOLD)
         })
         val tvTotalBookmarksCount = TextView(activity).apply {
-            text = "${viewModel.folderSnapshot.pins.size} bookmarks"
+            text = "${viewModel.folderSnapshot.pins.size} pins"
             textSize = 12.5f
             setTextColor(txtSub)
             DesignSystem.applyTabularNumerals(this)
@@ -487,7 +487,7 @@ class BookmarksPageController(
             val pinsByLayerSnap = snap.pinsByLayerId
             val tracksByLayerSnap = snap.tracksByLayerId
             val folderNameById = layersSnap.associate { it.id to it.name }
-            tvTotalBookmarksCount.text = "${pinsSnap.size} bookmarks"
+            tvTotalBookmarksCount.text = "${pinsSnap.size} pins"
             val trimmed = query.trim()
             selectedFolderIds.retainAll(snap.layerById.keys)
             if (selectedFolderIds.isEmpty()) isSelectionMode = false
@@ -504,7 +504,7 @@ class BookmarksPageController(
                     val rows = ArrayList<SearchRowItem>(matches.size + 2).apply {
                         add(SearchRowItem.Header("${matches.size} match${if (matches.size == 1) "" else "es"} across all folders"))
                         if (matches.isEmpty()) {
-                            add(SearchRowItem.WebStatus("No bookmarks matched \"$trimmed\".", showRetry = false))
+                            add(SearchRowItem.WebStatus("No pins matched \"$trimmed\".", showRetry = false))
                         } else {
                             matches.forEachIndexed { idx, (entry, dist) ->
                                 add(
@@ -549,7 +549,7 @@ class BookmarksPageController(
             if (layersSnap.isEmpty() && bookmarkedPins.isEmpty()) {
                 val emptyCard = DesignSystem.createGroupedCard(activity, p, radiusDp = 16f, paddingHDp = 16, paddingVDp = 18)
                 emptyCard.addView(TextView(activity).apply {
-                    text = "No bookmark folders yet"
+                    text = "No folders yet"
                     textSize = 16f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(txtPrimary)
@@ -580,8 +580,7 @@ class BookmarksPageController(
                     minHeight = 0
                     minimumHeight = 0
                     setPadding(dp(10), 0, dp(10), 0)
-                    setTextColor(Color.WHITE)
-                    setBackgroundColor(p.green)
+                    DesignSystem.applyPrimaryCtaButton(this, p)
                     cornerRadius = dp(12)
                     layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) }
                     UiAnimations.attachSnappyPress(this)
@@ -604,8 +603,7 @@ class BookmarksPageController(
                     minHeight = 0
                     minimumHeight = 0
                     setPadding(dp(10), 0, dp(10), 0)
-                    setTextColor(Color.WHITE)
-                    setBackgroundColor(p.accent)
+                    DesignSystem.applySecondaryTonalButton(this, p)
                     cornerRadius = dp(12)
                     layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
                     UiAnimations.attachSnappyPress(this)
@@ -663,7 +661,7 @@ class BookmarksPageController(
                     setTypeface(null, Typeface.BOLD)
                 })
                 col.addView(TextView(activity).apply {
-                    text = "${bookmarkedPins.size} bookmarks"
+                    text = "${bookmarkedPins.size} pins"
                     textSize = 12.5f
                     setTextColor(txtSub)
                 })
@@ -832,7 +830,7 @@ class BookmarksPageController(
                 infoCol.addView(titleRow)
                 infoCol.addView(TextView(activity).apply {
                     val trackStr = if (layerTracks.isNotEmpty()) " • ${layerTracks.size} ${AppStrings.tracksWord(activity)}" else ""
-                    val sb = SpannableStringBuilder("${layerPins.size} ${AppStrings.bookmarksWord(activity)}$trackStr   ")
+                    val sb = SpannableStringBuilder("${layerPins.size} ${AppStrings.pinsWord(activity)}$trackStr   ")
                     fun appendColoredStat(token: String, color: Int) {
                         val start = sb.length
                         sb.append(token)

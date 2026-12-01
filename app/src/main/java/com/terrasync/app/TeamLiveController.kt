@@ -179,7 +179,7 @@ class TeamLiveController(
 
     fun buildTeamPage(layer: LayerItem, onBack: () -> Unit): View {
         val p = currentPalette()
-        val (outer, body) = makePageFrame("${AppStrings.teamLiveLocations(activity)} • ${layer.name}", onBack, null, true)
+        val (outer, body) = makePageFrame(pageTitle(AppStrings.teamLiveLocations(activity), layer.name), onBack, null, true)
         val isOwner = repository.isLayerOwner(layer)
 
         val mapCard = DesignSystem.createGroupedCard(activity, p, radiusDp = 16f, paddingHDp = 14, paddingVDp = 4)

@@ -103,7 +103,6 @@ object DevicePrefs {
     private const val KEY_HIDE_SENT_PINS = "hide_sent_pins"
     private const val KEY_SELECTED_TEAM_FILTER = "selected_team_filter"
     private const val KEY_PINNED_LAYERS = "pinned_layer_ids"
-    private const val KEY_SHOW_EXTRA_MAP_TOOLS = "show_extra_map_tools"
     private const val KEY_CACHED_LAYER_NAMES = "cached_layer_names"
     private const val KEY_THEME_MODE = "ui_theme_mode"
     private const val KEY_REDUCED_MOTION = "ui_reduced_motion"
@@ -465,8 +464,6 @@ object DevicePrefs {
         UiAnimations.invalidateReducedMotionCache()
     }
 
-    fun isShowExtraMapTools(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_SHOW_EXTRA_MAP_TOOLS, false)
-    fun setShowExtraMapTools(ctx: Context, show: Boolean) = prefs(ctx).edit().putBoolean(KEY_SHOW_EXTRA_MAP_TOOLS, show).apply()
 
     fun isShowZoomButtons(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_SHOW_ZOOM_BUTTONS, false)
     fun setShowZoomButtons(ctx: Context, show: Boolean) = prefs(ctx).edit().putBoolean(KEY_SHOW_ZOOM_BUTTONS, show).apply()

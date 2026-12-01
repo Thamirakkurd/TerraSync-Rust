@@ -770,7 +770,7 @@ class SupervisorOpsController(
         onBack: () -> Unit
     ): View {
         val p = currentPalette()
-        val (outer, body) = makePageFrame("Shift Pace • $layerName", onBack, null, true)
+        val (outer, body) = makePageFrame(pageTitle("Shift pace", layerName), onBack, null, true)
         val nowMs = System.currentTimeMillis()
         val events = ArrayList<Triple<Int, String, Long>>(pins.size)
         for (pin in pins) {
@@ -884,7 +884,7 @@ class SupervisorOpsController(
     ): View {
         pendingAuditPins = pins
         val p = currentPalette()
-        val (outer, body) = makePageFrame("Audit & Anomalies • $layerName", onBack, null, true)
+        val (outer, body) = makePageFrame(pageTitle("Audit", layerName), onBack, null, true)
 
         val events = ArrayList<Triple<Int, PinItem, Long>>(pins.size)
         for ((idx, pin) in pins.withIndex()) {

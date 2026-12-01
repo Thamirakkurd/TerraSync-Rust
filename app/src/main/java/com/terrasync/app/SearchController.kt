@@ -694,10 +694,7 @@ class SearchController(
             setPadding(dp(12), 0, dp(12), 0)
             insetTop = 0
             insetBottom = 0
-            setTextColor(Color.WHITE)
-            setBackgroundColor(p.accentPrimary)
-            elevation = 0f
-            stateListAnimator = null
+            DesignSystem.applyPrimaryCtaButton(this, p)
             cornerRadius = dp(22)
             layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
             UiAnimations.attachSnappyPress(this)

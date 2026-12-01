@@ -185,7 +185,7 @@ class FolderActionsController(
     fun showDeleteCloudDialog(layer: LayerItem, layerPins: List<PinItem>, layerTracks: List<TrackItem>) {
         showThemedDialog(
             themedDialogBuilder("Delete \"${layer.name}\" from Cloud?")
-                .setMessage("This permanently removes all ${layerPins.size} bookmarks for every team member.")
+                .setMessage("This removes all ${layerPins.size} pins for the whole team.")
                 .setPositiveButton("Delete Cloud") { _, _ ->
                     val deletedPinIds = layerPins.map { it.id }
                     DevicePrefs.removeJoinedLayerId(activity, layer.id)

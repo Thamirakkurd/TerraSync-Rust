@@ -688,7 +688,7 @@ class PlaceAndPinDialogController(
         box.addView(etDesc)
 
         showThemedDialog(
-            themedDialogBuilder("Save Bookmark")
+            themedDialogBuilder("Save pin")
                 .setView(box)
                 .setPositiveButton("Save") { _, _ ->
                     val stamp = DevicePrefs.getDeviceStamp(activity)

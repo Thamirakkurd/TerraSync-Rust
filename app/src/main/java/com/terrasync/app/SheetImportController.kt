@@ -367,11 +367,11 @@ class SheetImportController(
             text = label
             textSize = 11.5f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(p.accentPrimary)
+            setTextColor(p.textPrimary)
             setPadding(dp(10), dp(5), dp(10), dp(5))
             background = DesignSystem.buildOpaqueDrawable(
                 ctx = activity,
-                fillColor = p.accentPrimarySoft,
+                fillColor = p.surfaceTonal,
                 radiusDp = 12f
             )
             layoutParams = LinearLayout.LayoutParams(
@@ -1168,8 +1168,8 @@ class SheetImportController(
             insetTop = 0
             insetBottom = 0
             cornerRadius = dp(14)
-            setTextColor(Color.WHITE)
-            backgroundTintList = ColorStateList.valueOf(p.accentPrimary)
+            setTextColor(p.onActionDark)
+            backgroundTintList = ColorStateList.valueOf(p.actionDark)
             strokeWidth = 0
             elevation = 0f
             stateListAnimator = null

@@ -335,17 +335,6 @@
                 android:gravity="end|bottom"
                 android:orientation="vertical">
 
-                <ImageButton
-                    android:id="@+id/btnLasso"
-                    android:layout_width="52dp"
-                    android:layout_height="52dp"
-                    android:layout_marginBottom="10dp"
-                    android:contentDescription="Circle Select Sent Pins"
-                    android:padding="11dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_lasso"
-                    android:visibility="gone" />
-
                 <!-- Option B: Slim Milky-Matte Vertical + / - Pill (Default OFF; toggled via Settings) -->
                 <LinearLayout
                     android:id="@+id/zoomPillContainer"
@@ -415,17 +404,17 @@
                         android:scaleType="fitCenter"
                         android:src="@drawable/ic_ruler" />
 
-                    <!-- 3. Directly left of FAB: Filter -->
+                    <!-- 3. Directly left of FAB: Lasso (Filter is on the bottom bar) -->
                     <ImageButton
-                        android:id="@+id/btnStatusFilter"
+                        android:id="@+id/btnLasso"
                         android:layout_width="52dp"
                         android:layout_height="52dp"
                         android:layout_gravity="bottom|end"
                         android:layout_marginEnd="78dp"
-                        android:contentDescription="Filter Pins"
+                        android:contentDescription="Lasso"
                         android:padding="11dp"
                         android:scaleType="fitCenter"
-                        android:src="@drawable/ic_filter" />
+                        android:src="@drawable/ic_lasso" />
 
                     <!-- Oversized 66dp Deep Espresso-Charcoal Primary Recenter FAB -->
                     <ImageButton
@@ -834,7 +823,7 @@
                     android:layout_height="match_parent"
                     android:layout_marginEnd="5dp"
                     android:layout_weight="1"
-                    android:contentDescription="Bookmarks"
+                    android:contentDescription="Folders"
                     android:padding="10dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_bookmarks_list" />
@@ -851,14 +840,14 @@
                     android:src="@drawable/ic_settings" />
 
                 <ImageButton
-                    android:id="@+id/btnTabAbout"
+                    android:id="@+id/btnTabFilter"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
-                    android:contentDescription="About"
+                    android:contentDescription="Filter"
                     android:padding="10dp"
                     android:scaleType="fitCenter"
-                    android:src="@drawable/ic_info" />
+                    android:src="@drawable/ic_filter" />
             </LinearLayout>
         </com.terrasync.app.SwipeDockFrameLayout>
     </LinearLayout>

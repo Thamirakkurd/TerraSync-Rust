@@ -78,9 +78,9 @@ internal fun MainActivity.showMultiStatusFilterDialog() {
         text = AppStrings.reset(this@showMultiStatusFilterDialog)
         textSize = 12f
         setTypeface(null, Typeface.BOLD)
-        setTextColor(p.accentPrimary)
-        setPadding(dp(11), dp(6), dp(11), dp(6))
-        UiAnimations.applyRoundedRipple(this@showMultiStatusFilterDialog, this, p.accentPrimarySoft, 14f, night)
+        setTextColor(p.textPrimary)
+        setPadding(dp(12), dp(7), dp(12), dp(7))
+        UiAnimations.applyRoundedRipple(this@showMultiStatusFilterDialog, this, p.surfaceTonal, 16f, night)
         UiAnimations.attachSnappyPress(this)
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,

@@ -22,7 +22,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Pin names under the pins ("Show bookmark titles"), from zoom 15 up.
+ * Pin names under the pins ("Show pin names"), from zoom 15 up.
  *
  * Labels are chosen when the camera settles: pins inside the view, nearest to the screen
  * centre first, skipping any label that would overlap one already placed, up to [MAX_LABELS].

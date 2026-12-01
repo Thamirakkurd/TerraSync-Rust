@@ -84,7 +84,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var undoController: StatusUndoController
     private lateinit var btnCompass: ImageButton
     private lateinit var btnStyleToggle: ImageButton
-    private lateinit var btnStatusFilter: ImageButton
     internal lateinit var btnSentToggle: TextView
     private lateinit var btnLasso: ImageButton
     private lateinit var btnRuler: ImageButton
@@ -110,13 +109,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnTabSearch: ImageButton
     private lateinit var btnTabBookmarks: ImageButton
     private lateinit var btnTabSettings: ImageButton
-    private lateinit var btnTabAbout: ImageButton
+    private lateinit var btnTabFilter: ImageButton
     private lateinit var bottomDock: LinearLayout
     private lateinit var mapControlsRow: LinearLayout
     private lateinit var bottomNavDock: SwipeDockFrameLayout
     private lateinit var bottomIconRow: LinearLayout
     private lateinit var fullScreenSwipeUpCatcher: View
     private var activeOpenNavTab: Int = -1
+    /** Icon colour of the Filter tab while a filter is on (null = no filter). */
+    private var filterTabTint: Int? = null
     private var isFullScreenMapMode: Boolean
         get() = viewModel.isFullScreenMap
         set(value) { viewModel.isFullScreenMap = value }
@@ -312,7 +313,7 @@ class MainActivity : AppCompatActivity() {
                                                                                 applyMapChromeTheme()
                                             refreshLocalizedChrome()
                                             applyKeepAwakeFlag()
-                                            applyExtraMapToolsVisibility()
+                                            applyLassoButtonVisibility()
                                             applyZoomButtonsVisibility()
                                             loadMapStyle()
                                             repository.refreshJoinedSync()
@@ -628,7 +629,7 @@ class MainActivity : AppCompatActivity() {
             hideInScreenSheet = ::hideInScreenSheet,
             safeStartActivity = ::safeStartActivity,
             applyKeepAwakeFlag = ::applyKeepAwakeFlag,
-            applyExtraMapToolsVisibility = ::applyExtraMapToolsVisibility,
+            applyLassoButtonVisibility = ::applyLassoButtonVisibility,
             applyZoomButtonsVisibility = ::applyZoomButtonsVisibility,
             dismissToolsForNav = {
                 if (isFullScreenMapMode) setFullScreenMapMode(false, animate = false)
@@ -1204,28 +1205,7 @@ class MainActivity : AppCompatActivity() {
 
         dlg.setOnShowListener {
             DesignSystem.styleAlertDialog(this, dlg, p)
-            dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
-                if (this is MaterialButton) {
-                    backgroundTintList = android.content.res.ColorStateList.valueOf(p.accentPrimary)
-                    setTextColor(Color.WHITE)
-                    cornerRadius = dp(20)
-                    insetTop = 0
-                    insetBottom = 0
-                    strokeWidth = 0
-                    elevation = 0f
-                    stateListAnimator = null
-                } else {
-                    ViewCompat.setBackgroundTintList(this, null)
-                    background = GradientDrawable().apply {
-                        setColor(p.accentPrimary)
-                        cornerRadius = dp(20).toFloat()
-                    }
-                    setTextColor(Color.WHITE)
-                }
-                setPadding(dp(18), dp(8), dp(18), dp(8))
-                minHeight = dp(40)
-                setOnClickListener { trySave() }
-            }
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener { trySave() }
             etName.requestFocus()
         }
         // Saved or skipped (the dialog can't be cancelled otherwise).
@@ -1251,7 +1231,6 @@ class MainActivity : AppCompatActivity() {
         )
         btnCompass = findViewById(R.id.btnCompass)
         btnStyleToggle = findViewById(R.id.btnStyleToggle)
-        btnStatusFilter = findViewById(R.id.btnStatusFilter)
         btnSentToggle = findViewById(R.id.btnSentToggle)
         btnLasso = findViewById(R.id.btnLasso)
         btnRuler = findViewById(R.id.btnRuler)
@@ -1274,13 +1253,13 @@ class MainActivity : AppCompatActivity() {
         btnZoomIn = findViewById(R.id.btnZoomIn)
         btnZoomOut = findViewById(R.id.btnZoomOut)
         btnLocate = findViewById(R.id.btnLocate)
-        applyExtraMapToolsVisibility()
+        applyLassoButtonVisibility()
         applyZoomButtonsVisibility()
         applyResponsiveChromeSizing()
         btnTabSearch = findViewById(R.id.btnTabSearch)
         btnTabBookmarks = findViewById(R.id.btnTabBookmarks)
         btnTabSettings = findViewById(R.id.btnTabSettings)
-        btnTabAbout = findViewById(R.id.btnTabAbout)
+        btnTabFilter = findViewById(R.id.btnTabFilter)
         bottomDock = findViewById(R.id.bottomDock)
         mapControlsRow = findViewById(R.id.mapControlsRow)
         bottomNavDock = findViewById(R.id.bottomNavDock)
@@ -1528,11 +1507,16 @@ class MainActivity : AppCompatActivity() {
     private fun syncNavDockPills(pressedIdx: Int = -1) {
         if (!::bottomNavDock.isInitialized) return
         val p = currentPalette()
-        val tabs = listOf(btnTabSearch, btnTabBookmarks, btnTabSettings, btnTabAbout)
+        val tabs = listOf(btnTabSearch, btnTabBookmarks, btnTabSettings, btnTabFilter)
         tabs.forEachIndexed { idx, btn ->
             val active = (idx == activeOpenNavTab) || (idx == pressedIdx)
             val fill = if (active) p.accentPrimary else p.navPillNeutral
-            val iconColor = if (active) Color.WHITE else p.inactiveNavIcon
+            // The Filter tab keeps the colour of the active filter (red = only Pending, etc.).
+            val iconColor = when {
+                active -> Color.WHITE
+                btn === btnTabFilter -> filterTabTint ?: p.inactiveNavIcon
+                else -> p.inactiveNavIcon
+            }
             val content = DesignSystem.buildOpaqueDrawable(
                 ctx = this,
                 fillColor = fill,
@@ -1596,7 +1580,6 @@ class MainActivity : AppCompatActivity() {
         DesignSystem.applyFloatingControl(this, btnSyncStatus, p, 26f, 6f)
         DesignSystem.applyFloatingControl(this, btnCompass, p, 26f, 6f)
         DesignSystem.applyFloatingControl(this, btnStyleToggle, p, 26f, 6f)
-        DesignSystem.applyFloatingControl(this, btnStatusFilter, p, 26f, 6f)
         DesignSystem.applyFloatingControl(
             this,
             btnLasso,
@@ -1687,11 +1670,12 @@ class MainActivity : AppCompatActivity() {
         DesignSystem.applyFloatingSurface(this, rulerCard, p, radiusDp = 24f, elevationDp = 8f)
         tvRulerDistance.setTextColor(p.textPrimary)
         tvRulerSubtitle.setTextColor(p.textMuted)
-        btnRulerReset.setTextColor(p.accentWarm)
-        UiAnimations.applyRoundedRipple(this, btnRulerReset, p.accentWarmContainer, 18f, night)
+        // Buttons: dark = main action, light grey = the rest, green only for "on", red only for delete.
+        btnRulerReset.setTextColor(p.textPrimary)
+        UiAnimations.applyRoundedRipple(this, btnRulerReset, p.surfaceTonal, 18f, night)
         UiAnimations.attachSnappyPress(btnRulerReset)
-        btnRulerArea.setTextColor(p.accentPrimary)
-        UiAnimations.applyRoundedRipple(this, btnRulerArea, p.accentPrimarySoft, 18f, night)
+        btnRulerArea.setTextColor(p.textPrimary)
+        UiAnimations.applyRoundedRipple(this, btnRulerArea, p.surfaceTonal, 18f, night)
         UiAnimations.attachSnappyPress(btnRulerArea)
         btnRulerUndo.setColorFilter(iconTint)
         UiAnimations.attachSnappyPress(btnRulerUndo)
@@ -1704,10 +1688,11 @@ class MainActivity : AppCompatActivity() {
         btnLassoClose.setColorFilter(iconTint)
         UiAnimations.attachSnappyPress(btnLassoClose)
         UiAnimations.attachSnappyPress(btnLassoModeToggle)
-        UiAnimations.applyRoundedRipple(this, btnLassoMarkSent, p.accentPrimary, 12f, isDark = true)
+        btnLassoMarkSent.setTextColor(p.onActionDark)
+        UiAnimations.applyRoundedRipple(this, btnLassoMarkSent, p.actionDark, 12f, isDark = true)
         UiAnimations.attachSnappyPress(btnLassoMarkSent)
-        UiAnimations.applyRoundedRipple(this, btnLassoDispatch, p.accentSoft, 12f, isDark = p.isDark)
-        btnLassoDispatch.setTextColor(p.accent)
+        UiAnimations.applyRoundedRipple(this, btnLassoDispatch, p.surfaceTonal, 12f, isDark = p.isDark)
+        btnLassoDispatch.setTextColor(p.textPrimary)
         UiAnimations.attachSnappyPress(btnLassoDispatch)
         btnLassoRedraw.setTextColor(p.textPrimary)
         UiAnimations.applyRoundedRipple(this, btnLassoRedraw, p.surfaceTonal, 12f, night)
@@ -1757,9 +1742,10 @@ class MainActivity : AppCompatActivity() {
     internal fun refreshLocalizedChrome() {
         if (::btnTabSearch.isInitialized) {
             btnTabSearch.contentDescription = AppStrings.search(this)
-            btnTabBookmarks.contentDescription = AppStrings.bookmarks(this)
+            btnTabBookmarks.contentDescription = AppStrings.foldersTitle(this)
             btnTabSettings.contentDescription = AppStrings.settings(this)
-            btnTabAbout.contentDescription = AppStrings.about(this)
+            btnTabFilter.contentDescription = AppStrings.filterTab(this)
+            btnLasso.contentDescription = AppStrings.lassoTool(this)
         }
         applyMapChromeTheme()
         updateFilterIconTint()
@@ -1775,7 +1761,7 @@ class MainActivity : AppCompatActivity() {
             val pendingPart = if (pendingUploads > 0) AppStrings.pendingUploadCount(this, pendingUploads) else AppStrings.allSynced(this)
             val localCnt = layers.count { LocalFolderStore.isLocalLayerId(it.id) }
             val cloudCnt = layers.size - localCnt
-            AppToast.show(this, "$state • $pendingPart • $cloudCnt cloud, $localCnt local • ${pins.size} bookmarks")
+            AppToast.show(this, "$state • $pendingPart • $cloudCnt cloud, $localCnt local • ${pins.size} pins")
         }
 
         btnCompass.setOnClickListener {
@@ -1786,7 +1772,6 @@ class MainActivity : AppCompatActivity() {
 
         btnStyleToggle.setOnClickListener { showMapLayersSheet() }
 
-        btnStatusFilter.setOnClickListener { showMultiStatusFilterDialog() }
         btnSentToggle.setOnClickListener {
             // Tapping the active-filter pill clears active status / unsent filters cleanly back to All Pins
             UiAnimations.hapticTick(btnSentToggle)
@@ -1886,11 +1871,12 @@ class MainActivity : AppCompatActivity() {
             syncNavDockPills()
             openFullPage(::buildSettingsPage)
         }
-        btnTabAbout.setOnClickListener {
-            if (activeOpenNavTab == 3 && pageOverlayContainer.visibility == View.VISIBLE && pageBackStack.isEmpty()) return@setOnClickListener
-            activeOpenNavTab = 3
-            syncNavDockPills()
-            openFullPage(::buildAboutPage)
+        btnTabFilter.setOnClickListener {
+            // Filter is a sheet over the map, not a page: close any open page first.
+            if (pageOverlayContainer.visibility == View.VISIBLE) closeFullPage()
+            if (isLassoMode) toggleLassoMode(false)
+            if (isRulerMode) toggleRulerMode(false)
+            showMultiStatusFilterDialog()
         }
     }
 
@@ -2265,7 +2251,8 @@ class MainActivity : AppCompatActivity() {
             visibleStatuses == setOf("done") && !hideSentPins && noTeam -> p.green
             else -> p.accent
         }
-        btnStatusFilter.setColorFilter(color)
+        filterTabTint = if (color == p.iconTint) null else color
+        syncNavDockPills()
     }
 
     internal fun updateScaleBar() {
@@ -2439,19 +2426,35 @@ class MainActivity : AppCompatActivity() {
             UiAnimations.attachSnappyPress(this)
             setOnClickListener { onBack() }
         })
-        appBar.addView(TextView(this).apply {
-            text = title
+        // A title made with pageTitle() has a second, smaller line (e.g. the folder name).
+        val mainTitle = title.substringBefore('\n')
+        val subTitle = title.substringAfter('\n', "").takeIf { it.isNotBlank() }
+        val titleCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(6)
+                marginEnd = dp(8)
+            }
+        }
+        titleCol.addView(TextView(this).apply {
+            text = mainTitle
             textSize = 20f
             letterSpacing = -0.01f
             setTextColor(p.textPrimary)
             setTypeface(null, Typeface.BOLD)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(6)
-                marginEnd = dp(8)
-            }
         })
+        if (subTitle != null) {
+            titleCol.addView(TextView(this).apply {
+                text = subTitle
+                textSize = 13f
+                setTextColor(p.textSecondary)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
+        }
+        appBar.addView(titleCol)
         if (rightAction != null) appBar.addView(rightAction)
         outer.addView(appBar)
 
@@ -2505,16 +2508,15 @@ class MainActivity : AppCompatActivity() {
         repository.restorePinStatusSnapshot(previousPin, ::notifySyncError)
     }
 
-    internal fun applyExtraMapToolsVisibility() {
-        val show = DevicePrefs.isShowExtraMapTools(this)
-        if (::btnLasso.isInitialized) {
-            if (btnLasso.isAttachedToWindow && activeNavRoute == null) {
-                UiAnimations.animateSpeedBadgeVisibility(btnLasso, show)
-            } else {
-                btnLasso.visibility = if (show && activeNavRoute == null) View.VISIBLE else View.GONE
-            }
+    /** The Lasso button sits next to the location button; it is hidden only while navigating. */
+    internal fun applyLassoButtonVisibility() {
+        if (!::btnLasso.isInitialized) return
+        val show = activeNavRoute == null
+        if (btnLasso.isAttachedToWindow) {
+            UiAnimations.animateSpeedBadgeVisibility(btnLasso, show)
+        } else {
+            btnLasso.visibility = if (show) View.VISIBLE else View.GONE
         }
-        if (!show && isLassoMode) toggleLassoMode(false)
     }
 
     internal fun applyZoomButtonsVisibility() {
@@ -2701,9 +2703,8 @@ class MainActivity : AppCompatActivity() {
         if (::btnCompass.isInitialized) sizeCircle(btnCompass, utilSize, dp(if (compact) 8 else 9))
         sizeCircle(btnStyleToggle, utilSize, utilPad, marginEndPx = 0, marginBottomPx = arcCardOffset)
         sizeCircle(btnRuler, utilSize, utilPad, marginEndPx = arcDiagOffset, marginBottomPx = arcDiagOffset)
-        sizeCircle(btnStatusFilter, utilSize, utilPad, marginEndPx = arcCardOffset, marginBottomPx = 0)
+        sizeCircle(btnLasso, utilSize, utilPad, marginEndPx = arcCardOffset, marginBottomPx = 0)
         sizeCircle(btnLocate, locSize, locPad, marginEndPx = 0, marginBottomPx = 0)
-        sizeCircle(btnLasso, utilSize, utilPad, marginBottomPx = dp(if (compact) 6 else 10))
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {

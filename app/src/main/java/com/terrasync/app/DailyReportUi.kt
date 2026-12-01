@@ -237,7 +237,7 @@ internal fun MainActivity.showDailyWhatsAppReportDialog(
         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0f)
     }
     val segIssue = View(this).apply {
-        setBackgroundColor(p.red)
+        setBackgroundColor(DesignSystem.statusColor(p, PinStatus.ISSUE))
         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0f)
     }
     val segPending = View(this).apply {
@@ -462,10 +462,10 @@ internal fun MainActivity.showDailyWhatsAppReportDialog(
         minimumWidth = 0
         setPadding(dp(10), 0, dp(10), 0)
         cornerRadius = dp(18)
-        setTextColor(Color.WHITE)
-        backgroundTintList = ColorStateList.valueOf(p.accentPrimary)
+        setTextColor(p.onActionDark)
+        backgroundTintList = ColorStateList.valueOf(p.actionDark)
         icon = ContextCompat.getDrawable(this@showDailyWhatsAppReportDialog, R.drawable.ic_share)
-        iconTint = ColorStateList.valueOf(Color.WHITE)
+        iconTint = ColorStateList.valueOf(p.onActionDark)
         iconSize = dp(15)
         iconPadding = dp(6)
         iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START

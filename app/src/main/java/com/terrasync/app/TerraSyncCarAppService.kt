@@ -133,7 +133,7 @@ private class TerraSyncCarFoldersScreen(carContext: CarContext) : Screen(carCont
         }
 
         val listBuilder = ItemList.Builder()
-            .setNoItemsMessage("No bookmark folders synced yet. Import a KML on your phone.")
+            .setNoItemsMessage("No folders yet. Import a KML on your phone.")
 
         val hidden = DevicePrefs.getHiddenLayerIds(carContext)
         val pinnedIds = DevicePrefs.getPinnedLayerIds(carContext)

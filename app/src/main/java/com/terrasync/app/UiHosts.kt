@@ -36,6 +36,13 @@ interface SheetAndPageHost {
     ): Pair<LinearLayout, LinearLayout>
 }
 
+/**
+ * Page title with a smaller second line (usually the folder name):
+ * makePageFrame shows "Shift pace" big and "North team" small under it.
+ */
+fun pageTitle(title: String, subtitle: String?): String =
+    if (subtitle.isNullOrBlank()) title else "$title\n${subtitle.trim()}"
+
 interface MapNavigationHost {
     fun renderMapData()
     fun ensurePinVisibleOnMap(pin: PinItem)

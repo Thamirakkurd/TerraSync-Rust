@@ -133,8 +133,7 @@ class PinsListController(
             minWidth = 0
             minimumWidth = 0
             setPadding(dp(12), 0, dp(12), 0)
-            setTextColor(Color.WHITE)
-            setBackgroundColor(p.accent)
+            DesignSystem.applySecondaryTonalButton(this, p)
             cornerRadius = dp(10)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38))
             UiAnimations.attachSnappyPress(this)
@@ -269,8 +268,7 @@ class PinsListController(
             minWidth = 0
             minimumWidth = 0
             setPadding(dp(12), 0, dp(12), 0)
-            setTextColor(Color.WHITE)
-            setBackgroundColor(p.green)
+            DesignSystem.applySecondaryTonalButton(this, p)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply { marginEnd = dp(8) }
         }
         controlsRow.addView(btnSort)
@@ -487,7 +485,7 @@ class PinsListController(
                 selectionDivider.visibility = View.GONE
                 UiAnimations.hideSlideBottom(selectionBar, 140L)
             }
-            tvSelSummary.text = if (cnt == 0) "Tap bookmarks or use Auto-Select above" else "$cnt bookmark${if (cnt == 1) "" else "s"} selected"
+            tvSelSummary.text = if (cnt == 0) "Tap pins or use Auto-Select above" else "$cnt pin${if (cnt == 1) "" else "s"} selected"
             val hasAny = cnt > 0
             listOf(btnSelZoom, btnSelExport, btnSelStatus, btnSelDelete).forEach { b ->
                 b.isEnabled = hasAny
@@ -846,7 +844,7 @@ class PinsListController(
                 selectedPinIds.addAll(extras)
                 renderPinRows()
                 val msg = if (extras.isEmpty()) {
-                    "No duplicate bookmarks found in this folder"
+                    "No duplicate pins found in this folder"
                 } else {
                     "Auto-selected ${extras.size} duplicate cop${if (extras.size == 1) "y" else "ies"} (kept 1 primary per group)"
                 }
@@ -883,9 +881,9 @@ class PinsListController(
                 selectedPinIds.addAll(extras)
                 renderPinRows()
                 val msg = if (extras.isEmpty()) {
-                    "No bookmarks sharing the same coordinates found"
+                    "No pins share the same spot"
                 } else {
-                    "Auto-selected ${extras.size} extra bookmark${if (extras.size == 1) "" else "s"} at same coordinates (kept 1 primary per spot)"
+                    "Selected ${extras.size} extra pin${if (extras.size == 1) "" else "s"} at the same spot (1 kept per spot)"
                 }
                 AppToast.show(activity, msg)
             }
@@ -943,14 +941,14 @@ class PinsListController(
                 selectedPinIds.clear()
                 selectionMode = false
                 renderPinRows()
-                AppToast.show(activity, "Updated ${chosen.size} bookmark${if (chosen.size == 1) "" else "s"}")
+                AppToast.show(activity, "Updated ${chosen.size} pin${if (chosen.size == 1) "" else "s"}")
             }
             val stamp = DevicePrefs.getDeviceStamp(activity)
             DesignSystem.showActionBottomSheet(
                 ctx = activity,
                 palette = p,
                 title = "Update ${chosen.size} Selected",
-                subtitle = "Apply status across selected bookmarks",
+                subtitle = "Set the status of the selected pins",
                 actions = listOf(
                     SheetActionItem("Mark Pending", R.drawable.ic_location_pin_glyph, tintOverride = DesignSystem.statusColor(p, PinStatus.PENDING)) {
                         applyBulk { repository.savePinsStatusBatch(chosen, "pending", stamp, "", notifySyncError) }
@@ -977,23 +975,23 @@ class PinsListController(
                 .filter { it.id in selectedPinIds }
                 .filter { pin -> repository.isLayerOwner(layerMap[pin.layerId]) }
             if (chosen.isEmpty()) {
-                AppToast.show(activity, "Only folder owners can delete cloud bookmarks")
+                AppToast.show(activity, "Only the folder owner can delete cloud pins")
                 return@setOnClickListener
             }
             val scopeMsg = if (layer != null && !LocalFolderStore.isLocalLayerId(layer.id)) {
-                "Permanently delete ${chosen.size} selected bookmark${if (chosen.size == 1) "" else "s"} from this cloud folder for all team members?"
+                "Delete ${chosen.size} pin${if (chosen.size == 1) "" else "s"} from this cloud folder for the whole team?"
             } else {
-                "Delete ${chosen.size} selected bookmark${if (chosen.size == 1) "" else "s"} from this phone?"
+                "Delete ${chosen.size} pin${if (chosen.size == 1) "" else "s"} from this phone?"
             }
             showThemedDialog(
-                themedDialogBuilder("Delete ${chosen.size} Bookmark${if (chosen.size == 1) "" else "s"}?")
+                themedDialogBuilder("Delete ${chosen.size} pin${if (chosen.size == 1) "" else "s"}?")
                     .setMessage(scopeMsg)
                     .setPositiveButton("Delete") { _, _ ->
                         repository.deletePins(chosen, notifySyncError)
                         selectedPinIds.clear()
                         selectionMode = false
                         renderPinRows()
-                        AppToast.show(activity, "Deleted ${chosen.size} bookmark${if (chosen.size == 1) "" else "s"}")
+                        AppToast.show(activity, "Deleted ${chosen.size} pin${if (chosen.size == 1) "" else "s"}")
                     }
                     .setNegativeButton("Cancel", null)
                     .create(),

@@ -60,7 +60,7 @@ class NavigationController(
     private val hideInScreenSheet: () -> Unit,
     private val safeStartActivity: (Intent, String) -> Unit,
     private val applyKeepAwakeFlag: () -> Unit,
-    private val applyExtraMapToolsVisibility: () -> Unit,
+    private val applyLassoButtonVisibility: () -> Unit,
     private val applyZoomButtonsVisibility: () -> Unit,
     private val dismissToolsForNav: () -> Unit
 ) {
@@ -648,7 +648,7 @@ class NavigationController(
             UiAnimations.hideSlideBottom(navBottomBar, 135L)
             UiAnimations.showSlideTop(topCluster)
             UiAnimations.animateSpeedBadgeVisibility(btnRuler, true)
-            applyExtraMapToolsVisibility()
+            applyLassoButtonVisibility()
             applyZoomButtonsVisibility()
             if (!viewModel.isRulerMode && !viewModel.isLassoMode && sheetBehavior.state == BottomSheetBehavior.STATE_HIDDEN) {
                 UiAnimations.showSlideBottom(bottomNavDock)

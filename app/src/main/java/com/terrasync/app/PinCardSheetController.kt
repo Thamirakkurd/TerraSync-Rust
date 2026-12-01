@@ -153,8 +153,7 @@ class PinCardSheetController(
                 minWidth = 0
                 minimumWidth = 0
                 setPadding(dp(12), 0, dp(12), 0)
-                setTextColor(Color.WHITE)
-                setBackgroundColor(p.accent)
+                DesignSystem.applySecondaryTonalButton(this, p)
                 cornerRadius = dp(10)
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34))
                 UiAnimations.attachSnappyPress(this)

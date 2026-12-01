@@ -395,15 +395,14 @@ object UiAnimations {
     /** Subtle scale-fade entrance for AlertDialogs. */
     fun animateDialogEnter(decorView: View?) {
         if (decorView == null || isReducedMotion(decorView.context)) return
+        // Dialogs sit at the bottom of the screen: they slide up a little, like the bottom sheets.
         decorView.animate().cancel()
         decorView.alpha = 0f
-        decorView.scaleX = 0.95f
-        decorView.scaleY = 0.95f
+        decorView.translationY = 28f * decorView.resources.displayMetrics.density
         decorView.animate()
             .alpha(1f)
-            .scaleX(1f)
-            .scaleY(1f)
-            .setDuration(175L)
+            .translationY(0f)
+            .setDuration(200L)
             .setInterpolator(EMPHASIZED_DECELERATE)
             .withLayer()
             .start()

@@ -285,7 +285,9 @@ internal fun MainActivity.buildAboutPage(): View {
     val txtSub = p.textSecondary
     val isRtl = AppStrings.isRtl(this)
 
-    val (outer, body) = makePageFrame(AppStrings.about(this), { closeFullPage() })
+    val (outer, body) = makePageFrame(AppStrings.aboutRow(this), {
+        if (pageBackStack.isNotEmpty()) pageBackStack.removeAt(pageBackStack.lastIndex).invoke() else closeFullPage()
+    })
 
     val heroCard = DesignSystem.createGroupedCard(this, p, radiusDp = 16f, paddingHDp = 16, paddingVDp = 16, bottomMarginDp = 12)
     val hero = LinearLayout(this).apply {
@@ -345,7 +347,7 @@ internal fun MainActivity.buildAboutPage(): View {
         setPadding(0, dp(3), 0, dp(6))
     })
     devCard.addView(TextView(this).apply {
-        text = "Device Stamp: ${DevicePrefs.getDeviceStamp(this@buildAboutPage)}"
+        text = "Field stamp: ${DevicePrefs.stampDisplayName(DevicePrefs.getDeviceStamp(this@buildAboutPage))}"
         textSize = 12f
         setTextColor(txtSub)
     })
@@ -358,7 +360,7 @@ internal fun MainActivity.buildAboutPage(): View {
     })
     devCard.addView(TextView(this).apply {
         val fLabel = if (layers.size == 1) "folder" else "folders"
-        val pLabel = if (pins.size == 1) "bookmark" else "bookmarks"
+        val pLabel = if (pins.size == 1) "pin" else "pins"
         val tLabel = if (tracks.size == 1) "track" else "tracks"
         val pendingCount = repo.pendingUploadCount()
         val syncState = when {

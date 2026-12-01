@@ -21,8 +21,7 @@ internal enum class SettingsSection {
     LANGUAGE_LABELS,
     NAVIGATION_ROUTING,
     FIELD_DATA_SYNC,
-    OFFLINE_CACHE,
-    ABOUT_BUILD
+    OFFLINE_CACHE
 }
 
 internal fun MainActivity.openSettingsSection(section: SettingsSection) {
@@ -228,9 +227,11 @@ internal fun MainActivity.buildSettingsPage(): View {
         metaMenuCard,
         R.drawable.ic_info,
         p.iconTint,
-        AppStrings.secAboutBuild(this),
+        AppStrings.aboutRow(this),
         aboutSummary
-    ) { openSettingsSection(SettingsSection.ABOUT_BUILD) }
+    ) {
+        pushSubPage({ popSubPage(::buildSettingsPage) }) { buildAboutPage() }
+    }
     body.addView(metaMenuCard)
 
     return outer
@@ -247,7 +248,6 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
         SettingsSection.NAVIGATION_ROUTING -> AppStrings.secNavigationRouting(this)
         SettingsSection.FIELD_DATA_SYNC -> AppStrings.secFieldDataSync(this)
         SettingsSection.OFFLINE_CACHE -> AppStrings.secOfflineCache(this)
-        SettingsSection.ABOUT_BUILD -> AppStrings.secAboutBuild(this)
     }
 
     val isRtl = AppStrings.isRtl(this)
@@ -522,6 +522,13 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 renderMapData()
             }
 
+            addCardSwitch(
+                mapCard,
+                title = AppStrings.reduceMotionTitle(this),
+                subtitle = AppStrings.reduceMotionSub(this),
+                checked = DevicePrefs.isReducedMotion(this)
+            ) { DevicePrefs.setReducedMotion(this, it) }
+
             body.addView(mapCard)
         }
 
@@ -725,19 +732,6 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
             val fieldCard = DesignSystem.createGroupedCard(this, p, radiusDp = 16f, paddingHDp = 14, paddingVDp = 6)
 
             // "Show pin names on map" lives on the Folders page (one place).
-            addCardSwitch(
-                fieldCard,
-                title = AppStrings.quickMapToolsTitle(this),
-                subtitle = AppStrings.quickMapToolsSub(this),
-                checked = DevicePrefs.isShowExtraMapTools(this),
-                addDivider = false
-            ) {
-                DevicePrefs.setShowExtraMapTools(this, it)
-                applyExtraMapToolsVisibility()
-            }
-
-            fieldCard.addView(DesignSystem.createHairlineDivider(this, p))
-
             val localLayersList = layers.filter { LocalFolderStore.isLocalLayerId(it.id) }
             val localCount = localLayersList.size
             val cloudCount = layers.size - localCount
@@ -747,7 +741,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 textSize = 14.5f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(txtPrimary)
-                setPadding(0, dp(10), 0, dp(2))
+                setPadding(0, dp(8), 0, dp(2))
             })
             fieldCard.addView(TextView(this).apply {
                 val statusStr = when {
@@ -916,10 +910,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 isAllCaps = false
                 insetTop = 0
                 insetBottom = 0
-                setTextColor(Color.WHITE)
-                setBackgroundColor(p.accentPrimary)
-                elevation = 0f
-                stateListAnimator = null
+                DesignSystem.applyPrimaryCtaButton(this, p)
                 cornerRadius = dp(12)
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -935,6 +926,54 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
             })
             fieldCard.addView(nameRow)
             body.addView(fieldCard)
+
+            // Backup & Restore lives with the field data it saves (it used to be under About & Build).
+            val backupCard = DesignSystem.createGroupedCard(this, p, radiusDp = 16f, paddingHDp = 14, paddingVDp = 12)
+            backupCard.addView(TextView(this).apply {
+                text = AppStrings.backupRestoreTitle(this@buildSettingsSubPage)
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(txtPrimary)
+            })
+            backupCard.addView(TextView(this).apply {
+                text = AppStrings.backupRestoreSub(this@buildSettingsSubPage)
+                textSize = 12f
+                setTextColor(txtSub)
+                setPadding(0, dp(3), 0, dp(10))
+            })
+            val backupBtnRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            }
+            backupBtnRow.addView(MaterialButton(this).apply {
+                text = AppStrings.exportBackupBtn(this@buildSettingsSubPage)
+                textSize = 13f
+                isAllCaps = false
+                insetTop = 0
+                insetBottom = 0
+                cornerRadius = dp(12)
+                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(8) }
+                DesignSystem.applyPrimaryCtaButton(this, p)
+                UiAnimations.attachSnappyPress(this)
+                setOnClickListener { launchExportBackup() }
+            })
+            backupBtnRow.addView(MaterialButton(this).apply {
+                text = AppStrings.restoreBackupBtn(this@buildSettingsSubPage)
+                textSize = 13f
+                isAllCaps = false
+                insetTop = 0
+                insetBottom = 0
+                cornerRadius = dp(12)
+                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
+                DesignSystem.styleSegmentedButton(this, false, p, onTonalCard = true)
+                UiAnimations.attachSnappyPress(this)
+                setOnClickListener { launchRestoreBackup() }
+            })
+            backupCard.addView(backupBtnRow)
+            body.addView(backupCard)
         }
 
         SettingsSection.OFFLINE_CACHE -> {
@@ -1045,104 +1084,6 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
             }
         }
 
-        SettingsSection.ABOUT_BUILD -> {
-            val aboutCard = DesignSystem.createGroupedCard(this, p, radiusDp = 16f, paddingHDp = 14, paddingVDp = 6)
-
-            addCardSwitch(
-                aboutCard,
-                title = AppStrings.reduceMotionTitle(this),
-                subtitle = AppStrings.reduceMotionSub(this),
-                checked = DevicePrefs.isReducedMotion(this),
-                addDivider = false
-            ) { DevicePrefs.setReducedMotion(this, it) }
-
-            aboutCard.addView(DesignSystem.createHairlineDivider(this, p))
-            aboutCard.addView(TextView(this).apply {
-                text = "TerraSync ${getInstalledVersionName()}"
-                textSize = 14f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(txtPrimary)
-                DesignSystem.applyTabularNumerals(this)
-                setPadding(0, dp(10), 0, dp(2))
-            })
-            aboutCard.addView(TextView(this).apply {
-                val diag = "${layers.size} folders • ${pins.size} pins • ${tracks.size} tracks"
-                text = diag
-                textSize = 12f
-                setTextColor(txtSub)
-                DesignSystem.applyTabularNumerals(this)
-                setPadding(0, 0, 0, dp(10))
-            })
-            aboutCard.addView(MaterialButton(this).apply {
-                text = AppStrings.openAboutDiag(this@buildSettingsSubPage)
-                textSize = 13f
-                isAllCaps = false
-                insetTop = 0
-                insetBottom = 0
-                cornerRadius = dp(12)
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply {
-                    bottomMargin = dp(8)
-                }
-                DesignSystem.styleSegmentedButton(this, false, p, onTonalCard = true)
-                UiAnimations.attachSnappyPress(this)
-                setOnClickListener { openFullPage(::buildAboutPage) }
-            })
-            body.addView(aboutCard)
-
-            val backupCard = DesignSystem.createGroupedCard(this, p, radiusDp = 16f, paddingHDp = 14, paddingVDp = 12).apply {
-                val lp = (layoutParams as? LinearLayout.LayoutParams) ?: LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-                lp.topMargin = dp(12)
-                layoutParams = lp
-            }
-            backupCard.addView(TextView(this).apply {
-                text = AppStrings.backupRestoreTitle(this@buildSettingsSubPage)
-                textSize = 14f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(txtPrimary)
-            })
-            backupCard.addView(TextView(this).apply {
-                text = AppStrings.backupRestoreSub(this@buildSettingsSubPage)
-                textSize = 12f
-                setTextColor(txtSub)
-                setPadding(0, dp(3), 0, dp(10))
-            })
-            val backupBtnRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            }
-            backupBtnRow.addView(MaterialButton(this).apply {
-                text = AppStrings.exportBackupBtn(this@buildSettingsSubPage)
-                textSize = 13f
-                isAllCaps = false
-                insetTop = 0
-                insetBottom = 0
-                cornerRadius = dp(12)
-                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(8) }
-                DesignSystem.applyPrimaryCtaButton(this, p)
-                UiAnimations.attachSnappyPress(this)
-                setOnClickListener { launchExportBackup() }
-            })
-            backupBtnRow.addView(MaterialButton(this).apply {
-                text = AppStrings.restoreBackupBtn(this@buildSettingsSubPage)
-                textSize = 13f
-                isAllCaps = false
-                insetTop = 0
-                insetBottom = 0
-                cornerRadius = dp(12)
-                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
-                DesignSystem.styleSegmentedButton(this, false, p, onTonalCard = true)
-                UiAnimations.attachSnappyPress(this)
-                setOnClickListener { launchRestoreBackup() }
-            })
-            backupCard.addView(backupBtnRow)
-            body.addView(backupCard)
-        }
     }
 
     return outer

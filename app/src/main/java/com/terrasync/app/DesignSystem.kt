@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.SystemClock
@@ -13,6 +14,7 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -945,7 +947,11 @@ object DesignSystem {
         }
     }
 
-    /** Applies 28dp rounded corners, solid warm alabaster/charcoal canvas, pill actions, and crisp entrance. */
+    /**
+     * One look for every dialog in the app: a rounded card that sits at the bottom of the screen
+     * (like the bottom sheets), with pill buttons — dark for the main action, light grey for the
+     * others, red only when the main action deletes something.
+     */
     fun styleAlertDialog(
         ctx: Context,
         dialog: AlertDialog,
@@ -953,42 +959,102 @@ object DesignSystem {
         destructivePositive: Boolean = false
     ) {
         val d = ctx.resources.displayMetrics.density
-        dialog.window?.setBackgroundDrawable(
-            buildOpaqueDrawable(
+        val side = (10 * d).toInt()
+        dialog.window?.let { w ->
+            val card = buildOpaqueDrawable(
                 ctx = ctx,
                 fillColor = palette.surfaceCanvas,
                 radiusDp = 28f,
                 strokeColor = if (palette.isDark) palette.borderSubtle else Color.TRANSPARENT,
                 strokeDp = if (palette.isDark) 1f else 0f
             )
-        )
+            w.setBackgroundDrawable(InsetDrawable(card, side, 0, side, side))
+            w.setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+            val screenW = ctx.resources.displayMetrics.widthPixels
+            val maxW = (560 * d).toInt() + side * 2
+            w.setLayout(if (screenW > maxW) maxW else ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            val stateBits = w.attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE
+            w.setSoftInputMode(stateBits or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
         dialog.findViewById<TextView>(android.R.id.message)?.apply {
             setTextColor(palette.textBody)
             textSize = 14f
             setLineSpacing(2f * d, 1.10f)
         }
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
-            setTextColor(if (destructivePositive) palette.red else palette.accentPrimary)
-            isAllCaps = false
-            textSize = 14.5f
-            setTypeface(null, Typeface.BOLD)
-        }
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.apply {
-            setTextColor(palette.textMuted)
-            isAllCaps = false
-            textSize = 14.5f
-        }
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.apply {
-            setTextColor(palette.textPrimary)
-            isAllCaps = false
-            textSize = 14.5f
-            setTypeface(null, Typeface.BOLD)
-        }
+        val pos = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        val neg = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+        val neu = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+        stylePillButton(
+            pos,
+            fill = if (destructivePositive) palette.red else palette.actionDark,
+            textColor = if (destructivePositive) Color.WHITE else palette.onActionDark,
+            palette = palette
+        )
+        stylePillButton(neg, fill = palette.surfaceTonal, textColor = palette.textPrimary, palette = palette)
+        stylePillButton(neu, fill = palette.surfaceTonal, textColor = palette.textPrimary, palette = palette)
+        (listOf(pos, neg, neu).firstOrNull { it != null }?.parent as? ViewGroup)?.setPadding(
+            (16 * d).toInt(), (8 * d).toInt(), (16 * d).toInt(), (16 * d).toInt()
+        )
         dialog.listView?.let { lv ->
             lv.divider = null
             lv.dividerHeight = 0
         }
         UiAnimations.animateDialogEnter(dialog.window?.decorView)
+    }
+
+    /** Pill-shaped dialog button (44dp tall, fully rounded). Works for MaterialButton and plain Button. */
+    fun stylePillButton(btn: android.widget.Button?, fill: Int, textColor: Int, palette: ThemePalette) {
+        if (btn == null) return
+        val d = btn.resources.displayMetrics.density
+        val radius = 22f * d
+        btn.isAllCaps = false
+        btn.textSize = 14.5f
+        btn.setTypeface(null, Typeface.BOLD)
+        btn.setTextColor(textColor)
+        btn.minHeight = (44 * d).toInt()
+        btn.minimumHeight = (44 * d).toInt()
+        btn.setPadding((18 * d).toInt(), 0, (18 * d).toInt(), 0)
+        if (btn is MaterialButton) {
+            btn.backgroundTintList = ColorStateList.valueOf(fill)
+            btn.cornerRadius = radius.toInt()
+            btn.insetTop = 0
+            btn.insetBottom = 0
+            btn.strokeWidth = 0
+            btn.iconTint = ColorStateList.valueOf(textColor)
+            btn.rippleColor = ColorStateList.valueOf(palette.rippleColor)
+        } else {
+            ViewCompat.setBackgroundTintList(btn, null)
+            val content = GradientDrawable().apply {
+                setColor(fill)
+                cornerRadius = radius
+            }
+            val mask = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = radius
+            }
+            btn.background = RippleDrawable(ColorStateList.valueOf(palette.rippleColor), content, mask)
+        }
+        btn.elevation = 0f
+        btn.stateListAnimator = null
+        (btn.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+            lp.marginStart = (8 * d).toInt()
+            lp.topMargin = (4 * d).toInt()
+            lp.bottomMargin = (4 * d).toInt()
+            btn.layoutParams = lp
+        }
+    }
+
+    /** Main action button on a page or card: dark pill. */
+    fun applyMainButton(btn: MaterialButton, palette: ThemePalette) = applyPrimaryCtaButton(btn, palette)
+
+    /** Delete button: red pill (red is only used for deleting). */
+    fun applyDeleteButton(btn: MaterialButton, palette: ThemePalette) {
+        btn.setTextColor(Color.WHITE)
+        btn.setBackgroundColor(palette.red)
+        btn.iconTint = ColorStateList.valueOf(Color.WHITE)
+        btn.strokeWidth = 0
+        btn.elevation = 0f
+        btn.stateListAnimator = null
     }
 
     /** Wrap mixed-script titles/folders in Unicode isolates so adjacent separators/units stay aligned. */

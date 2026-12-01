@@ -189,8 +189,8 @@ class MapDownloadCard(
             minimumHeight = 0
             setPadding(dp(16f), 0, dp(16f), 0)
             cornerRadius = dp(18f)
-            setTextColor(Color.WHITE)
-            backgroundTintList = ColorStateList.valueOf(p.accentPrimary)
+            setTextColor(p.onActionDark)
+            backgroundTintList = ColorStateList.valueOf(p.actionDark)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36f))
             UiAnimations.attachSnappyPress(this)
             setOnClickListener {
@@ -325,8 +325,8 @@ class MapDownloadCard(
             insetTop = 0
             insetBottom = 0
             cornerRadius = dp(14f)
-            setTextColor(Color.WHITE)
-            backgroundTintList = ColorStateList.valueOf(p.accentPrimary)
+            setTextColor(p.onActionDark)
+            backgroundTintList = ColorStateList.valueOf(p.actionDark)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52f)).apply {
                 topMargin = dp(16f)
             }
