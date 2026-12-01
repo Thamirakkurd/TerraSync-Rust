@@ -527,7 +527,7 @@ class PlaceAndPinDialogController(
             if (committed) return
             val clean = noteText.trim()
             if (isIssue && clean.isBlank()) {
-                Toast.makeText(activity, AppStrings.enterIssuePrompt(activity), Toast.LENGTH_SHORT).show()
+                AppToast.show(activity, AppStrings.enterIssuePrompt(activity))
                 return
             }
             committed = true
@@ -658,7 +658,7 @@ class PlaceAndPinDialogController(
                 .setPositiveButton("Save") { _, _ ->
                     val stamp = DevicePrefs.getDeviceStamp(activity)
                     repository.savePinText(pin, etName.text.toString().trim(), etDesc.text.toString().trim(), stamp, notifySyncError)
-                    Toast.makeText(activity, "Saved & stamped", Toast.LENGTH_SHORT).show()
+                    AppToast.show(activity, "Saved & stamped")
                     hideInScreenSheet()
                 }
                 .setNegativeButton("Cancel", null)
@@ -703,7 +703,7 @@ class PlaceAndPinDialogController(
                     )
                     DevicePrefs.setLayerVisible(activity, savedPin.layerId, true)
                     ensurePinVisibleOnMap(savedPin)
-                    Toast.makeText(activity, "Saved \"${savedPin.name}\" locally", Toast.LENGTH_SHORT).show()
+                    AppToast.show(activity, "Saved \"${savedPin.name}\" locally")
                     hideInScreenSheet()
                 }
                 .setNegativeButton("Cancel", null)

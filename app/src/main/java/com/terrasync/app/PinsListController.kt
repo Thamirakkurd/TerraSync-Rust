@@ -850,7 +850,7 @@ class PinsListController(
                 } else {
                     "Auto-selected ${extras.size} duplicate cop${if (extras.size == 1) "y" else "ies"} (kept 1 primary per group)"
                 }
-                Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show()
+                AppToast.show(activity, msg)
             }
             if (cachedAnalysisKey == curKey) {
                 applyDup(cachedDupExtras)
@@ -887,7 +887,7 @@ class PinsListController(
                 } else {
                     "Auto-selected ${extras.size} extra bookmark${if (extras.size == 1) "" else "s"} at same coordinates (kept 1 primary per spot)"
                 }
-                Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show()
+                AppToast.show(activity, msg)
             }
             if (cachedAnalysisKey == curKey) {
                 applySame(cachedSameCoordExtras)
@@ -943,7 +943,7 @@ class PinsListController(
                 selectedPinIds.clear()
                 selectionMode = false
                 renderPinRows()
-                Toast.makeText(activity, "Updated ${chosen.size} bookmark${if (chosen.size == 1) "" else "s"}", Toast.LENGTH_SHORT).show()
+                AppToast.show(activity, "Updated ${chosen.size} bookmark${if (chosen.size == 1) "" else "s"}")
             }
             val stamp = DevicePrefs.getDeviceStamp(activity)
             DesignSystem.showActionBottomSheet(
@@ -952,13 +952,13 @@ class PinsListController(
                 title = "Update ${chosen.size} Selected",
                 subtitle = "Apply status across selected bookmarks",
                 actions = listOf(
-                    SheetActionItem("Mark Pending", R.drawable.ic_location_pin_glyph, tintOverride = p.amber) {
+                    SheetActionItem("Mark Pending", R.drawable.ic_location_pin_glyph, tintOverride = DesignSystem.statusColor(p, PinStatus.PENDING)) {
                         applyBulk { repository.savePinsStatusBatch(chosen, "pending", stamp, "", notifySyncError) }
                     },
                     SheetActionItem("Mark Done", R.drawable.ic_check, tintOverride = p.green) {
                         applyBulk { repository.savePinsStatusBatch(chosen, "done", stamp, "", notifySyncError) }
                     },
-                    SheetActionItem("Mark Issue", R.drawable.ic_info, tintOverride = p.red) {
+                    SheetActionItem("Mark Issue", R.drawable.ic_info, tintOverride = DesignSystem.statusColor(p, PinStatus.ISSUE)) {
                         applyBulk { repository.savePinsStatusBatch(chosen, "issue", stamp, "Flagged in bulk", notifySyncError) }
                     },
                     SheetActionItem("Mark Sent (This Phone)", R.drawable.ic_cloud_sync, tintOverride = p.accentPrimary) {
@@ -977,7 +977,7 @@ class PinsListController(
                 .filter { it.id in selectedPinIds }
                 .filter { pin -> repository.isLayerOwner(layerMap[pin.layerId]) }
             if (chosen.isEmpty()) {
-                Toast.makeText(activity, "Only folder owners can delete cloud bookmarks", Toast.LENGTH_SHORT).show()
+                AppToast.show(activity, "Only folder owners can delete cloud bookmarks")
                 return@setOnClickListener
             }
             val scopeMsg = if (layer != null && !LocalFolderStore.isLocalLayerId(layer.id)) {
@@ -993,7 +993,7 @@ class PinsListController(
                         selectedPinIds.clear()
                         selectionMode = false
                         renderPinRows()
-                        Toast.makeText(activity, "Deleted ${chosen.size} bookmark${if (chosen.size == 1) "" else "s"}", Toast.LENGTH_SHORT).show()
+                        AppToast.show(activity, "Deleted ${chosen.size} bookmark${if (chosen.size == 1) "" else "s"}")
                     }
                     .setNegativeButton("Cancel", null)
                     .create(),

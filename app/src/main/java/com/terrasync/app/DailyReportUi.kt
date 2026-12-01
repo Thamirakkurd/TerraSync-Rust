@@ -34,8 +34,9 @@ internal fun MainActivity.formatWhatsAppReportPreview(raw: String, p: ThemePalet
             sb.append(ch)
             val symColor = when (ch) {
                 '✓' -> p.green
-                '⚠', '◷' -> p.red
-                '○' -> p.amber
+                '⚠' -> DesignSystem.statusColor(p, PinStatus.ISSUE)
+                '◷' -> p.red
+                '○' -> DesignSystem.statusColor(p, PinStatus.PENDING)
                 else -> null
             }
             if (symColor != null) {
@@ -275,8 +276,8 @@ internal fun MainActivity.showDailyWhatsAppReportDialog(
     val issueLbl = AppStrings.issue(this)
     val pendingLbl = AppStrings.pending(this)
     val chipDone = makeStatChip(p.green, p.greenSoft, addEndGap = true).apply { text = "✓ 0 $doneLbl" }
-    val chipIssue = makeStatChip(p.red, p.redSoft, addEndGap = true).apply { text = "⚠ 0 $issueLbl" }
-    val chipPending = makeStatChip(p.amber, p.amberSoft, addEndGap = false).apply { text = "○ 0 $pendingLbl" }
+    val chipIssue = makeStatChip(DesignSystem.statusColor(p, PinStatus.ISSUE), DesignSystem.statusSoft(p, PinStatus.ISSUE), addEndGap = true).apply { text = "⚠ 0 $issueLbl" }
+    val chipPending = makeStatChip(DesignSystem.statusColor(p, PinStatus.PENDING), DesignSystem.statusSoft(p, PinStatus.PENDING), addEndGap = false).apply { text = "○ 0 $pendingLbl" }
     chipsRow.addView(chipDone)
     chipsRow.addView(chipIssue)
     chipsRow.addView(chipPending)

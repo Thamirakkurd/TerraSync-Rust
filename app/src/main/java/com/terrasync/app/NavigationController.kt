@@ -78,7 +78,6 @@ class NavigationController(
         private set
 
     private var routeRequestSeq: Int = 0
-    private var routeBuildingToast: Toast? = null
     private var navLastSegIdx: Int = 0
     private var isRerouting: Boolean = false
     private var navCurrentStepIdx: Int = 0
@@ -142,7 +141,7 @@ class NavigationController(
         tvRouteFromText.text = "From: $resolved"
         UiAnimations.showSlideTop(routeFromBanner)
         hideInScreenSheet()
-        Toast.makeText(activity, "Start set: $resolved — tap any pin or place & choose Route To", Toast.LENGTH_LONG).show()
+        // The "From:" banner already says what to do next.
     }
 
     fun clearRouteOrigin() {
@@ -179,7 +178,7 @@ class NavigationController(
             if (loc == null || gpsController.locationAgeMs(loc) > 120_000L) {
                 pendingRouteReq = PendingRouteReq(destLat, destLng, destTitle, modeOverride, System.currentTimeMillis())
                 gpsController.syncGpsPollingProfile()
-                Toast.makeText(activity, "Acquiring fresh GPS fix — route will build automatically...", Toast.LENGTH_SHORT).show()
+                AppToast.show(activity, "Acquiring fresh GPS fix — route will build automatically...")
                 return
             }
             pendingRouteReq = null
@@ -192,9 +191,7 @@ class NavigationController(
         viewModel.travelMode = modeOverride
         DevicePrefs.setTravelMode(activity, modeOverride)
         val reqId = ++routeRequestSeq
-        routeBuildingToast?.cancel()
-        routeBuildingToast = Toast.makeText(activity, "Building ${modeOverride.label.lowercase()} route...", Toast.LENGTH_SHORT)
-            .also { it.show() }
+        AppToast.show(activity, "Building ${modeOverride.label.lowercase()} route...")
 
         RoutingEngine.fetchRoute(
             startLat, startLng, destLat, destLng, modeOverride, startBearing,
@@ -203,10 +200,14 @@ class NavigationController(
             AppExecutors.postMain {
                 if (!isActivityAlive() || reqId != routeRequestSeq) return@postMain
                 // The route card is about to show; don't leave the progress toast over its buttons.
-                routeBuildingToast?.cancel()
-                routeBuildingToast = null
+                AppToast.hideNow()
                 if (route == null) {
-                    Toast.makeText(activity, err ?: "Route failed", Toast.LENGTH_LONG).show()
+                    AppToast.show(activity, err ?: "Route failed", long = true)
+                    return@postMain
+                }
+                // Start and destination (almost) the same: no "1 min · 0 m" route.
+                if (route.totalDistanceMeters < 15.0) {
+                    AppToast.show(activity, AppStrings.alreadyThere(activity))
                     return@postMain
                 }
                 viewModel.previewRoute = route
@@ -500,7 +501,7 @@ class NavigationController(
         gpsController.startLiveGpsUpdates(forceRestart = true)
         val loc = gpsController.currentLocation
         if (loc == null) {
-            Toast.makeText(activity, "Waiting for GPS fix before starting navigation...", Toast.LENGTH_SHORT).show()
+            AppToast.show(activity, "Waiting for GPS fix before starting navigation...")
             return
         }
         viewModel.startNavigation(route, destLat, destLng, destTitle)
@@ -536,7 +537,7 @@ class NavigationController(
         if (directToDest < 28.0) {
             val title = viewModel.activeNavDestTitle
             speakPrompt("You have arrived at $title")
-            Toast.makeText(activity, "Arrived at $title", Toast.LENGTH_LONG).show()
+            AppToast.show(activity, "Arrived at $title", long = true)
             stopNavigation()
             return
         }

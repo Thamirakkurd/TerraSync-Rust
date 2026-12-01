@@ -104,6 +104,8 @@ class RegionMapStore private constructor(context: Context) {
         private const val WORLD_ASSET = "maps/world.map"
         /** Name of the copy; a new built-in world file gets a new name (old copies are removed). */
         private const val WORLD_FILE = "world-v1.map"
+        /** A closed map offer stays away this long. */
+        private const val OFFER_QUIET_MS = 7L * 24 * 60 * 60 * 1000
         /** Leftovers of the prepared-map test (a test copy of a region), removed at start. */
         private const val TEST_PREFIX = "test-"
         /** Old separate road packs that a region's own road graph replaces. */
@@ -440,6 +442,16 @@ class RegionMapStore private constructor(context: Context) {
             (e.date == inst.date && e.version != null && e.version != inst.version)
 
     /** True once per new set of updates, so the question is asked once (the page still offers them). */
+    /** The map offer at the bottom of the map was closed for [id]: not offered again for a week. */
+    fun dismissOffer(id: String) {
+        prefs.edit().putLong("offer_closed_$id", System.currentTimeMillis()).apply()
+    }
+
+    fun isOfferDismissed(id: String): Boolean {
+        val at = prefs.getLong("offer_closed_$id", 0L)
+        return at > 0L && System.currentTimeMillis() - at < OFFER_QUIET_MS
+    }
+
     fun shouldAskAboutUpdates(list: List<Entry>): Boolean {
         if (list.isEmpty()) return false
         val key = list.joinToString(",") { "${it.id}@${it.date}@${it.version}" }

@@ -135,12 +135,12 @@ internal fun MainActivity.showWorkingHoursDialog(onSaved: () -> Unit) {
         UiAnimations.applyRowRipple(this@showWorkingHoursDialog, this, p.isDark)
         setOnClickListener {
             if (chosenStartMin == chosenEndMin) {
-                Toast.makeText(this@showWorkingHoursDialog, "Start and End times cannot be identical", Toast.LENGTH_SHORT).show()
+                AppToast.show(this@showWorkingHoursDialog, "Start and End times cannot be identical")
             } else {
                 DevicePrefs.addWorkHourPreset(this@showWorkingHoursDialog, chosenStartMin, chosenEndMin)
                 renderPresets()
                 val lbl = "${PinEditHistoryAudit.formatMinutes(chosenStartMin)}–${PinEditHistoryAudit.formatMinutes(chosenEndMin)}"
-                Toast.makeText(this@showWorkingHoursDialog, "Saved preset $lbl", Toast.LENGTH_SHORT).show()
+                AppToast.show(this@showWorkingHoursDialog, "Saved preset $lbl")
             }
         }
     })
@@ -179,17 +179,17 @@ internal fun MainActivity.showWorkingHoursDialog(onSaved: () -> Unit) {
                         chosenEndMin = eMin
                         DevicePrefs.setWorkStartMinutes(this@showWorkingHoursDialog, sMin)
                         DevicePrefs.setWorkEndMinutes(this@showWorkingHoursDialog, eMin)
-                        Toast.makeText(this@showWorkingHoursDialog, "Working hours set to $lbl", Toast.LENGTH_SHORT).show()
+                        AppToast.show(this@showWorkingHoursDialog, "Working hours set to $lbl")
                         onSaved()
                         dialogRef?.dismiss()
                     }
                     setOnLongClickListener { UiAnimations.hapticLongPress(it);
                         if (presets.size <= 1) {
-                            Toast.makeText(this@showWorkingHoursDialog, "Keep at least 1 preset", Toast.LENGTH_SHORT).show()
+                            AppToast.show(this@showWorkingHoursDialog, "Keep at least 1 preset")
                         } else {
                             DevicePrefs.removeWorkHourPreset(this@showWorkingHoursDialog, sMin, eMin)
                             renderPresets()
-                            Toast.makeText(this@showWorkingHoursDialog, "Removed preset $lbl", Toast.LENGTH_SHORT).show()
+                            AppToast.show(this@showWorkingHoursDialog, "Removed preset $lbl")
                         }
                         true
                     }
@@ -215,7 +215,7 @@ internal fun MainActivity.showWorkingHoursDialog(onSaved: () -> Unit) {
                 setOnClickListener {
                     DevicePrefs.resetWorkHourPresets(this@showWorkingHoursDialog)
                     renderPresets()
-                    Toast.makeText(this@showWorkingHoursDialog, "Default presets restored", Toast.LENGTH_SHORT).show()
+                    AppToast.show(this@showWorkingHoursDialog, "Default presets restored")
                 }
             })
         }
@@ -230,7 +230,7 @@ internal fun MainActivity.showWorkingHoursDialog(onSaved: () -> Unit) {
                 DevicePrefs.setWorkStartMinutes(this, chosenStartMin)
                 DevicePrefs.setWorkEndMinutes(this, chosenEndMin)
                 val win = "${PinEditHistoryAudit.formatMinutes(chosenStartMin)}–${PinEditHistoryAudit.formatMinutes(chosenEndMin)}"
-                Toast.makeText(this, "Working hours set to $win", Toast.LENGTH_SHORT).show()
+                AppToast.show(this, "Working hours set to $win")
                 onSaved()
             }
             .setNegativeButton(AppStrings.cancel(this), null)
@@ -503,8 +503,8 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem): View {
                     vh.tvClock.setTextColor(if (entry.isOutsideWorkHours) p.red else txtPrimary)
                     val dotColor = when (entry.actionStatus) {
                         "done" -> p.green
-                        "issue" -> p.red
-                        "pending" -> p.amber
+                        "issue" -> DesignSystem.statusColor(p, PinStatus.ISSUE)
+                        "pending" -> DesignSystem.statusColor(p, PinStatus.PENDING)
                         else -> p.accent
                     }
                     vh.railTop.setBackgroundColor(if (!item.isFirstInDay) p.borderSubtle else Color.TRANSPARENT)
@@ -529,7 +529,7 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem): View {
                                     .setMessage("[${entry.fullTimeLabel}] ${entry.operatorShort}\n${entry.pin.name} → ${entry.actionSummary}\n\nOnly this edit will be removed. The pin remains on the map.")
                                     .setPositiveButton("Delete Edit") { _, _ ->
                                         deletePinHistoryEntryUnified(entry.pin, entry.historyLineIndex)
-                                        Toast.makeText(ctx, "Submission removed", Toast.LENGTH_SHORT).show()
+                                        AppToast.show(ctx, "Submission removed")
                                         renderAuditRef(false)
                                     }
                                     .setNegativeButton(AppStrings.cancel(ctx), null)

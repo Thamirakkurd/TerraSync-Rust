@@ -179,9 +179,9 @@ internal fun MainActivity.showMultiStatusFilterDialog() {
     }
 
     val statusDefs = listOf(
-        listOf("pending", AppStrings.pending(this), cntPending, p.amber, p.amberSoft),
+        listOf("pending", AppStrings.pending(this), cntPending, DesignSystem.statusColor(p, PinStatus.PENDING), DesignSystem.statusSoft(p, PinStatus.PENDING)),
         listOf("done", AppStrings.done(this), cntDone, p.green, p.greenSoft),
-        listOf("issue", AppStrings.issue(this), cntIssue, p.red, p.redSoft)
+        listOf("issue", AppStrings.issue(this), cntIssue, DesignSystem.statusColor(p, PinStatus.ISSUE), DesignSystem.statusSoft(p, PinStatus.ISSUE))
     )
     statusDefs.forEachIndexed { idx, def ->
         val key = def[0] as String

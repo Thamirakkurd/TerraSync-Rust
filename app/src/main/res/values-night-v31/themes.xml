@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.TerraSync" parent="Theme.Material3.Light.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarDividerColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:windowTranslucentStatus">false</item>
+        <item name="android:windowTranslucentNavigation">false</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <!-- Start screen (Android 12+): app background, the pin on the icon's dark green. -->
+        <item name="android:windowBackground">@color/ts_window_background</item>
+        <item name="android:windowSplashScreenBackground">#161715</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_app_icon_fg</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#123526</item>
+    </style>
+</resources>

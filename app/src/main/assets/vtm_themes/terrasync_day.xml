@@ -813,7 +813,7 @@
                 <m v="fire_station" zoom-min="17">
                     <symbol src="assets:symbols/amenity/firestation3.svg" />
                 </m>
-                <m v="place_of_worship" zoom-min="15">
+                <m v="place_of_worship" zoom-min="15" select="first">
                     <m k="denomination|religion" v="buddhist">
                         <symbol src="assets:symbols/place_of_worship/buddhist.svg" />
                     </m>

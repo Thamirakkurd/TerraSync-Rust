@@ -76,7 +76,7 @@ internal fun MainActivity.showMapLayersSheet() {
                             DevicePrefs.setMapStyleMode(this@showMapLayersSheet, mode)
                             applyMapChromeTheme()
                             loadMapStyle()
-                            Toast.makeText(this@showMapLayersSheet, modeTitle, Toast.LENGTH_SHORT).show()
+                            AppToast.show(this@showMapLayersSheet, modeTitle)
                         }
                     }
                 }

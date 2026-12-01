@@ -29,14 +29,15 @@ enum class AppLanguage(val id: String, val label: String, val isRtl: Boolean) {
 
 enum class MapLabelLanguage(val id: String, val label: String, val subtitle: String) {
     BILINGUAL("bilingual", "Bilingual", "English + Kurdish / Arabic"),
-    ENGLISH("en", "English", "Latin / English labels"),
-    KURDISH("ku", "Kurdish", "Kurdish script with fallback"),
-    ARABIC("ar", "Arabic", "Arabic script with fallback"),
-    LOCAL("local", "Local", "Native OSM tag names");
+    ENGLISH("en", "English", "English names where the map has them"),
+    KURDISH("ku", "Kurdish", "Kurdish names where the map has them"),
+    ARABIC("ar", "Arabic", "Arabic names where the map has them"),
+    LOCAL("local", "Local", "Names as they are written locally");
 
     companion object {
+        /** "Bilingual" (old setting) shows local names, as it always did on the offline map. */
         fun fromId(id: String?): MapLabelLanguage =
-            entries.firstOrNull { it.id == id } ?: BILINGUAL
+            entries.firstOrNull { it.id == id && it != BILINGUAL } ?: LOCAL
     }
 }
 
@@ -162,6 +163,19 @@ object DevicePrefs {
         val deviceModel = if (mdl.startsWith(mfg, ignoreCase = true)) mdl else "$mfg $mdl".trim()
         val custom = getCustomName(ctx)
         return if (custom.isNotBlank()) "$custom ($deviceModel • #$id)" else "$deviceModel • #$id"
+    }
+
+    /**
+     * A device stamp as people read it: "Supervisor (HONOR PTP-AN10 • #8AC0…)" -> "Supervisor",
+     * "HONOR PTP-AN10 • #8AC0…" -> "HONOR PTP-AN10". The full stamp stays in the data.
+     */
+    fun stampDisplayName(stamp: String): String {
+        val s = stamp.trim()
+        val paren = s.indexOf(" (")
+        if (paren > 0 && s.endsWith(")")) return s.substring(0, paren).trim()
+        val hash = s.indexOf(" • #")
+        if (hash > 0) return s.substring(0, hash).trim()
+        return s
     }
 
     fun getJoinedLayerIds(ctx: Context): Set<String> {
@@ -318,7 +332,7 @@ object DevicePrefs {
         prefs(ctx).edit().putString(KEY_APP_LANGUAGE, lang.id).apply()
 
     fun getMapLabelLanguage(ctx: Context): MapLabelLanguage =
-        MapLabelLanguage.fromId(prefs(ctx).getString(KEY_MAP_LABEL_LANGUAGE, MapLabelLanguage.BILINGUAL.id))
+        MapLabelLanguage.fromId(prefs(ctx).getString(KEY_MAP_LABEL_LANGUAGE, MapLabelLanguage.LOCAL.id))
     fun setMapLabelLanguage(ctx: Context, lang: MapLabelLanguage) =
         prefs(ctx).edit().putString(KEY_MAP_LABEL_LANGUAGE, lang.id).apply()
 

@@ -153,12 +153,8 @@ class BookmarksPageController(
                             title = AppStrings.dailyReportTitle(activity),
                             subtitle = AppStrings.dailyReportSub(activity),
                             iconRes = R.drawable.ic_report
-                        ) { folderActions.showVisibleFoldersDailyReportDialog() },
-                        SheetActionItem(
-                            title = AppStrings.nearestPendingTitle(activity),
-                            subtitle = AppStrings.nearestPendingSub(activity),
-                            iconRes = R.drawable.ic_my_location
-                        ) { searchController.jumpToNearestPendingPin() }
+                        ) { folderActions.showVisibleFoldersDailyReportDialog() }
+                        // "Nearest Pending" is on the Search page (one place).
                     )
                 )
             }
@@ -264,7 +260,7 @@ class BookmarksPageController(
             UiAnimations.attachSnappyPress(this)
             setOnClickListener {
                 if (selectedFolderIds.size < 2) {
-                    Toast.makeText(activity, "Select at least 2 folders to combine", Toast.LENGTH_SHORT).show()
+                    AppToast.show(activity, "Select at least 2 folders to combine")
                     return@setOnClickListener
                 }
                 folderActions.showCombineFoldersDialog(selectedFolderIds.toSet()) {
@@ -794,7 +790,8 @@ class BookmarksPageController(
                     textSize = 15.5f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(txtPrimary)
-                    maxLines = 1
+                    // Two lines: folders often differ only at the end ("… - Team 1", "… - Team 2").
+                    maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 })
@@ -844,9 +841,9 @@ class BookmarksPageController(
                     }
                     appendColoredStat("✓$doneCnt", p.green)
                     sb.append("  ")
-                    appendColoredStat("•$pendingCnt", p.amber)
+                    appendColoredStat("•$pendingCnt", DesignSystem.statusColor(p, PinStatus.PENDING))
                     sb.append("  ")
-                    appendColoredStat("!$issueCnt", p.red)
+                    appendColoredStat("!$issueCnt", DesignSystem.statusColor(p, PinStatus.ISSUE))
                     text = sb
                     textSize = 12.5f
                     setTextColor(txtSub)
@@ -869,11 +866,11 @@ class BookmarksPageController(
                         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, doneCnt.toFloat())
                     })
                     if (pendingCnt > 0) bar.addView(View(activity).apply {
-                        setBackgroundColor(p.amber)
+                        setBackgroundColor(DesignSystem.statusColor(p, PinStatus.PENDING))
                         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, pendingCnt.toFloat())
                     })
                     if (issueCnt > 0) bar.addView(View(activity).apply {
-                        setBackgroundColor(p.red)
+                        setBackgroundColor(DesignSystem.statusColor(p, PinStatus.ISSUE))
                         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, issueCnt.toFloat())
                     })
                     infoCol.addView(bar)
@@ -1246,11 +1243,7 @@ class BookmarksPageController(
                                     checkedBadge = isPinned
                                 ) {
                                     val nowPinned = DevicePrefs.toggleLayerPinned(activity, layer.id)
-                                    Toast.makeText(
-                                        activity,
-                                        if (nowPinned) "Pinned & protected \"${layer.name}\"" else "Unpinned \"${layer.name}\"",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    AppToast.show(activity, if (nowPinned) "Pinned & protected \"${layer.name}\"" else "Unpinned \"${layer.name}\"")
                                     renderFoldersOrSearch(etFolderSearch.text?.toString() ?: "")
                                 })
 
@@ -1282,11 +1275,7 @@ class BookmarksPageController(
                                     ) {
                                         team.toggleSharing(layer) {
                                             val on = team.isSharing(layer.id)
-                                            Toast.makeText(
-                                                activity,
-                                                if (on) "Sharing your live location with \"${layer.name}\"" else "Stopped sharing with \"${layer.name}\"",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
+                                            AppToast.show(activity, if (on) "Sharing your live location with \"${layer.name}\"" else "Stopped sharing with \"${layer.name}\"")
                                         }
                                     }
                                     )
@@ -1311,7 +1300,7 @@ class BookmarksPageController(
                                         iconRes = R.drawable.ic_close
                                     ) {
                                         if (isPinned) {
-                                            Toast.makeText(activity, "Folder is pinned. Unpin it first to leave.", Toast.LENGTH_LONG).show()
+                                            AppToast.show(activity, "Folder is pinned. Unpin it first to leave.", long = true)
                                         } else {
                                             val leftPinIds = viewModel.folderSnapshot.pinsByLayerId[layer.id]?.map { it.id }.orEmpty()
                                             val wasSharing = DevicePrefs.getLiveShareLayerIds(activity).contains(layer.id)
@@ -1322,7 +1311,7 @@ class BookmarksPageController(
                                                 LiveLocationService.sync(activity)
                                             }
                                             refreshJoinedSync()
-                                            Toast.makeText(activity, "Left \"${layer.name}\"", Toast.LENGTH_SHORT).show()
+                                            AppToast.show(activity, "Left \"${layer.name}\"")
                                         }
                                     })
                                 }
@@ -1353,7 +1342,7 @@ class BookmarksPageController(
                                         setOnClickListener {
                                             dismissSheet()
                                             if (isPinned) {
-                                                Toast.makeText(activity, "Folder is pinned. Unpin it first to delete.", Toast.LENGTH_LONG).show()
+                                                AppToast.show(activity, "Folder is pinned. Unpin it first to delete.", long = true)
                                             } else if (isLocal) {
                                                 val freshCount = viewModel.folderSnapshot.pinsByLayerId[layer.id]?.size ?: 0
                                                 folderActions.showDeleteLocalDialog(layer, freshCount)

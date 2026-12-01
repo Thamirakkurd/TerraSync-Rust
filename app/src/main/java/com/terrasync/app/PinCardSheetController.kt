@@ -67,7 +67,7 @@ class PinCardSheetController(
             repository.restorePinStatusSnapshot(snap, notifySyncError)
             val prevStatusKey = PinStatus.fromRaw(snap.status).key
             renderMapData()
-            Toast.makeText(activity, AppStrings.undone(activity), Toast.LENGTH_SHORT).show()
+            AppToast.show(activity, AppStrings.undone(activity))
         }
     }
 
@@ -318,7 +318,7 @@ class PinCardSheetController(
                     newTint = if (starred) null else p.iconMuted,
                     clearTint = starred
                 )
-                Toast.makeText(activity, if (starred) "Starred" else "Unstarred", Toast.LENGTH_SHORT).show()
+                AppToast.show(activity, if (starred) "Starred" else "Unstarred")
             }
         })
 
@@ -547,11 +547,7 @@ class PinCardSheetController(
             UiAnimations.animateScalePop(tile, 0.94f, 160L)
             updateSentToggleUi()
             renderMapData()
-            Toast.makeText(
-                activity,
-                if (localSent) "Marked sent (local only)" else "Removed sent mark",
-                Toast.LENGTH_SHORT
-            ).show()
+            AppToast.show(activity, if (localSent) "Marked sent (local only)" else "Removed sent mark")
             if (localSent && viewModel.hideSentPins) hideInScreenSheet()
         }
         sheetContent.addView(actionRow)
@@ -637,7 +633,7 @@ class PinCardSheetController(
                 UiAnimations.attachSpringTouch(this)
                 setOnClickListener {
                     if (clipVal.isBlank()) {
-                        Toast.makeText(activity, "No description to copy", Toast.LENGTH_SHORT).show()
+                        AppToast.show(activity, "No description to copy")
                     } else {
                         copyToClipboard(label, clipVal)
                     }
@@ -710,7 +706,7 @@ class PinCardSheetController(
                                         val updated = repository.deletePinHistoryEntry(pin, idx, notifySyncError)
                                         renderSelectedMarker()
                                         showPinCard(updated, animateSwap = true)
-                                        Toast.makeText(activity, "Edit deleted — pin kept", Toast.LENGTH_SHORT).show()
+                                        AppToast.show(activity, "Edit deleted — pin kept")
                                     }
                                     .setNegativeButton("Cancel", null)
                                     .create(),
@@ -763,7 +759,7 @@ class PinCardSheetController(
                                 val updated = repository.resetPinStatus(pin, notifySyncError)
                                 renderSelectedMarker()
                                 showPinCard(updated, animateSwap = true)
-                                Toast.makeText(activity, "Status reset to Pending", Toast.LENGTH_SHORT).show()
+                                AppToast.show(activity, "Status reset to Pending")
                             }
                             .setNegativeButton("Cancel", null)
                             .create(),

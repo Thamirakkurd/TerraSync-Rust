@@ -28,7 +28,7 @@ object AppStrings {
     fun about(ctx: Context) = tr(ctx, "About TerraSync", "دەربارەی TerraSync", "دەربارەی TerraSync", "حول TerraSync")
 
     // Settings Sections
-    fun secMapShaders(ctx: Context) = tr(ctx, "Map & Shaders", "نەخشە و شێدەرەکان", "نەخشە و شێدەر", "الخريطة والتضاريس")
+    fun secMapShaders(ctx: Context) = tr(ctx, "Map", "نەخشە", "نەخشە", "الخريطة")
     fun secLanguageLabels(ctx: Context) = tr(ctx, "Language & Labels", "زمان و ناوەکان", "زمان و ناڤ", "اللغة والتسميات")
     fun secNavigationRouting(ctx: Context) = tr(ctx, "Navigation & Routing", "ڕێنمایی و ڕێگا", "ڕێنیشاندان و ڕێک", "الملاحة والتوجيه")
     fun secFieldDataSync(ctx: Context) = tr(ctx, "Field Data & Sync", "داتای مەیدانی و هاوکاتکردن", "داتایێن مەیدانی و هەڤدەمکرن", "البيانات الميدانية والمزامنة")
@@ -61,9 +61,9 @@ object AppStrings {
     fun satelliteHybridSub(ctx: Context) = tr(ctx, "Aerial imagery + roads", "وێنەی ئاسمانی + ڕێگا", "وێنێن ئاسمانی + ڕێک", "تصوير جوي + طرق")
     fun visualOverlays(ctx: Context) = tr(ctx, "Visual Overlays", "چینە بینراوەکان", "تەبەقێن زێدە", "طبقات العرض")
     fun mountainHillshading(ctx: Context) = tr(ctx, "Mountain Hillshading", "سێبەری شاخەکان", "سیبەرا چیایان", "تظليل التضاريس")
-    fun mountainHillshadingSub(ctx: Context) = tr(ctx, "Organic terrain relief shading", "سێبەری بەرزی و نزمی زەوی", "سیبەرا بلنداهی و نزمیا عەردی", "تظليل طبيعي للتضاريس")
+    fun mountainHillshadingSub(ctx: Context) = tr(ctx, "Shaded hills and mountains", "سێبەری بەرزی و نزمی زەوی", "سیبەرا بلنداهی و نزمیا عەردی", "تظليل طبيعي للتضاريس")
     fun buildings3d(ctx: Context) = tr(ctx, "3D Buildings", "بینای سێ ڕەهەندی", "ئاڤاهیێن 3D", "مباني ثلاثية الأبعاد")
-    fun buildings3dSub(ctx: Context) = tr(ctx, "Extruded building footprints in urban areas", "شێوەی سێ ڕەهەندی بیناکان", "ئاڤاهیێن ب شێوازێ 3D ل باژێڕان", "مجسمات المباني في المناطق الحضرية")
+    fun buildings3dSub(ctx: Context) = tr(ctx, "Buildings shown in 3D in towns", "شێوەی سێ ڕەهەندی بیناکان", "ئاڤاهیێن ب شێوازێ 3D ل باژێڕان", "مجسمات المباني في المناطق الحضرية")
     fun elevationContours(ctx: Context) = tr(ctx, "Elevation Contour Lines", "هێڵەکانی بەرزی", "هێلێن بلنداهیێ", "خطوط الكنتور")
     fun elevationContoursSub(ctx: Context) = tr(ctx, "100 m / 500 m / 1000 m contour lines & labels", "هێڵی بەرزی ١٠٠ / ٥٠٠ / ١٠٠٠ م", "هێلێن بلنداهیێ 100 / 500 / 1000 م", "خطوط ارتفاع 100 / 500 / 1000 م")
 
@@ -309,18 +309,18 @@ object AppStrings {
     fun hillshadeIntensityTitle(ctx: Context) = tr(ctx, "Hillshading Intensity", "بڕی سێبەری شاخەکان", "ڕێژەیا سیبەرا چیایان", "شدة تظليل التضاريس")
     fun hillshadeIntensitySub(ctx: Context) = tr(ctx, "Adjust relief depth for sunlight readability", "ڕێکخستنی قووڵی بەرزی و نزمی بۆ خوێندنەوە لە تیشکی خۆردا", "ڕێکخستنا کووراتیا عەردی بو خویندنا ب ڕۆژ", "اضبط عمق التضاريس لوضوح القراءة تحت الشمس")
     fun mapPinStyleTitle(ctx: Context) = tr(ctx, "Map Pin Style", "شێوازی نیشانەکانی نەخشە", "شێوازێ نیشانێن نەخشەی", "نمط دبابيس الخريطة")
-    fun mapPinStyleSub(ctx: Context) = tr(ctx, "Switch instantly between white Concept Droplet rings and Classic Teardrop pins", "گۆڕینی خێرا لە نێوان ئەڵقەی Concept Droplet و نیشانەی کلاسیک", "گوهارتنا بلەز دناڤبەرا Concept Droplet و نیشانێن کلاسیک", "تبديل فوري بين حلقات Concept Droplet والدبابيس الكلاسيكية")
+    fun mapPinStyleSub(ctx: Context) = tr(ctx, "How pins look on the map", "شێوەی نیشانەکان لەسەر نەخشە", "شێوەیێ نیشانان لسەر نەخشەی", "شكل النقاط على الخريطة")
     fun showZoomButtonsTitle(ctx: Context) = tr(ctx, "Show Zoom Buttons", "پیشاندانی دوگمەی نزیککردنەوە", "نیشاندانا دوگمێن نێزیککرنێ", "إظهار أزرار التكبير")
-    fun showZoomButtonsSub(ctx: Context) = tr(ctx, "Show slim frosted + / − pill above the right-side map arc (pinch zoom always active)", "پیشاندانی دوگمەی باریکی + / − لەسەر نەخشە (نزیککردنەوە بە دوو پەنجە هەمیشە چالاکە)", "نیشاندانا + / − لسەر نەخشەی (نێزیککرن ب دوو تبلان هەردەم کارا یە)", "إظهار زر + / − فوق قوس الخريطة الأيمن")
+    fun showZoomButtonsSub(ctx: Context) = tr(ctx, "Show + and − buttons on the map (two-finger zoom always works)", "پیشاندانی دوگمەی باریکی + / − لەسەر نەخشە (نزیککردنەوە بە دوو پەنجە هەمیشە چالاکە)", "نیشاندانا + / − لسەر نەخشەی (نێزیککرن ب دوو تبلان هەردەم کارا یە)", "إظهار زرّي + و − على الخريطة (التكبير بإصبعين يعمل دائماً)")
     fun mapScaleBarTitle(ctx: Context) = tr(ctx, "Map Scale Bar", "پێوەری دووری نەخشە", "پیڤەرێ دووراتیا نەخشەی", "شريط مقياس الخريطة")
     fun mapScaleBarSub(ctx: Context) = tr(ctx, "Metric (m / km) or imperial distance reference on canvas", "پێوانەی دووری مەتری (م / کم) یان ئیمپریال لەسەر نەخشە", "پیڤەرێ دووراتیا مەتری (م / کم) یان ئیمپریال لسەر نەخشەی", "مرجع المسافة المتري (م / كم) أو الإمبراطوري")
     fun clusterDensePinsTitle(ctx: Context) = tr(ctx, "Cluster Dense Pins", "کۆکردنەوەی نیشانە چڕەکان", "کومکرنا نیشانێن چڕ", "تجميع النقاط المتقاربة")
-    fun clusterDensePinsSub(ctx: Context) = tr(ctx, "Group nearby pins into count badges when zoomed out for clearer overview panning", "کۆکردنەوەی نیشانە نزیکەکان لە کاتی دوورخستنەوەی نەخشە بۆ بینینێکی ڕوونتر", "کومکرنا نیشانێن نێزیک دەمێ دوورخستنێ بو دیتنەکا پاقژتر", "تجميع النقاط المتقاربة في شارات عدد عند التصغير")
+    fun clusterDensePinsSub(ctx: Context) = tr(ctx, "When zoomed out, show nearby pins as one circle with a number", "کۆکردنەوەی نیشانە نزیکەکان لە کاتی دوورخستنەوەی نەخشە بۆ بینینێکی ڕوونتر", "کومکرنا نیشانێن نێزیک دەمێ دوورخستنێ بو دیتنەکا پاقژتر", "تجميع النقاط المتقاربة في شارات عدد عند التصغير")
 
     // About & Sync Status Localization (#REC-24)
     fun aboutTagline(ctx: Context) = tr(
         ctx,
-        "Minimalist field mapping built with Organic Maps-inspired cartography: shaded relief, elevation contours, multilingual English/Kurdish/Arabic labels, Valhalla + embedded offline turn-by-turn routing, status-preserving KML/KMZ round-tripping, Firebase sync, and Android Auto support.",
+        "Field mapping that works offline: downloaded maps with their roads, turn-by-turn navigation, pins with Pending / Done / Issue, KML/KMZ and Excel import and export, cloud folders shared with your team, and Android Auto.",
         "نەخشەکێشانی مەیدانی سادە و خێرا: سێبەری شاخەکان، هێڵەکانی بەرزی، ناوی فرەزمانی کوردی/عەرەبی/ئینگلیزی، ڕێنمایی ئۆفلاین و ئۆنلاین، هاوردە و هەناردەی KML/KMZ، هاوکاتکردنی هەور و پشتگیری Android Auto.",
         "نەخشەکێشانا مەیدانی یا سادە و بلەز: سیبەرا چیایان، هێلێن بلنداهیێ، ناڤێن فرەزمان، ڕێنیشاندانا ئۆفلاین و ئۆنلاین، KML/KMZ، هەڤدەمکرنا عەوری و Android Auto.",
         "خرائط ميدانية خفيفة بدقة عالية: تظليل التضاريس، خطوط الكنتور، تسميات متعددة اللغات، توجيه دون اتصال، استيراد وتصدير KML/KMZ، مزامنة سحابية ودعم Android Auto."
@@ -385,7 +385,7 @@ object AppStrings {
     fun joinByCodeTitle(ctx: Context) = tr(ctx, "Join Folder by Share Code", "پەیوەستبوون بە فۆڵدەر بە کۆد", "بەشداربوون ب کۆدێ هەڤپشک", "الانضمام لمجلد برمز المشاركة")
     fun joinByCodeSub(ctx: Context) = tr(ctx, "Sync a live shared team folder", "هاوکاتکردنی فۆڵدەرێکی هاوبەشی تیم", "هەڤدەمکرنا فۆڵدەرەکێ هەڤپشکێ تیمێ", "مزامنة مجلد فريق مشترك مباشر")
     fun combineFoldersTitle(ctx: Context) = tr(ctx, "Combine Folders into One", "تێکەڵکردنی فۆڵدەرەکان", "تێکەلکرنا فۆڵدەران د ئێکێ دا", "دمج المجلدات في مجلد واحد")
-    fun combineFoldersSub(ctx: Context) = tr(ctx, "Merge multiple folders with smart dedup", "تێکەڵکردنی چەند فۆڵدەرێک بێ دووبارەبوون", "تێکەلکرنا چەند فۆڵدەران بێ دووبارەبوون", "دمج عدة مجلدات مع إزالة التكرار")
+    fun combineFoldersSub(ctx: Context) = tr(ctx, "Merge several folders into one, without duplicates", "تێکەڵکردنی چەند فۆڵدەرێک بێ دووبارەبوون", "تێکەلکرنا چەند فۆڵدەران بێ دووبارەبوون", "دمج عدة مجلدات مع إزالة التكرار")
     fun dailyReportTitle(ctx: Context) = tr(ctx, "Daily Report (Visible Folders)", "ڕاپۆرتی ڕۆژانە (فۆڵدەرە دیارەکان)", "ڕاپۆرتا ڕۆژانە (فۆڵدەرێن دیار)", "التقرير اليومي (المجلدات الظاهرة)")
     fun dailyReportSub(ctx: Context) = tr(ctx, "Generate WhatsApp / Telegram field summary", "دروستکردنی پوختەی ڕۆژانە بۆ واتسئەپ و تێلیگرام", "دروستکرنا کورتیا ڕۆژانە بو واتسئەپ و تێلیگرام", "إنشاء ملخص ميداني لواتساب وتيليجرام")
     fun nearestPendingTitle(ctx: Context) = tr(ctx, "Nearest Pending Pin", "نزیکترین نیشانەی چاوەڕوانکراو", "نێزیکترین نیشانا چاڤەڕێکری", "أقرب نقطة معلقة")
@@ -449,7 +449,7 @@ object AppStrings {
     fun speedUnitsTitle(ctx: Context) = tr(ctx, "Speed & Distance Units", "یەکەی خێرایی و دووری", "یەکەیا لەزاتی و دووراتیێ", "وحدات السرعة والمسافة")
     fun speedUnitsSub(ctx: Context) = tr(ctx, "Applies to Speed HUD, scale bar, ruler, and distances", "بۆ پێوەری خێرایی، ڕاستە و دوورییەکان", "بو پیڤەرێ لەزاتیێ و دووراتیان", "ينطبق على عداد السرعة والمقياس والمسافات")
     fun liveSpeedHudTitle(ctx: Context) = tr(ctx, "Live Speed HUD", "پیشاندانی خێرایی ڕاستەوخۆ", "نیشاندانا لەزاتیا ڕاستەوخۆ", "عداد السرعة المباشر")
-    fun liveSpeedHudSub(ctx: Context) = tr(ctx, "Tabular speedometer readout while driving or navigating", "پیشاندانی خێرایی لە کاتی لێخوڕیندا", "نیشاندانا لەزاتیێ دەمێ شۆفێریێ", "عرض السرعة أثناء القيادة أو الملاحة")
+    fun liveSpeedHudSub(ctx: Context) = tr(ctx, "Show your speed while driving or navigating", "پیشاندانی خێرایی لە کاتی لێخوڕیندا", "نیشاندانا لەزاتیێ دەمێ شۆفێریێ", "عرض السرعة أثناء القيادة أو الملاحة")
     fun autoFollowGpsTitle(ctx: Context) = tr(ctx, "Auto-Follow Live GPS", "شوێنکەوتنی خۆکاری GPS", "دویڤچوونا ئۆتۆماتیکیا GPS", "التتبع التلقائي للموقع")
     fun autoFollowGpsSub(ctx: Context) = tr(ctx, "Keep map centered on GPS arrow while moving", "نەخشە لەسەر شوێنەکەت بهێڵەرەوە لە کاتی جووڵەدا", "نەخشەی لسەر جهێ تە بهێلە دەمێ لڤینێ", "إبقاء الخريطة متمركزة على موقعك أثناء الحركة")
     fun voicePromptsTitle(ctx: Context) = tr(ctx, "Turn-by-Turn Voice Prompts", "ڕێنمایی دەنگی ڕێگا", "ڕێنیشاندانا دەنگی یا ڕێکێ", "التوجيه الصوتي خطوة بخطوة")
@@ -457,10 +457,10 @@ object AppStrings {
     fun keepScreenAwakeTitle(ctx: Context) = tr(ctx, "Keep Screen Awake", "شاشە بە کراوەیی بهێڵەرەوە", "شاشەی ڤەکری بهێلە", "إبقاء الشاشة مضاءة")
     fun keepScreenAwakeSub(ctx: Context) = tr(ctx, "Prevent display sleep during field surveys", "ڕێگرتن لە کوژانەوەی شاشە لە کاتی کاری مەیدانیدا", "ڕێگریکرن ژ ڤەمراندنا شاشەی دەمێ کارێ مەیدانی", "منع انطفاء الشاشة أثناء العمل الميداني")
     fun showBookmarkTitlesTitle(ctx: Context) = tr(ctx, "Show Bookmark Titles on Map", "پیشاندانی ناوی نیشانەکان لەسەر نەخشە", "نیشاندانا ناڤێن نیشانان لسەر نەخشەی", "إظهار عناوين النقاط على الخريطة")
-    fun showBookmarkTitlesSub(ctx: Context) = tr(ctx, "Display non-overlapping pin names beneath teardrop pins", "ناوی نیشانەکان لە ژێر ئایکۆنەکان پیشان دەدات", "ناڤێن نیشانان ل ژێر ئایکۆنان نیشان ددەت", "عرض أسماء النقاط أسفل الدبابيس دون تداخل")
+    fun showBookmarkTitlesSub(ctx: Context) = tr(ctx, "Show each pin's name under it", "ناوی نیشانەکان لە ژێر ئایکۆنەکان پیشان دەدات", "ناڤێن نیشانان ل ژێر ئایکۆنان نیشان ددەت", "عرض أسماء النقاط أسفل الدبابيس دون تداخل")
     fun quickMapToolsTitle(ctx: Context) = tr(ctx, "Quick Map Tools", "ئامرازە خێراکانی نەخشە", "ئامرازێن بلەز یێن نەخشەی", "أدوات الخريطة السريعة")
     fun quickMapToolsSub(ctx: Context) = tr(ctx, "Show Lasso circle-select tool on the map", "پیشاندانی ئامرازی بازنەیی لاسۆ لەسەر نەخشە", "نیشاندانا ئامرازێ لاسۆ لسەر نەخشەی", "إظهار أداة التحديد الدائري (لاسو) على الخريطة")
-    fun firebaseSyncTitle(ctx: Context) = tr(ctx, "Firebase Sync & KoboToolbox / KML", "هاوکاتکردنی هەور و KML / Excel", "هەڤدەمکرنا عەوری و KML / Excel", "مزامنة السحابة و KML / Excel")
+    fun firebaseSyncTitle(ctx: Context) = tr(ctx, "Cloud sync", "هاوکاتکردنی هەور", "هەڤدەمکرنا عەوری", "مزامنة السحابة")
     fun cloudLiveConnected(ctx: Context) = tr(ctx, "Cloud live connected", "هەور ڕاستەوخۆ پەیوەستە", "عەور ڕاستەوخۆ گرێدایە", "السحابة متصلة مباشرة")
     fun offlineCacheActive(ctx: Context) = tr(ctx, "Offline cache active", "کاشی ئۆفلاین چالاکە", "کاشێ ئۆفلاین کارایە", "الذاكرة المحلية نشطة")
     fun importKmlBtn(ctx: Context) = tr(ctx, "Import File", "هاوردەکردن", "ئینان", "استيراد")
@@ -566,6 +566,10 @@ object AppStrings {
         ctx, if (n == 1) "1 map downloaded" else "$n maps downloaded", "$n نەخشە داگیراوە", "$n نەخشە هاتینە داگرتن", "تم تنزيل $n خرائط"
     )
     fun noMapsSummary(ctx: Context) = tr(ctx, "No map downloaded yet", "هێشتا هیچ نەخشەیەک دانەگیراوە", "هێشتا چ نەخشە نەهاتینە داگرتن", "لم يتم تنزيل أي خريطة بعد")
+
+    fun alreadyThere(ctx: Context) = tr(
+        ctx, "You're already there", "تۆ لەوێیت", "تو یێ ل وێرێ", "أنت هناك بالفعل"
+    )
 
     // Big downloads and the first start
     fun mapBigDownloadTitle(ctx: Context, name: String, size: String) = tr(

@@ -256,19 +256,15 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
         if (uri == null) return@registerForActivityResult
-        Toast.makeText(this, "Creating TerraSync backup...", Toast.LENGTH_SHORT).show()
+        AppToast.show(this, "Creating TerraSync backup...")
         AppExecutors.batchIoExecutor.execute {
             val res = BackupManager.exportToUri(applicationContext, uri, getInstalledVersionName())
             AppExecutors.postMain {
                 if (isFinishing || isDestroyed) return@postMain
                 res.onSuccess { s ->
-                    Toast.makeText(
-                        this,
-                        "Backup saved (${s.layerCount} folders, ${s.pinCount} pins)",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    AppToast.show(this, "Backup saved (${s.layerCount} folders, ${s.pinCount} pins)", long = true)
                 }.onFailure { e ->
-                    Toast.makeText(this, e.message ?: "Backup failed", Toast.LENGTH_LONG).show()
+                    AppToast.show(this, e.message ?: "Backup failed", long = true)
                 }
             }
         }
@@ -283,7 +279,7 @@ class MainActivity : AppCompatActivity() {
             AppExecutors.postMain {
                 if (isFinishing || isDestroyed) return@postMain
                 inspect.onFailure { e ->
-                    Toast.makeText(this, e.message ?: "Invalid backup file", Toast.LENGTH_LONG).show()
+                    AppToast.show(this, e.message ?: "Invalid backup file", long = true)
                 }.onSuccess { info ->
                     val dateStr = if (info.exportedAt > 0L) {
                         java.text.SimpleDateFormat("dd MMM yyyy HH:mm", java.util.Locale.US)
@@ -296,7 +292,7 @@ class MainActivity : AppCompatActivity() {
                         themedDialogBuilder("Restore TerraSync Backup?")
                             .setMessage("Backup from $dateStr (v${info.appVersion})\n$counts\n\nThis will replace current local folders and settings.")
                             .setPositiveButton("Restore") { _, _ ->
-                                Toast.makeText(this, "Restoring backup...", Toast.LENGTH_SHORT).show()
+                                AppToast.show(this, "Restoring backup...")
                                 AppExecutors.batchIoExecutor.execute {
                                     val res = BackupManager.restoreFromUri(applicationContext, uri)
                                     AppExecutors.postMain {
@@ -322,13 +318,9 @@ class MainActivity : AppCompatActivity() {
                                             repository.refreshJoinedSync()
                                             repository.applyMergedFolders()
                                             renderMapData()
-                                            Toast.makeText(
-                                                this,
-                                                "Restored ${restored.layerCount} folders & ${restored.pinCount} pins",
-                                                Toast.LENGTH_LONG
-                                            ).show()
+                                            AppToast.show(this, "Restored ${restored.layerCount} folders & ${restored.pinCount} pins", long = true)
                                         }.onFailure { e ->
-                                            Toast.makeText(this, e.message ?: "Restore failed", Toast.LENGTH_LONG).show()
+                                            AppToast.show(this, e.message ?: "Restore failed", long = true)
                                         }
                                     }
                                 }
@@ -344,12 +336,12 @@ class MainActivity : AppCompatActivity() {
 
     internal fun launchExportBackup() {
         runCatching { backupCreateLauncher.launch(BackupManager.suggestedFileName()) }
-            .onFailure { Toast.makeText(this, "Could not open file saver", Toast.LENGTH_SHORT).show() }
+            .onFailure { AppToast.show(this, "Could not open file saver") }
     }
 
     internal fun launchRestoreBackup() {
         runCatching { backupRestoreLauncher.launch(arrayOf("*/*")) }
-            .onFailure { Toast.makeText(this, "Could not open file picker", Toast.LENGTH_SHORT).show() }
+            .onFailure { AppToast.show(this, "Could not open file picker") }
     }
 
     private val locPermLauncher = registerForActivityResult(
@@ -368,7 +360,7 @@ class MainActivity : AppCompatActivity() {
             if (::navigationController.isInitialized) navigationController.handleLocationPermissionGranted()
         } else {
             if (::navigationController.isInitialized) navigationController.onLocationPermissionDenied()
-            Toast.makeText(this, "Location permission denied", Toast.LENGTH_SHORT).show()
+            AppToast.show(this, "Location permission denied")
         }
     }
 
@@ -440,7 +432,7 @@ class MainActivity : AppCompatActivity() {
         }
         LocalFolderStore.onWriteError = { err ->
             AppExecutors.postMain {
-                if (!isFinishing && !isDestroyed) Toast.makeText(this, "Local save failed: $err", Toast.LENGTH_LONG).show()
+                if (!isFinishing && !isDestroyed) AppToast.show(this, "Local save failed: $err", long = true)
             }
         }
         LocalFolderStore.preloadAsync(applicationContext) {
@@ -1028,10 +1020,11 @@ class MainActivity : AppCompatActivity() {
         mapDownloadCard = MapDownloadCard(
             context = this,
             root = findViewById(R.id.rootContainer),
+            bottomDock = findViewById(R.id.bottomDock),
             store = regionMaps,
             getCenter = { mapBackend?.getCenterLatLng() },
             getZoom = { mapBackend?.getZoom() },
-            shouldHide = { mapStyleMode == MapStyleMode.SATELLITE || activeNavRoute != null },
+            shouldHide = { mapStyleMode == MapStyleMode.SATELLITE || activeNavRoute != null || isRulerMode || isLassoMode },
             isDark = { isDarkMapUi() },
             ensureNotificationPermission = ::ensureNotificationPermissionForDownloads,
             themedDialogBuilder = ::themedDialogBuilder,
@@ -1186,19 +1179,19 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Save & Continue", null)
             .setNegativeButton("Skip for now") { _, _ ->
                 DevicePrefs.setOperatorSetupDone(this, true)
-                Toast.makeText(this, "You can set your stamp anytime in Settings → Field Data & Sync", Toast.LENGTH_SHORT).show()
+                AppToast.show(this, "You can set your stamp anytime in Settings → Field Data & Sync")
             }
             .create()
 
         fun trySave() {
             val entered = etName.text.toString().trim()
             if (entered.isBlank()) {
-                Toast.makeText(this, "Please enter your operator or team name (or tap Skip)", Toast.LENGTH_SHORT).show()
+                AppToast.show(this, "Please enter your operator or team name (or tap Skip)")
                 return
             }
             DevicePrefs.setCustomName(this, entered)
             DevicePrefs.setOperatorSetupDone(this, true)
-            Toast.makeText(this, "Field Stamp set: ${DevicePrefs.getDeviceStamp(this)}", Toast.LENGTH_SHORT).show()
+            AppToast.show(this, "Field Stamp set: ${DevicePrefs.getDeviceStamp(this)}")
             dlg.dismiss()
         }
 
@@ -1782,7 +1775,7 @@ class MainActivity : AppCompatActivity() {
             val pendingPart = if (pendingUploads > 0) AppStrings.pendingUploadCount(this, pendingUploads) else AppStrings.allSynced(this)
             val localCnt = layers.count { LocalFolderStore.isLocalLayerId(it.id) }
             val cloudCnt = layers.size - localCnt
-            Toast.makeText(this, "$state • $pendingPart • $cloudCnt cloud, $localCnt local • ${pins.size} bookmarks", Toast.LENGTH_SHORT).show()
+            AppToast.show(this, "$state • $pendingPart • $cloudCnt cloud, $localCnt local • ${pins.size} bookmarks")
         }
 
         btnCompass.setOnClickListener {
@@ -1807,7 +1800,7 @@ class MainActivity : AppCompatActivity() {
             updateSentToggleUi()
             updateFilterIconTint()
             renderMapData()
-            Toast.makeText(this, AppStrings.showingAllPins(this), Toast.LENGTH_SHORT).show()
+            AppToast.show(this, AppStrings.showingAllPins(this))
         }
         btnLasso.setOnClickListener { toggleLassoMode(!isLassoMode) }
         btnLassoModeToggle.setOnClickListener { mapToolsController.toggleLassoMoveMapMode() }
@@ -1861,7 +1854,7 @@ class MainActivity : AppCompatActivity() {
                     mapBackend?.setCamera(loc.latitude, loc.longitude, 16.5, animate = true)
                 }
             } else {
-                Toast.makeText(this, "Acquiring GPS fix...", Toast.LENGTH_SHORT).show()
+                AppToast.show(this, "Acquiring GPS fix...")
             }
         }
 
@@ -2267,8 +2260,8 @@ class MainActivity : AppCompatActivity() {
         val noTeam = selectedTeamFilter.isBlank()
         val color = when {
             visibleStatuses.containsAll(ALL_STATUSES) && !hideSentPins && noTeam -> p.iconTint
-            visibleStatuses == setOf("pending") && !hideSentPins && noTeam -> p.amber
-            visibleStatuses == setOf("issue") && !hideSentPins && noTeam -> p.red
+            visibleStatuses == setOf("pending") && !hideSentPins && noTeam -> DesignSystem.statusColor(p, PinStatus.PENDING)
+            visibleStatuses == setOf("issue") && !hideSentPins && noTeam -> DesignSystem.statusColor(p, PinStatus.ISSUE)
             visibleStatuses == setOf("done") && !hideSentPins && noTeam -> p.green
             else -> p.accent
         }
@@ -2500,7 +2493,7 @@ class MainActivity : AppCompatActivity() {
     private fun notifySyncError(err: String) {
         runOnUiThread {
             if (isFinishing || isDestroyed) return@runOnUiThread
-            Toast.makeText(this, "Sync failed: $err", Toast.LENGTH_LONG).show()
+            AppToast.show(this, "Sync failed: $err", long = true)
         }
     }
 
@@ -2570,13 +2563,13 @@ class MainActivity : AppCompatActivity() {
 
     internal fun safeStartActivity(intent: Intent, fallbackMsg: String = "No app available to handle this action") {
         runCatching { startActivity(intent) }
-            .onFailure { Toast.makeText(this, fallbackMsg, Toast.LENGTH_SHORT).show() }
+            .onFailure { AppToast.show(this, fallbackMsg) }
     }
 
     internal fun copyToClipboard(label: String, value: String) {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText(label, value))
-        Toast.makeText(this, "$label copied", Toast.LENGTH_SHORT).show()
+        AppToast.show(this, "$label copied")
     }
 
     private fun collectLayerLatLngs(layerPins: List<PinItem>, layerTracks: List<TrackItem>): List<LatLng> =
@@ -2610,6 +2603,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onResume() {
+        AppToast.attach(this) { isDarkMapUi() }
         super.onResume()
         isActivityResumed = true
         UiAnimations.refreshReducedMotionCache(this)
@@ -2620,6 +2614,7 @@ class MainActivity : AppCompatActivity() {
         if (::teamLiveController.isInitialized) teamLiveController.onResume()
     }
     override fun onPause() {
+        AppToast.detach(this)
         isActivityResumed = false
         if (::performanceTestController.isInitialized) performanceTestController.onPause()
         if (::gpsController.isInitialized) gpsController.pause()

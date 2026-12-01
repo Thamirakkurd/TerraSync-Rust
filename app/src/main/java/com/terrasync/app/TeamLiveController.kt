@@ -121,7 +121,7 @@ class TeamLiveController(
         val now = System.currentTimeMillis()
         if (isActivityAlive() && now - lastErrorToastMs > 60_000L) {
             lastErrorToastMs = now
-            Toast.makeText(activity, "Team locations: $msg", Toast.LENGTH_LONG).show()
+            AppToast.show(activity, "Team locations: $msg", long = true)
         }
     }
 
@@ -155,7 +155,7 @@ class TeamLiveController(
         }
         if (!hasLocationPermission()) {
             requestLocationPermission()
-            Toast.makeText(activity, "Allow location first, then switch sharing on", Toast.LENGTH_LONG).show()
+            AppToast.show(activity, "Allow location first, then switch sharing on", long = true)
             return
         }
         val start = PinEditHistoryAudit.formatMinutes(DevicePrefs.getWorkStartMinutes(activity))
@@ -344,7 +344,7 @@ class TeamLiveController(
                         reverting = true
                         btn.isChecked = !checked
                         reverting = false
-                        Toast.makeText(activity, err ?: "Could not save", Toast.LENGTH_LONG).show()
+                        AppToast.show(activity, err ?: "Could not save", long = true)
                     }
                 }
             }

@@ -112,6 +112,17 @@ object DesignSystem {
     const val RADIUS_CARD_DP = 16
     const val GAP_DP = 8
 
+    /** Pin status colours, the same on every screen and on the map: Pending red, Done green, Issue purple. */
+    fun statusColor(p: ThemePalette, status: PinStatus): Int = when (status) {
+        PinStatus.PENDING -> Color.parseColor(if (p.isDark) "#F05252" else "#DC2626")
+        PinStatus.DONE -> p.green
+        PinStatus.ISSUE -> Color.parseColor(if (p.isDark) "#B57BEE" else "#7E22CE")
+    }
+
+    /** Light background of a status colour (chips, pills). */
+    fun statusSoft(p: ThemePalette, status: PinStatus): Int =
+        (statusColor(p, status) and 0x00FFFFFF) or 0x26000000
+
     fun palette(isDark: Boolean): ThemePalette {
         return if (isDark) {
             val canvas = Color.parseColor("#161715")

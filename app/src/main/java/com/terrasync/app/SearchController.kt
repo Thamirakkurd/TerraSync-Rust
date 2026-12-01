@@ -145,8 +145,8 @@ class BookmarkSearchAdapter(
                     UiAnimations.attachSnappyPress(this)
                     setOnClickListener { onQuickFilter?.invoke(actionKey) }
                 }
-                chipRow.addView(makeChip(AppStrings.pending(ctx), "pending", palette.amber, 6))
-                chipRow.addView(makeChip(AppStrings.issue(ctx), "issue", palette.red, 0))
+                chipRow.addView(makeChip(AppStrings.pending(ctx), "pending", DesignSystem.statusColor(palette, PinStatus.PENDING), 6))
+                chipRow.addView(makeChip(AppStrings.issue(ctx), "issue", DesignSystem.statusColor(palette, PinStatus.ISSUE), 0))
                 card.addView(chipRow)
                 SimpleVH(card)
             }
@@ -498,7 +498,7 @@ class SearchController(
         if (!gpsController.ensureLocationServiceOn()) return
         val loc = gpsController.currentLocation
         if (loc == null) {
-            Toast.makeText(activity, "Waiting for GPS fix first", Toast.LENGTH_SHORT).show()
+            AppToast.show(activity, "Waiting for GPS fix first")
             return
         }
         val snap = viewModel.folderSnapshot
@@ -545,7 +545,7 @@ class SearchController(
         }
         if (nearest == null) {
             val msg = if (teamFilter.isNotBlank()) "No pending pins for ${if (teamFilter == TEAM_FILTER_UNASSIGNED) "Unassigned" else teamFilter}!" else if (viewModel.hideSentPins) "No unsent pending pins in visible folders!" else "No pending pins in visible folders!"
-            Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show()
+            AppToast.show(activity, msg)
             return
         }
         closeFullPage()
@@ -625,7 +625,7 @@ class SearchController(
                     clip.getItemAt(0).coerceToText(activity)?.toString()?.trim().orEmpty()
                 } else ""
                 if (raw.isBlank()) {
-                    Toast.makeText(activity, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+                    AppToast.show(activity, "Clipboard is empty")
                     return@setOnClickListener
                 }
                 val normalized = buildString(raw.length) {

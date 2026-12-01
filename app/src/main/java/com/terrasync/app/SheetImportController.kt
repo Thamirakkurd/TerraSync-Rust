@@ -108,7 +108,7 @@ class SheetImportController(
         val baseName = rawDisplayName.substringBeforeLast('.').ifBlank { "Imported Sheet" }
         val isXlsx = rawDisplayName.lowercase(Locale.ROOT).endsWith(".xlsx") ||
             (activity.contentResolver.getType(uri)?.lowercase(Locale.ROOT)?.contains("spreadsheetml") == true)
-        Toast.makeText(activity, "Reading spreadsheet...", Toast.LENGTH_SHORT).show()
+        AppToast.show(activity, "Reading spreadsheet...")
 
         AppExecutors.batchIoExecutor.execute {
             val tempDir = File(activity.cacheDir, "sheet_import").apply { mkdirs() }
@@ -122,7 +122,7 @@ class SheetImportController(
 
             if (!copied) {
                 AppExecutors.postMain {
-                    Toast.makeText(activity, "Could not read selected file", Toast.LENGTH_LONG).show()
+                    AppToast.show(activity, "Could not read selected file", long = true)
                 }
                 return@execute
             }
@@ -136,7 +136,7 @@ class SheetImportController(
             if (sheets.isEmpty()) {
                 tempFile.delete()
                 AppExecutors.postMain {
-                    Toast.makeText(activity, "No readable sheets found in file", Toast.LENGTH_LONG).show()
+                    AppToast.show(activity, "No readable sheets found in file", long = true)
                 }
                 return@execute
             }
@@ -163,7 +163,7 @@ class SheetImportController(
     }
 
     private fun loadSheetAndShowMapper(wb: WorkbookSummary, sheetIdx: Int) {
-        Toast.makeText(activity, "Loading \"${wb.sheetNames[sheetIdx]}\"...", Toast.LENGTH_SHORT).show()
+        AppToast.show(activity, "Loading \"${wb.sheetNames[sheetIdx]}\"...")
         AppExecutors.batchIoExecutor.execute {
             val table = runCatching {
                 if (wb.isXlsx) readXlsxSheet(wb.tempFile, sheetIdx, wb.sheetNames[sheetIdx])
@@ -174,7 +174,7 @@ class SheetImportController(
             AppExecutors.postMain {
                 if (activity.isFinishing || activity.isDestroyed) return@postMain
                 if (table == null || table.headers.isEmpty() || table.rows.isEmpty()) {
-                    Toast.makeText(activity, "Sheet has no data rows", Toast.LENGTH_LONG).show()
+                    AppToast.show(activity, "Sheet has no data rows", long = true)
                     return@postMain
                 }
                 showColumnMapperDialog(wb.displayName, table)
@@ -607,7 +607,7 @@ class SheetImportController(
             val prefs = activity.getSharedPreferences(PREFS_PRESETS, Context.MODE_PRIVATE)
             val names = prefs.all.keys.sorted()
             if (names.isEmpty()) {
-                Toast.makeText(activity, "No saved presets yet", Toast.LENGTH_SHORT).show()
+                AppToast.show(activity, "No saved presets yet")
                 return@makeMiniChip
             }
             showThemedDialog(
@@ -639,7 +639,7 @@ class SheetImportController(
                                 if (idx >= 0 && idx !in descCols) descCols.add(idx)
                             }
                             refreshUi()
-                            Toast.makeText(activity, "Loaded preset \"${names[which]}\"", Toast.LENGTH_SHORT).show()
+                            AppToast.show(activity, "Loaded preset \"${names[which]}\"")
                         }
                     }
                     .setNegativeButton("Cancel", null)
@@ -672,7 +672,7 @@ class SheetImportController(
                         }
                         activity.getSharedPreferences(PREFS_PRESETS, Context.MODE_PRIVATE)
                             .edit().putString(pname, obj.toString()).apply()
-                        Toast.makeText(activity, "Saved preset \"$pname\"", Toast.LENGTH_SHORT).show()
+                        AppToast.show(activity, "Saved preset \"$pname\"")
                     }
                     .setNegativeButton("Cancel", null)
                     .create(),
@@ -962,7 +962,7 @@ class SheetImportController(
                             .filter { it.isNotEmpty() }
                             .distinctBy { it.lowercase(Locale.ROOT) }
                         if (parsed.isEmpty()) {
-                            Toast.makeText(activity, "Enter at least one team name", Toast.LENGTH_SHORT).show()
+                            AppToast.show(activity, "Enter at least one team name")
                             return@setPositiveButton
                         }
                         dispatchTeamNames = parsed
@@ -1116,7 +1116,7 @@ class SheetImportController(
                 } else baseName
                 val pins = buildGroupedPinSets(title).flatMap { it.second }
                 if (pins.isEmpty()) {
-                    Toast.makeText(activity, "No valid pins to export", Toast.LENGTH_SHORT).show()
+                    AppToast.show(activity, "No valid pins to export")
                     return@setOnClickListener
                 }
                 sheetDialog.dismiss()
@@ -1127,7 +1127,7 @@ class SheetImportController(
                 val teamsCopy = dispatchTeamNames.toList()
                 val teamCount = minOf(teamsCopy.size, pins.size)
                 val activeTeams = teamsCopy.take(teamCount)
-                Toast.makeText(activity, "Splitting ${pins.size} pins across $teamCount team(s)...", Toast.LENGTH_SHORT).show()
+                AppToast.show(activity, "Splitting ${pins.size} pins across $teamCount team(s)...")
                 AppExecutors.batchIoExecutor.execute {
                     val assign = if (teamCount <= 1) {
                         IntArray(pins.size) { 0 }
@@ -1181,7 +1181,7 @@ class SheetImportController(
                 } else baseName
                 val groups = buildGroupedPinSets(title)
                 if (groups.isEmpty()) {
-                    Toast.makeText(activity, "No valid pins to import", Toast.LENGTH_SHORT).show()
+                    AppToast.show(activity, "No valid pins to import")
                     return@setOnClickListener
                 }
                 sheetDialog.dismiss()
@@ -1203,7 +1203,7 @@ class SheetImportController(
                 val allPins = groups.flatMap { it.second }
                 val teamCount = minOf(teamsCopy.size, allPins.size)
                 val activeTeams = teamsCopy.take(teamCount)
-                Toast.makeText(activity, "Dispatching ${allPins.size} pins across $teamCount team(s)...", Toast.LENGTH_SHORT).show()
+                AppToast.show(activity, "Dispatching ${allPins.size} pins across $teamCount team(s)...")
                 AppExecutors.batchIoExecutor.execute {
                     val assign = if (teamCount <= 1) {
                         IntArray(allPins.size) { 0 }
@@ -1254,11 +1254,7 @@ class SheetImportController(
                     AppExecutors.postMain {
                         if (activity.isFinishing || activity.isDestroyed) return@postMain
                         onImportParsedKml(batches)
-                        Toast.makeText(
-                            activity,
-                            "Dispatched ${allPins.size} pins → ${summaryLines.joinToString(" • ")}",
-                            Toast.LENGTH_LONG
-                        ).show()
+                        AppToast.show(activity, "Dispatched ${allPins.size} pins → ${summaryLines.joinToString(" • ")}", long = true)
                         if (zipFile != null) {
                             shareTeamZipFile(title, allPins.size, summaryLines, zipFile)
                         }
@@ -1335,7 +1331,7 @@ class SheetImportController(
     }
 
     private fun exportPinsAsKml(title: String, pins: List<PinItem>) {
-        Toast.makeText(activity, "Building KML for ${pins.size} pins...", Toast.LENGTH_SHORT).show()
+        AppToast.show(activity, "Building KML for ${pins.size} pins...")
         AppExecutors.batchIoExecutor.execute {
             val outDir = File(activity.cacheDir, "exports").apply { mkdirs() }
             val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())

@@ -244,7 +244,7 @@ class MapToolsController(
             viewModel.clearLassoSelection()
             lassoOverlay.clearLoop()
             updateLassoUi()
-            Toast.makeText(activity, "No visible pins inside circle", Toast.LENGTH_SHORT).show()
+            AppToast.show(activity, "No visible pins inside circle")
             return
         }
         lastLassoAllInsideIds = inside.map { it.id }
@@ -254,7 +254,7 @@ class MapToolsController(
             viewModel.clearLassoSelection()
             lassoOverlay.clearLoop()
             updateLassoUi()
-            Toast.makeText(activity, "All ${inside.size} pins inside are already marked sent", Toast.LENGTH_SHORT).show()
+            AppToast.show(activity, "All ${inside.size} pins inside are already marked sent")
             return
         }
         viewModel.lassoPendingPinIds = unsentInside.map { it.id }
@@ -265,7 +265,7 @@ class MapToolsController(
     fun confirmLassoMarkSent() {
         val pendingIds = viewModel.lassoPendingPinIds
         if (pendingIds.isEmpty()) {
-            Toast.makeText(activity, "Draw a circle around pins first", Toast.LENGTH_SHORT).show()
+            AppToast.show(activity, "Draw a circle around pins first")
             return
         }
         val batch = pendingIds.toList()
@@ -276,7 +276,7 @@ class MapToolsController(
         updateSentToggleUi()
         updateLassoUi()
         getBackend()?.renderMapData()
-        Toast.makeText(activity, "Marked ${batch.size} pin${if (batch.size == 1) "" else "s"} as sent (local only)", Toast.LENGTH_SHORT).show()
+        AppToast.show(activity, "Marked ${batch.size} pin${if (batch.size == 1) "" else "s"} as sent (local only)")
     }
 
     fun undoLastLassoMark() {
@@ -286,21 +286,21 @@ class MapToolsController(
         updateSentToggleUi()
         updateLassoUi()
         getBackend()?.renderMapData()
-        Toast.makeText(activity, "Undid ${lastBatch.size} sent pin${if (lastBatch.size == 1) "" else "s"}", Toast.LENGTH_SHORT).show()
+        AppToast.show(activity, "Undid ${lastBatch.size} sent pin${if (lastBatch.size == 1) "" else "s"}")
     }
 
     fun confirmResetAllSentPins() {
         val active = activeLocalSentCount()
         val stored = DevicePrefs.getLocalSentPinIds(activity).size
         if (active == 0 && stored == 0) {
-            Toast.makeText(activity, "No sent pins to reset", Toast.LENGTH_SHORT).show()
+            AppToast.show(activity, "No sent pins to reset")
             return
         }
         if (active == 0) {
             DevicePrefs.clearLocalSentPins(activity)
             viewModel.sentUndoStack.clear()
             updateLassoUi()
-            Toast.makeText(activity, "Cleared old sent marks", Toast.LENGTH_SHORT).show()
+            AppToast.show(activity, "Cleared old sent marks")
             return
         }
         showThemedDialog(
@@ -314,7 +314,7 @@ class MapToolsController(
                     updateSentToggleUi()
                     updateLassoUi()
                     getBackend()?.renderMapData()
-                    Toast.makeText(activity, "Cleared all local sent marks", Toast.LENGTH_SHORT).show()
+                    AppToast.show(activity, "Cleared all local sent marks")
                 }
                 .setNegativeButton("Cancel", null)
                 .create(),
@@ -601,7 +601,7 @@ class MapToolsController(
             if (parsed != null) {
                 handleParsedLocationIntent(parsed)
             } else {
-                Toast.makeText(activity, "Could not read coordinates from link", Toast.LENGTH_SHORT).show()
+                AppToast.show(activity, "Could not read coordinates from link")
             }
             return
         }
@@ -614,7 +614,7 @@ class MapToolsController(
 
     private fun handleParsedLocationIntent(parsed: ParsedLocationIntent) {
         if (parsed.needsRedirectResolution && parsed.originalUrl.isNotBlank()) {
-            Toast.makeText(activity, "Opening shared location...", Toast.LENGTH_SHORT).show()
+            AppToast.show(activity, "Opening shared location...")
             AppExecutors.batchIoExecutor.execute {
                 val resolved = GeoIntentParser.resolveRedirectAndParse(parsed.originalUrl)
                 AppExecutors.postMain {
@@ -622,7 +622,7 @@ class MapToolsController(
                     if (resolved != null && !resolved.needsRedirectResolution) {
                         handleParsedLocationIntent(resolved)
                     } else {
-                        Toast.makeText(activity, "Unable to resolve shared map link", Toast.LENGTH_LONG).show()
+                        AppToast.show(activity, "Unable to resolve shared map link", long = true)
                     }
                 }
             }
@@ -647,7 +647,7 @@ class MapToolsController(
         }
 
         if (parsed.searchQuery.isNotBlank()) {
-            Toast.makeText(activity, "Searching \"${parsed.searchQuery}\"...", Toast.LENGTH_SHORT).show()
+            AppToast.show(activity, "Searching \"${parsed.searchQuery}\"...")
             val center = getBackend()?.getCenterLatLng()?.let { LatLng(it.first, it.second) }
             RoutingEngine.searchPlaces(parsed.searchQuery, center?.latitude, center?.longitude) { places, err ->
                 AppExecutors.postMain {
@@ -666,7 +666,7 @@ class MapToolsController(
                         )
                         if (getBackend() != null) openSharedPinTarget(target) else pendingSharedPin = target
                     } else {
-                        Toast.makeText(activity, err ?: "No location found for \"${parsed.searchQuery}\"", Toast.LENGTH_LONG).show()
+                        AppToast.show(activity, err ?: "No location found for \"${parsed.searchQuery}\"", long = true)
                     }
                 }
             }
@@ -685,14 +685,14 @@ class MapToolsController(
             DevicePrefs.setVisibleStatuses(activity, viewModel.visibleStatuses)
             updateFilterIconTint()
             changed = true
-            Toast.makeText(activity, "Enabled ${statusLabel(normStatus)} filter to show pin", Toast.LENGTH_SHORT).show()
+            AppToast.show(activity, "Enabled ${statusLabel(normStatus)} filter to show pin")
         }
         if (viewModel.hideSentPins && DevicePrefs.isPinLocalSent(activity, pin.id)) {
             viewModel.hideSentPins = false
             DevicePrefs.setHideSentPins(activity, false)
             updateSentToggleUi()
             changed = true
-            Toast.makeText(activity, "Showing all pins to display sent pin", Toast.LENGTH_SHORT).show()
+            AppToast.show(activity, "Showing all pins to display sent pin")
         }
         if (viewModel.selectedTeamFilter.isNotBlank() && !pin.matchesTeamFilter(viewModel.selectedTeamFilter)) {
             viewModel.selectedTeamFilter = ""
@@ -700,7 +700,7 @@ class MapToolsController(
             updateSentToggleUi()
             updateFilterIconTint()
             changed = true
-            Toast.makeText(activity, "Cleared team filter to show pin", Toast.LENGTH_SHORT).show()
+            AppToast.show(activity, "Cleared team filter to show pin")
         }
         if (changed) getBackend()?.renderMapData()
     }
@@ -864,7 +864,7 @@ class MapToolsController(
         }
         if (valid.isEmpty()) {
             if (layerIdToReveal != null) {
-                Toast.makeText(activity, "No coordinates found in this KML folder", Toast.LENGTH_SHORT).show()
+                AppToast.show(activity, "No coordinates found in this KML folder")
             }
             return
         }
@@ -899,7 +899,7 @@ class MapToolsController(
     fun showLassoLongPressActions() {
         val ids = if (viewModel.lassoPendingPinIds.isNotEmpty()) viewModel.lassoPendingPinIds else lastLassoAllInsideIds
         if (ids.isEmpty()) {
-            Toast.makeText(activity, "Draw a lasso around pins first", Toast.LENGTH_SHORT).show()
+            AppToast.show(activity, "Draw a lasso around pins first")
             return
         }
         val byId = viewModel.folderSnapshot.pinById

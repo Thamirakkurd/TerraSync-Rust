@@ -146,8 +146,7 @@ internal fun MainActivity.buildSettingsPage(): View {
 
     val langSummary = listOf(
         DevicePrefs.getAppLanguage(this).label,
-        DevicePrefs.getMapLabelLanguage(this).label,
-        DevicePrefs.getPoiLabelBehavior(this).label
+        DevicePrefs.getMapLabelLanguage(this).label
     ).joinToString(" • ")
 
     val navSummary = buildList {
@@ -174,7 +173,7 @@ internal fun MainActivity.buildSettingsPage(): View {
         AppStrings.noMapsSummary(this)
     }
 
-    val aboutSummary = "v${getInstalledVersionName()} • ${AppStrings.deviceWord(this)} #${DevicePrefs.getDeviceId(this)}"
+    val aboutSummary = "v${getInstalledVersionName()}"
 
     val mainMenuCard = DesignSystem.createGroupedCard(this, p, radiusDp = 16f, paddingHDp = 0, paddingVDp = 2, bottomMarginDp = 14)
 
@@ -341,24 +340,8 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
             val mapCard = DesignSystem.createGroupedCard(this, p, radiusDp = 16f, paddingHDp = 14, paddingVDp = 6)
 
 
-            addSegmentedBlock(
-                mapCard,
-                title = AppStrings.mapStyleTitle(this),
-                subtitle = AppStrings.mapStyleSub(this),
-                options = MapStyleMode.entries.map { it.id.toString() to AppStrings.mapStyleOptionLabel(this, it.id, it.label) },
-                selectedId = mapStyleMode.id.toString(),
-                activeColor = { p.accentPrimary }
-            ) { chosenId ->
-                val mode = MapStyleMode.fromId(chosenId.toIntOrNull() ?: MapStyleMode.VECTOR.id)
-                if (mapStyleMode != mode) {
-                    mapStyleMode = mode
-                    DevicePrefs.setMapStyleMode(this, mode)
-                    applyMapChromeTheme()
-                    loadMapStyle()
-                }
-            }
-
-            mapCard.addView(DesignSystem.createHairlineDivider(this, p))
+            // Map style, hill shading on/off, contour lines and 3D buildings are in the Layers
+            // button on the map (one place for each).
             addSegmentedBlock(
                 mapCard,
                 title = AppStrings.appearanceThemeTitle(this),
@@ -378,16 +361,6 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 }
             }
 
-            addCardSwitch(
-                mapCard,
-                title = AppStrings.mountainHillshading(this),
-                subtitle = AppStrings.mountainHillshadingSub(this),
-                checked = DevicePrefs.isHillshadeEnabled(this)
-            ) { enabled ->
-                DevicePrefs.setHillshadeEnabled(this, enabled)
-                loadMapStyle()
-            }
-
             mapCard.addView(DesignSystem.createHairlineDivider(this, p))
             addSegmentedBlock(
                 mapCard,
@@ -399,26 +372,6 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
             ) { id ->
                 val next = HillshadeIntensity.fromId(id)
                 DevicePrefs.setHillshadeIntensity(this, next)
-                loadMapStyle()
-            }
-
-            addCardSwitch(
-                mapCard,
-                title = AppStrings.elevationContours(this),
-                subtitle = AppStrings.elevationContoursSub(this),
-                checked = DevicePrefs.isContoursEnabled(this)
-            ) { enabled ->
-                DevicePrefs.setContoursEnabled(this, enabled)
-                loadMapStyle()
-            }
-
-            addCardSwitch(
-                mapCard,
-                title = AppStrings.buildings3d(this),
-                subtitle = AppStrings.buildings3dSub(this),
-                checked = DevicePrefs.is3dBuildingsEnabled(this)
-            ) { enabled ->
-                DevicePrefs.set3dBuildingsEnabled(this, enabled)
                 loadMapStyle()
             }
 
@@ -664,7 +617,9 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 tvMapLangSub.text = activeLang.subtitle
                 mapLangBtns.forEach { (l, b) -> DesignSystem.styleSegmentedButton(b, l == activeLang, p, onTonalCard = true) }
             }
-            MapLabelLanguage.entries.forEachIndexed { idx, lang ->
+            // "Bilingual" is gone: the offline maps hold one name per language, not two.
+            val mapLangChoices = listOf(MapLabelLanguage.LOCAL, MapLabelLanguage.ENGLISH, MapLabelLanguage.KURDISH, MapLabelLanguage.ARABIC)
+            mapLangChoices.forEachIndexed { idx, lang ->
                 val btn = MaterialButton(this).apply {
                     text = lang.label
                     textSize = 12.5f
@@ -676,7 +631,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                     setPadding(dp(12), 0, dp(12), 0)
                     cornerRadius = dp(12)
                     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply {
-                        if (idx < MapLabelLanguage.entries.lastIndex) marginEnd = dp(6)
+                        if (idx < mapLangChoices.lastIndex) marginEnd = dp(6)
                     }
                     UiAnimations.attachSnappyPress(this)
                     setOnClickListener {
@@ -693,65 +648,6 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
             mapLangScroll.addView(mapLangRow)
             langCard.addView(mapLangScroll)
 
-            langCard.addView(DesignSystem.createHairlineDivider(this, p))
-            langCard.addView(TextView(this).apply {
-                text = AppStrings.poiIconLabelsTitle(this@buildSettingsSubPage)
-                textSize = 14.5f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(txtPrimary)
-                setPadding(0, dp(8), 0, dp(2))
-            })
-            langCard.addView(TextView(this).apply {
-                text = AppStrings.poiIconLabelsSub(this@buildSettingsSubPage)
-                textSize = 12f
-                setTextColor(txtSub)
-                setPadding(0, 0, 0, dp(8))
-            })
-
-            val curPoiBehavior = DevicePrefs.getPoiLabelBehavior(this)
-            val poiScroll = android.widget.HorizontalScrollView(this).apply {
-                isHorizontalScrollBarEnabled = false
-                overScrollMode = View.OVER_SCROLL_NEVER
-            }
-            val poiRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, 0, 0, dp(10))
-            }
-            val poiBtns = mutableMapOf<PoiLabelBehavior, MaterialButton>()
-            fun syncPoiBtns(activeBehavior: PoiLabelBehavior) {
-                poiBtns.forEach { (bBehavior, b) ->
-                    DesignSystem.styleSegmentedButton(b, bBehavior == activeBehavior, p, onTonalCard = true)
-                }
-            }
-            PoiLabelBehavior.entries.forEachIndexed { idx, behavior ->
-                val btn = MaterialButton(this).apply {
-                    text = behavior.label
-                    textSize = 12.5f
-                    isAllCaps = false
-                    maxLines = 1
-                    insetTop = 0
-                    insetBottom = 0
-                    minWidth = 0
-                    minimumWidth = 0
-                    setPadding(dp(11), 0, dp(11), 0)
-                    cornerRadius = dp(12)
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply {
-                        if (idx < PoiLabelBehavior.entries.lastIndex) marginEnd = dp(6)
-                    }
-                    UiAnimations.attachSnappyPress(this)
-                    setOnClickListener {
-                        if (DevicePrefs.getPoiLabelBehavior(this@buildSettingsSubPage) == behavior) return@setOnClickListener
-                        DevicePrefs.setPoiLabelBehavior(this@buildSettingsSubPage, behavior)
-                        syncPoiBtns(behavior)
-                        loadMapStyle()
-                    }
-                }
-                poiBtns[behavior] = btn
-                poiRow.addView(btn)
-            }
-            syncPoiBtns(curPoiBehavior)
-            poiScroll.addView(poiRow)
-            langCard.addView(poiScroll)
             body.addView(langCard)
         }
 
@@ -828,21 +724,13 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
         SettingsSection.FIELD_DATA_SYNC -> {
             val fieldCard = DesignSystem.createGroupedCard(this, p, radiusDp = 16f, paddingHDp = 14, paddingVDp = 6)
 
-            addCardSwitch(
-                fieldCard,
-                title = AppStrings.showBookmarkTitlesTitle(this),
-                subtitle = AppStrings.showBookmarkTitlesSub(this),
-                checked = DevicePrefs.isShowBookmarkTitles(this),
-                addDivider = false
-            ) {
-                DevicePrefs.setShowBookmarkTitles(this, it)
-                renderMapData()
-            }
+            // "Show pin names on map" lives on the Folders page (one place).
             addCardSwitch(
                 fieldCard,
                 title = AppStrings.quickMapToolsTitle(this),
                 subtitle = AppStrings.quickMapToolsSub(this),
-                checked = DevicePrefs.isShowExtraMapTools(this)
+                checked = DevicePrefs.isShowExtraMapTools(this),
+                addDivider = false
             ) {
                 DevicePrefs.setShowExtraMapTools(this, it)
                 applyExtraMapToolsVisibility()
@@ -885,55 +773,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, 0, 0, dp(8))
             }
-            syncActionRow.addView(MaterialButton(this).apply {
-                text = AppStrings.importKmlBtn(this@buildSettingsSubPage)
-                textSize = 12.5f
-                isAllCaps = false
-                setSingleLine(true)
-                ellipsize = TextUtils.TruncateAt.END
-                gravity = Gravity.CENTER
-                insetTop = 0
-                insetBottom = 0
-                minWidth = 0
-                minimumWidth = 0
-                minHeight = 0
-                minimumHeight = 0
-                setPadding(dp(8), 0, dp(8), 0)
-                setTextColor(Color.WHITE)
-                setBackgroundColor(p.accentPrimary)
-                elevation = 0f
-                stateListAnimator = null
-                cornerRadius = dp(12)
-                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1.05f).apply { marginEnd = dp(6) }
-                UiAnimations.attachSnappyPress(this)
-                setOnClickListener {
-                    closeFullPage()
-                    kmlPicker.launch(arrayOf("*/*"))
-                }
-            })
-            syncActionRow.addView(MaterialButton(this).apply {
-                text = AppStrings.bookmarks(this@buildSettingsSubPage)
-                textSize = 12.5f
-                isAllCaps = false
-                setSingleLine(true)
-                ellipsize = TextUtils.TruncateAt.END
-                gravity = Gravity.CENTER
-                insetTop = 0
-                insetBottom = 0
-                minWidth = 0
-                minimumWidth = 0
-                minHeight = 0
-                minimumHeight = 0
-                setPadding(dp(8), 0, dp(8), 0)
-                setBackgroundColor(p.actionDark)
-                setTextColor(p.onActionDark)
-                elevation = 0f
-                stateListAnimator = null
-                cornerRadius = dp(12)
-                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1.05f).apply { marginEnd = dp(6) }
-                UiAnimations.attachSnappyPress(this)
-                setOnClickListener { openFullPage(::buildBookmarksAndTracksPage) }
-            })
+            // Import is in the Folders page's + button; the Folders page is on the bottom bar.
             syncActionRow.addView(MaterialButton(this).apply {
                 text = AppStrings.syncBtn(this@buildSettingsSubPage)
                 textSize = 12.5f
@@ -949,12 +789,12 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 minimumHeight = 0
                 setPadding(dp(12), 0, dp(12), 0)
                 cornerRadius = dp(12)
-                layoutParams = LinearLayout.LayoutParams(0, dp(42), 0.72f)
+                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
                 DesignSystem.styleSegmentedButton(this, false, p, onTonalCard = true)
                 UiAnimations.attachSnappyPress(this)
                 setOnClickListener {
                     refreshJoinedSync()
-                    Toast.makeText(this@buildSettingsSubPage, AppStrings.syncingFoldersToast(this@buildSettingsSubPage), Toast.LENGTH_SHORT).show()
+                    AppToast.show(this@buildSettingsSubPage, AppStrings.syncingFoldersToast(this@buildSettingsSubPage))
                 }
             })
             fieldCard.addView(syncActionRow)
@@ -1046,7 +886,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 setPadding(0, dp(10), 0, dp(2))
             })
             val tvCurrentStamp = TextView(this).apply {
-                text = DevicePrefs.getDeviceStamp(this@buildSettingsSubPage)
+                text = DevicePrefs.stampDisplayName(DevicePrefs.getDeviceStamp(this@buildSettingsSubPage))
                 textSize = 12f
                 setTextColor(txtSub)
                 setPadding(0, 0, 0, dp(8))
@@ -1088,9 +928,9 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 UiAnimations.attachSnappyPress(this)
                 setOnClickListener {
                     DevicePrefs.setCustomName(this@buildSettingsSubPage, etDeviceName.text.toString())
-                    val updated = DevicePrefs.getDeviceStamp(this@buildSettingsSubPage)
+                    val updated = DevicePrefs.stampDisplayName(DevicePrefs.getDeviceStamp(this@buildSettingsSubPage))
                     tvCurrentStamp.text = updated
-                    Toast.makeText(this@buildSettingsSubPage, "Updated: $updated", Toast.LENGTH_SHORT).show()
+                    AppToast.show(this@buildSettingsSubPage, "Updated: $updated")
                 }
             })
             fieldCard.addView(nameRow)
@@ -1153,7 +993,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 setOnClickListener {
                     offlineMaps.clearAmbientCache { msg ->
                         runOnUiThread {
-                            Toast.makeText(this@buildSettingsSubPage, msg, Toast.LENGTH_SHORT).show()
+                            AppToast.show(this@buildSettingsSubPage, msg)
                             refreshCacheSize()
                             if (mapStyleMode == MapStyleMode.VECTOR) loadMapStyle()
                         }
@@ -1218,7 +1058,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
 
             aboutCard.addView(DesignSystem.createHairlineDivider(this, p))
             aboutCard.addView(TextView(this).apply {
-                text = "TerraSync v${getInstalledVersionName()} • Mapsforge VTM"
+                text = "TerraSync ${getInstalledVersionName()}"
                 textSize = 14f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(txtPrimary)
@@ -1226,7 +1066,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 setPadding(0, dp(10), 0, dp(2))
             })
             aboutCard.addView(TextView(this).apply {
-                val diag = "Device #${DevicePrefs.getDeviceId(this@buildSettingsSubPage)} • ${layers.size} folders • ${pins.size} pins • ${tracks.size} tracks"
+                val diag = "${layers.size} folders • ${pins.size} pins • ${tracks.size} tracks"
                 text = diag
                 textSize = 12f
                 setTextColor(txtSub)

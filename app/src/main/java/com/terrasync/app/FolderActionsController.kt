@@ -87,7 +87,7 @@ class FolderActionsController(
             ) {
                 val tracksToExport = if (suffix.isEmpty()) layerTracks else emptyList()
                 if (subset.isEmpty() && tracksToExport.isEmpty()) {
-                    Toast.makeText(activity, "No matching pins to export", Toast.LENGTH_SHORT).show()
+                    AppToast.show(activity, "No matching pins to export")
                 } else {
                     KmlCsvExporter.exportAndShareKml(activity, layer, subset, tracksToExport, suffix)
                 }
@@ -118,7 +118,7 @@ class FolderActionsController(
         val hiddenIds = DevicePrefs.getHiddenLayerIds(activity)
         val visibleLayers = snap.layers.filter { it.id !in hiddenIds }
         if (visibleLayers.isEmpty()) {
-            Toast.makeText(activity, "No visible folders on the map", Toast.LENGTH_SHORT).show()
+            AppToast.show(activity, "No visible folders on the map")
             return
         }
         if (visibleLayers.size == 1) {
@@ -170,10 +170,10 @@ class FolderActionsController(
                 .setPositiveButton("Save") { _, _ ->
                     val next = etName.text.toString().trim()
                     if (next.isBlank()) {
-                        Toast.makeText(activity, "Folder name cannot be empty", Toast.LENGTH_SHORT).show()
+                        AppToast.show(activity, "Folder name cannot be empty")
                     } else {
                         repository.renameLayer(layer, next, notifySyncError)
-                        Toast.makeText(activity, "Renamed to \"$next\"", Toast.LENGTH_SHORT).show()
+                        AppToast.show(activity, "Renamed to \"$next\"")
                     }
                 }
                 .setNegativeButton("Cancel", null)
@@ -192,7 +192,7 @@ class FolderActionsController(
                     DevicePrefs.removePinReferences(activity, deletedPinIds)
                     repository.syncRepo.deleteLayer(layer.id, deletedPinIds, layerTracks.map { it.id }, notifySyncError)
                     refreshJoinedSync()
-                    Toast.makeText(activity, "Deleted \"${layer.name}\" from cloud", Toast.LENGTH_SHORT).show()
+                    AppToast.show(activity, "Deleted \"${layer.name}\" from cloud")
                 }
                 .setNegativeButton("Cancel", null)
                 .create(),
@@ -206,7 +206,7 @@ class FolderActionsController(
                 .setMessage("Removes all $pinCount pins stored locally on this phone.")
                 .setPositiveButton("Delete") { _, _ ->
                     repository.deleteLocalLayer(layer.id)
-                    Toast.makeText(activity, "Deleted local folder \"${layer.name}\"", Toast.LENGTH_SHORT).show()
+                    AppToast.show(activity, "Deleted local folder \"${layer.name}\"")
                 }
                 .setNegativeButton("Cancel", null)
                 .create(),
@@ -228,7 +228,7 @@ class FolderActionsController(
         repository.joinShareCode(rawCode) { ok, msg, layerId ->
             AppExecutors.postMain {
                 if (!isActivityAlive()) return@postMain
-                Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show()
+                AppToast.show(activity, msg)
                 if (ok && layerId != null) {
                     DevicePrefs.addJoinedLayerId(activity, layerId)
                     viewModel.hasAutoZoomedInitial = false
@@ -265,7 +265,7 @@ class FolderActionsController(
         val pinnedCount = layersToDelete.count { it.id in pinnedIds }
         val unpinned = layersToDelete.filterNot { it.id in pinnedIds }
         if (unpinned.isEmpty()) {
-            Toast.makeText(activity, "Selected folder(s) are pinned. Unpin them first to delete.", Toast.LENGTH_LONG).show()
+            AppToast.show(activity, "Selected folder(s) are pinned. Unpin them first to delete.", long = true)
             return
         }
         val snap = viewModel.folderSnapshot
@@ -310,11 +310,7 @@ class FolderActionsController(
                     if (touchedCloud) refreshJoinedSync()
                     onDeleted?.invoke()
                     val skipNote = if (pinnedCount > 0) " ($pinnedCount pinned kept)" else ""
-                    Toast.makeText(
-                        activity,
-                        "Removed ${unpinned.size} folder${if (unpinned.size == 1) "" else "s"}$skipNote",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    AppToast.show(activity, "Removed ${unpinned.size} folder${if (unpinned.size == 1) "" else "s"}$skipNote", long = true)
                 }
                 .setNegativeButton("Cancel", null)
                 .create(),
@@ -325,7 +321,7 @@ class FolderActionsController(
     fun showCombineFoldersDialog(preselectedIds: Set<String> = emptySet(), onCombined: (() -> Unit)? = null) {
         val snap = viewModel.folderSnapshot
         if (snap.layers.size < 2) {
-            Toast.makeText(activity, "Need at least 2 folders to combine", Toast.LENGTH_SHORT).show()
+            AppToast.show(activity, "Need at least 2 folders to combine")
             return
         }
         val p = currentPalette()
@@ -406,7 +402,7 @@ class FolderActionsController(
             val btnPos = dlg.getButton(AlertDialog.BUTTON_POSITIVE)
             btnPos.setOnClickListener {
                 if (selectedIds.size < 2) {
-                    Toast.makeText(activity, "Select at least 2 folders", Toast.LENGTH_SHORT).show()
+                    AppToast.show(activity, "Select at least 2 folders")
                     return@setOnClickListener
                 }
                 val selIdsSnap = selectedIds.toSet()
@@ -439,7 +435,7 @@ class FolderActionsController(
                             if (!isActivityAlive()) return@postMain
                             btnPos.isEnabled = true
                             btnPos.text = "Combine"
-                            Toast.makeText(activity, "Selected folders have no pins or tracks", Toast.LENGTH_SHORT).show()
+                            AppToast.show(activity, "Selected folders have no pins or tracks")
                         }
                         return@execute
                     }
@@ -463,7 +459,7 @@ class FolderActionsController(
                         }
                         repository.applyMergedFolders()
                         val skipNote = if (skippedCount > 0) " ($skippedCount duplicates skipped)" else ""
-                        Toast.makeText(activity, "Combined ${finalPins.size} pins locally into \"$uniqueName\"$skipNote", Toast.LENGTH_LONG).show()
+                        AppToast.show(activity, "Combined ${finalPins.size} pins locally into \"$uniqueName\"$skipNote", long = true)
                         onCombined?.invoke()
                         dlg.dismiss()
                     }
@@ -485,7 +481,7 @@ class FolderActionsController(
             },
             safeStartActivity = { intent, msg ->
                 runCatching { activity.startActivity(intent) }
-                    .onFailure { Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show() }
+                    .onFailure { AppToast.show(activity, msg) }
             }
         )
     }
@@ -534,7 +530,7 @@ class FolderActionsController(
                 } else {
                     "Imported $totalPins pins across ${resolved.size} folders"
                 }
-                Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
+                AppToast.show(activity, msg, long = true)
             }
         }
     }
@@ -564,7 +560,7 @@ class FolderActionsController(
             if (parsed == null || (parsed.pins.isEmpty() && parsed.tracks.isEmpty())) {
                 AppExecutors.postMain {
                     if (isActivityAlive()) {
-                        Toast.makeText(activity, "No pins or tracks found in file", Toast.LENGTH_SHORT).show()
+                        AppToast.show(activity, "No pins or tracks found in file")
                     }
                 }
                 return@execute
@@ -610,14 +606,14 @@ class FolderActionsController(
                     }
                     append(" into \"$chosenName\"")
                 }
-                Toast.makeText(activity, summary, Toast.LENGTH_SHORT).show()
+                AppToast.show(activity, summary)
             }
         }
     }
 
     fun confirmUploadLocalToCloud(layer: LayerItem, layerPins: List<PinItem>, layerTracks: List<TrackItem>) {
         if (layer.id in uploadingLayerIds) {
-            Toast.makeText(activity, "Already uploading \"${layer.name}\"...", Toast.LENGTH_SHORT).show()
+            AppToast.show(activity, "Already uploading \"${layer.name}\"...")
             return
         }
         val large = layerPins.size > LARGE_CLOUD_FOLDER_PINS
@@ -635,7 +631,7 @@ class FolderActionsController(
                 .setMessage(message)
                 .setPositiveButton(if (large) "Upload anyway" else "Upload") { _, _ ->
                     if (!uploadingLayerIds.add(layer.id)) return@setPositiveButton
-                    Toast.makeText(activity, "Uploading \"${layer.name}\" to cloud...", Toast.LENGTH_SHORT).show()
+                    AppToast.show(activity, "Uploading \"${layer.name}\" to cloud...")
                     val newCloudId = UUID.randomUUID().toString()
                     val stamp = DevicePrefs.getDeviceStamp(activity)
                     val devId = DevicePrefs.getDeviceId(activity)
@@ -648,7 +644,7 @@ class FolderActionsController(
                         AppExecutors.postMain {
                             uploadingLayerIds.remove(layer.id)
                             if (!isActivityAlive()) return@postMain
-                            Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
+                            AppToast.show(activity, msg, long = true)
                             if (ok) {
                                 val wasPinned = DevicePrefs.isLayerPinned(activity, layer.id)
                                 LocalFolderStore.deleteLayer(activity, layer.id)

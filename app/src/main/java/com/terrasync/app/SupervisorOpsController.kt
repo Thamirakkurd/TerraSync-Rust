@@ -96,20 +96,12 @@ class SupervisorOpsController(
         q.nextIdx = nextIdx
         if (nextIdx < q.stops.size) {
             val nextPin = snap.pinById[q.stops[nextIdx].id] ?: q.stops[nextIdx]
-            Toast.makeText(
-                activity,
-                "Stop $completedNum/${q.stops.size} logged — next: ${nextPin.name}",
-                Toast.LENGTH_SHORT
-            ).show()
+            AppToast.show(activity, "Stop $completedNum/${q.stops.size} logged — next: ${nextPin.name}")
             selectPinAndOpenCard(nextPin, true)
             openRoutePreview(nextPin.lat, nextPin.lng, nextPin.name, viewModel.travelMode)
         } else {
             activeQueue = null
-            Toast.makeText(
-                activity,
-                "All ${q.stops.size} stops in shift route completed",
-                Toast.LENGTH_LONG
-            ).show()
+            AppToast.show(activity, "All ${q.stops.size} stops in shift route completed", long = true)
         }
     }
 
@@ -142,14 +134,14 @@ class SupervisorOpsController(
             )
         }
         if (actions.isEmpty()) {
-            Toast.makeText(activity, "No pending or issue pins in ${layer.name}", Toast.LENGTH_SHORT).show()
+            AppToast.show(activity, "No pending or issue pins in ${layer.name}")
             return
         }
         DesignSystem.showActionBottomSheet(
             ctx = activity,
             palette = p,
             title = "Smart Multi-Stop Route",
-            subtitle = "${layer.name} • Rust 2-Opt sequence",
+            subtitle = "${layer.name} • shortest order to visit every stop",
             actions = actions
         )
     }
@@ -157,14 +149,14 @@ class SupervisorOpsController(
     fun optimizeAndStartMultiStop(candidates: List<PinItem>, label: String) {
         val loc = getCurrentLocation()
         if (loc == null) {
-            Toast.makeText(activity, "Waiting for GPS fix to anchor multi-stop route", Toast.LENGTH_SHORT).show()
+            AppToast.show(activity, "Waiting for GPS fix to anchor multi-stop route")
             return
         }
         val clean = candidates
             .distinctBy { it.id }
             .filter { it.lat.isFinite() && it.lng.isFinite() }
         if (clean.isEmpty()) {
-            Toast.makeText(activity, "No stops available to optimize", Toast.LENGTH_SHORT).show()
+            AppToast.show(activity, "No stops available to optimize")
             return
         }
         val capped = if (clean.size > 60) {
@@ -182,11 +174,7 @@ class SupervisorOpsController(
         selectPinAndOpenCard(first, true)
         openRoutePreview(first.lat, first.lng, first.name, viewModel.travelMode)
         val kmText = if (distM >= 1000.0) "${"%.1f".format(Locale.US, distM / 1000.0)} km" else "${distM.toInt()} m"
-        Toast.makeText(
-            activity,
-            "$label: ${ordered.size} stops ordered (~$kmText) — auto-advances on Done/Issue",
-            Toast.LENGTH_LONG
-        ).show()
+        AppToast.show(activity, "$label: ${ordered.size} stops ordered (~$kmText) — auto-advances on Done/Issue", long = true)
     }
 
     fun showSplitIntoTeamsDialog(layer: LayerItem, sourcePins: List<PinItem>) {
@@ -201,7 +189,7 @@ class SupervisorOpsController(
         val p = currentPalette()
         val validPins = sourcePins.filter { it.lat.isFinite() && it.lng.isFinite() }
         if (validPins.isEmpty()) {
-            Toast.makeText(activity, "No pins with valid coordinates to assign", Toast.LENGTH_SHORT).show()
+            AppToast.show(activity, "No pins with valid coordinates to assign")
             return
         }
 
@@ -452,7 +440,7 @@ class SupervisorOpsController(
         }
         btnAddRule.setOnClickListener {
             if (availableColumns.isEmpty()) {
-                Toast.makeText(activity, "No filterable columns found", Toast.LENGTH_SHORT).show()
+                AppToast.show(activity, "No filterable columns found")
                 return@setOnClickListener
             }
             val colArray = availableColumns.toTypedArray()
@@ -667,7 +655,7 @@ class SupervisorOpsController(
                 .setPositiveButton(AppStrings.dispatchAssignBtn(activity)) { _, _ ->
                     val matched = computeMatchingPins()
                     if (matched.isEmpty()) {
-                        Toast.makeText(activity, "No pins match your current filter", Toast.LENGTH_SHORT).show()
+                        AppToast.show(activity, "No pins match your current filter")
                         return@setPositiveButton
                     }
                     val teamNames = etTeamNames.text.toString()
@@ -676,7 +664,7 @@ class SupervisorOpsController(
                         .filter { it.isNotEmpty() }
                         .distinctBy { it.lowercase(Locale.ROOT) }
                     if (teamNames.isEmpty()) {
-                        Toast.makeText(activity, "Enter at least one team name", Toast.LENGTH_SHORT).show()
+                        AppToast.show(activity, "Enter at least one team name")
                         return@setPositiveButton
                     }
                     executeTeamDispatch(
@@ -689,12 +677,12 @@ class SupervisorOpsController(
                 .setNeutralButton("Clear Teams") { _, _ ->
                     val matched = computeMatchingPins().filter { it.assignedTeam.isNotBlank() }
                     if (matched.isEmpty()) {
-                        Toast.makeText(activity, "No assigned teams to clear in matching pins", Toast.LENGTH_SHORT).show()
+                        AppToast.show(activity, "No assigned teams to clear in matching pins")
                         return@setNeutralButton
                     }
                     val clearMap = matched.associate { it.id to "" }
                     repository.savePinsAssignedTeamBatch(matched, clearMap, notifySyncError)
-                    Toast.makeText(activity, "Cleared team assignment on ${matched.size} pins", Toast.LENGTH_SHORT).show()
+                    AppToast.show(activity, "Cleared team assignment on ${matched.size} pins")
                 }
                 .setNegativeButton("Cancel", null)
                 .create(),
@@ -710,7 +698,7 @@ class SupervisorOpsController(
     ) {
         val teamCount = minOf(teamNames.size, pins.size)
         val activeTeams = teamNames.take(teamCount)
-        Toast.makeText(activity, "Assigning ${pins.size} pins across $teamCount team(s)...", Toast.LENGTH_SHORT).show()
+        AppToast.show(activity, "Assigning ${pins.size} pins across $teamCount team(s)...")
         AppExecutors.batchIoExecutor.execute {
             val assign = if (teamCount <= 1) {
                 IntArray(pins.size) { 0 }
@@ -757,11 +745,7 @@ class SupervisorOpsController(
             AppExecutors.postMain {
                 if (activity.isFinishing || activity.isDestroyed) return@postMain
                 repository.savePinsAssignedTeamBatch(pins, teamByPinId, notifySyncError)
-                Toast.makeText(
-                    activity,
-                    "Dispatched ${pins.size} pins → ${summaryLines.joinToString(" • ")}",
-                    Toast.LENGTH_LONG
-                ).show()
+                AppToast.show(activity, "Dispatched ${pins.size} pins → ${summaryLines.joinToString(" • ")}", long = true)
                 if (zipFile != null) {
                     val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", zipFile)
                     val share = Intent(Intent.ACTION_SEND).apply {
@@ -843,12 +827,12 @@ class SupervisorOpsController(
                             if (r.isStalled) append(" [STALLED ${r.idleMinutes}m]")
                             if (r.isHighIssue) append(" [HIGH ISSUES]")
                         }
-                        append("• ${r.operator}: ${r.doneCount} done, ${r.issueCount} issue (${"%.1f".format(Locale.US, r.pinsPerHour)}/hr)$flag\n")
+                        append("• ${DevicePrefs.stampDisplayName(r.operator)}: ${r.doneCount} done, ${r.issueCount} issue (${"%.1f".format(Locale.US, r.pinsPerHour)}/hr)$flag\n")
                     }
                 }.trim()
                 val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 cm?.setPrimaryClip(ClipData.newPlainText("Shift Pace", report))
-                Toast.makeText(activity, "Shift pace summary copied", Toast.LENGTH_SHORT).show()
+                AppToast.show(activity, "Shift pace summary copied")
             }
         })
         body.addView(summaryCard)
@@ -871,11 +855,11 @@ class SupervisorOpsController(
                     layoutParams = lp
                 }
                 val alertTag = buildString {
-                    if (r.isStalled) append(" • STALLED (${r.idleMinutes}m idle)")
+                    if (r.isStalled) append(" • no update for ${r.idleMinutes} min")
                     if (r.isHighIssue) append(" • HIGH ISSUE RATE")
                 }
                 rowCard.addView(TextView(activity).apply {
-                    text = "${r.operator}$alertTag"
+                    text = "${DevicePrefs.stampDisplayName(r.operator)}$alertTag"
                     textSize = 13.5f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(if (r.isStalled || r.isHighIssue) Color.parseColor("#E65100") else p.textPrimary)
@@ -926,14 +910,14 @@ class SupervisorOpsController(
             UiAnimations.attachSnappyPress(this)
             setOnClickListener {
                 runCatching { koboAuditPicker.launch(arrayOf("*/*")) }
-                    .onFailure { Toast.makeText(activity, "Could not open file picker", Toast.LENGTH_SHORT).show() }
+                    .onFailure { AppToast.show(activity, "Could not open file picker") }
             }
         })
 
         if (anomalies.isEmpty()) {
             body.addView(DesignSystem.createGroupedCard(activity, p, radiusDp = 14f, paddingHDp = 14, paddingVDp = 12).apply {
                 addView(TextView(activity).apply {
-                    text = "No bulk-tap bursts or impossible speed jumps detected in ${events.size} logged edits."
+                    text = "Nothing suspicious found in ${events.size} edits (no rapid taps, no impossible jumps)."
                     textSize = 13f
                     setTextColor(p.textSecondary)
                 })
@@ -982,7 +966,7 @@ class SupervisorOpsController(
     private fun runKoboAuditWithUri(uri: Uri) {
         val pins = pendingAuditPins
         if (pins.isEmpty()) return
-        Toast.makeText(activity, "Auditing against KoboToolbox export...", Toast.LENGTH_SHORT).show()
+        AppToast.show(activity, "Auditing against KoboToolbox export...")
         AppExecutors.batchIoExecutor.execute {
             val text = runCatching {
                 activity.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
@@ -1016,15 +1000,11 @@ class SupervisorOpsController(
             AppExecutors.postMain {
                 if (activity.isFinishing || activity.isDestroyed) return@postMain
                 if (refCoords.isEmpty()) {
-                    Toast.makeText(activity, "No valid coordinates found in selected file", Toast.LENGTH_LONG).show()
+                    AppToast.show(activity, "No valid coordinates found in selected file", long = true)
                     return@postMain
                 }
                 if (drifted.isEmpty()) {
-                    Toast.makeText(
-                        activity,
-                        "Kobo audit clean: ${refCoords.size} reference points checked, 0 pins >25m drift",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    AppToast.show(activity, "Kobo audit clean: ${refCoords.size} reference points checked, 0 pins >25m drift", long = true)
                     return@postMain
                 }
                 val top = drifted.take(20)

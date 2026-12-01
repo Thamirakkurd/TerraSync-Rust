@@ -179,7 +179,7 @@ object KmlCsvExporter {
         val pinsCopy = pins.toList()
         val tracksCopy = tracks.toList()
         if (pinsCopy.size >= 500) {
-            android.widget.Toast.makeText(ctx, "Preparing KML export...", android.widget.Toast.LENGTH_SHORT).show()
+            AppToast.show(ctx, "Preparing KML export...")
         }
         RoutingEngine.ioExecutor.execute {
             val result = runCatching {
@@ -204,7 +204,7 @@ object KmlCsvExporter {
                 result.onSuccess { (file, title) ->
                     shareFile(ctx, file, "application/vnd.google-earth.kml+xml", title, extraShareText)
                 }.onFailure {
-                    android.widget.Toast.makeText(appCtx, "Failed to export KML file", android.widget.Toast.LENGTH_SHORT).show()
+                    AppToast.show(appCtx, "Failed to export KML file")
                 }
             }
         }
@@ -214,7 +214,7 @@ object KmlCsvExporter {
         val appCtx = ctx.applicationContext
         val pinsCopy = pins.toList()
         if (pinsCopy.size >= 500) {
-            android.widget.Toast.makeText(ctx, "Preparing CSV export...", android.widget.Toast.LENGTH_SHORT).show()
+            AppToast.show(ctx, "Preparing CSV export...")
         }
         RoutingEngine.batchIoExecutor.execute {
             val result = runCatching {
@@ -248,7 +248,7 @@ object KmlCsvExporter {
                 result.onSuccess { file ->
                     shareFile(ctx, file, "text/csv", "Export CSV: ${layer.name}", null)
                 }.onFailure {
-                    android.widget.Toast.makeText(appCtx, "Failed to export CSV file", android.widget.Toast.LENGTH_SHORT).show()
+                    AppToast.show(appCtx, "Failed to export CSV file")
                 }
             }
         }
@@ -261,14 +261,14 @@ object KmlCsvExporter {
         allTracks: List<TrackItem>
     ) {
         if (localLayers.isEmpty()) {
-            android.widget.Toast.makeText(ctx, AppStrings.noLocalFoldersBackup(ctx), android.widget.Toast.LENGTH_SHORT).show()
+            AppToast.show(ctx, AppStrings.noLocalFoldersBackup(ctx))
             return
         }
         val appCtx = ctx.applicationContext
         val layersSnap = localLayers.toList()
         val pinsSnap = allPins.toList()
         val tracksSnap = allTracks.toList()
-        android.widget.Toast.makeText(ctx, AppStrings.preparingBackup(ctx), android.widget.Toast.LENGTH_SHORT).show()
+        AppToast.show(ctx, AppStrings.preparingBackup(ctx))
 
         RoutingEngine.batchIoExecutor.execute {
             val pinsByLayer = pinsSnap.groupBy { it.layerId }
@@ -305,7 +305,7 @@ object KmlCsvExporter {
                         null
                     )
                 }.onFailure {
-                    android.widget.Toast.makeText(appCtx, "Failed to create local backup", android.widget.Toast.LENGTH_SHORT).show()
+                    AppToast.show(appCtx, "Failed to create local backup")
                 }
             }
         }
@@ -328,7 +328,7 @@ object KmlCsvExporter {
         runCatching {
             ctx.startActivity(chooser)
         }.onFailure {
-            android.widget.Toast.makeText(ctx, "No app available to share file", android.widget.Toast.LENGTH_SHORT).show()
+            AppToast.show(ctx, "No app available to share file")
         }
     }
 }

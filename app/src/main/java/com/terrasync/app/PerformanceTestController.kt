@@ -82,7 +82,7 @@ class PerformanceTestController(
         running = true
         cancelled = false
         savedCamera = host.perfCamera()
-        Toast.makeText(activity, "Performance test: about a minute. Don't touch the screen.", Toast.LENGTH_LONG).show()
+        AppToast.show(activity, "Performance test: about a minute. Don't touch the screen.", long = true)
         val phases = buildPhases()
         val results = ArrayList<PhaseResult>()
         // Give the page close and the toast a moment before the first move.
@@ -338,7 +338,7 @@ class PerformanceTestController(
     }
 
     private fun toast(msg: String) {
-        Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show()
+        AppToast.show(activity, msg)
     }
 
     private companion object {
