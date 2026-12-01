@@ -310,7 +310,7 @@ internal fun MainActivity.buildAboutPage(): View {
         setTypeface(null, Typeface.BOLD)
     })
     heroText.addView(TextView(this).apply {
-        text = "Version ${getInstalledVersionName()} • " + if (RustCoreBridge.isAvailable()) "Rust Core + Mapsforge VTM" else "Kotlin + Mapsforge VTM"
+        text = "Version ${getInstalledVersionName()} • Rust Core + Mapsforge VTM"
         textSize = 12.5f
         setTextColor(p.green)
         setTypeface(null, Typeface.BOLD)
@@ -353,9 +353,9 @@ internal fun MainActivity.buildAboutPage(): View {
     })
     devCard.addView(TextView(this).apply {
         val rustLive = RustCoreBridge.isAvailable()
-        text = if (rustLive) "Native Engine: Rust Active (${RustCoreBridge.activeModulesSummary()})" else "Native Engine: Kotlin Fallback"
+        text = if (rustLive) "Engine: Rust (${RustCoreBridge.activeModulesSummary()})" else "Engine: not loaded. Please reinstall the app."
         textSize = 12f
-        setTextColor(if (rustLive) p.green else txtSub)
+        setTextColor(if (rustLive) p.green else p.red)
         setPadding(0, dp(4), 0, 0)
     })
     devCard.addView(TextView(this).apply {

@@ -722,24 +722,28 @@ class SupervisorOpsController(
                 }
             }
             if (alsoExportZip) {
-                val outDir = File(activity.cacheDir, "exports").apply { mkdirs() }
-                val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-                val cleanBase = scopeTitle.replace(Regex("""[^\w\u0600-\u06FF-]+"""), "_").take(32).ifBlank { "TeamSplit" }
-                val zf = File(outDir, "${cleanBase}_${teamCount}Teams_$stamp.zip")
-                ZipOutputStream(BufferedOutputStream(FileOutputStream(zf), 32 * 1024)).use { zos ->
-                    for (t in 0 until teamCount) {
-                        val grp = buckets[t]
-                        if (grp.isEmpty()) continue
-                        val tName = activeTeams[t]
-                        val safeTeam = tName.replace(Regex("""[^\w\u0600-\u06FF-]+"""), "_").take(24).ifBlank { "Team${t + 1}" }
-                        val kmlXml = KmlCsvExporter.buildKmlXml("$scopeTitle - $tName", grp, emptyList())
-                        zos.putNextEntry(ZipEntry("${cleanBase}_${safeTeam}_${grp.size}pins.kml"))
-                        zos.write(kmlXml.toByteArray(Charsets.UTF_8))
-                        zos.closeEntry()
+                try {
+                    val outDir = File(activity.cacheDir, "exports").apply { mkdirs() }
+                    val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                    val cleanBase = scopeTitle.replace(Regex("""[^\w\u0600-\u06FF-]+"""), "_").take(32).ifBlank { "TeamSplit" }
+                    val zf = File(outDir, "${cleanBase}_${teamCount}Teams_$stamp.zip")
+                    ZipOutputStream(BufferedOutputStream(FileOutputStream(zf), 32 * 1024)).use { zos ->
+                        for (t in 0 until teamCount) {
+                            val grp = buckets[t]
+                            if (grp.isEmpty()) continue
+                            val tName = activeTeams[t]
+                            val safeTeam = tName.replace(Regex("""[^\w\u0600-\u06FF-]+"""), "_").take(24).ifBlank { "Team${t + 1}" }
+                            val kmlXml = KmlCsvExporter.buildKmlXml("$scopeTitle - $tName", grp, emptyList())
+                            zos.putNextEntry(ZipEntry("${cleanBase}_${safeTeam}_${grp.size}pins.kml"))
+                            zos.write(kmlXml.toByteArray(Charsets.UTF_8))
+                            zos.closeEntry()
+                        }
+                        zos.flush()
                     }
-                    zos.flush()
+                    zipFile = zf
+                } catch (t: Exception) {
+                    zipFile = null
                 }
-                zipFile = zf
             }
 
             AppExecutors.postMain {

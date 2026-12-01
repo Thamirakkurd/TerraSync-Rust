@@ -594,7 +594,6 @@ class OfflineRoutingAndStoreRobolectricTest {
             assertEquals(2, repo.snapshot.layers.size)
             assertNotNull(repo.snapshot.pinById["lp_150"])
             assertNotNull(repo.snapshot.pinById["cp_100"])
-            assertTrue(repo.snapshot.stackedPinBuckets.isNotEmpty())
         } finally {
             LocalFolderStore.resetForTest(ctx)
         }

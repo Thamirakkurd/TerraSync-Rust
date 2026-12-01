@@ -2,7 +2,6 @@ package com.terrasync.app
 
 import java.util.Locale
 import kotlin.math.round
-import kotlin.math.roundToInt
 
 data class DailyFieldReport(
     val whatsappText: String,
@@ -15,7 +14,6 @@ data class DailyFieldReport(
 object DailyReportGenerator {
 
     const val UNMAPPED_DEVICE_LABEL = "Unnamed Device"
-    private const val OTHER_CUSTOM_NOTE_BUCKET = "Other / Custom Note"
 
     private val UNICODE_WS_REGEX = Regex("[\\s\\u00A0\\u200B\\u200E\\u200F\\uFEFF]+")
     private val NEWLINE_REGEX = Regex("[\\r\\n]+")
@@ -26,40 +24,9 @@ object DailyReportGenerator {
         """^(?i)(honor|samsung|xiaomi|redmi|poco|oppo|vivo|realme|huawei|oneplus|google\s+pixel|pixel|iphone|ipad|motorola|nokia|tecno|infinix|sony|lg|asus|lenovo|nothing|sm-[a-z0-9]+|ptp-[a-z0-9]+)\b.*$"""
     )
     private val TEAM_NUMBER_REGEX = Regex("""^(?i)team[\s_-]*(\d+)$""")
-    private val TEAM_SIGNATURE_LINE_REGEX = Regex(
-        """^(?i)(?:by\s+)?(?:team[\s_-]*\d+|t[\s_-]*\d+|supervisor|admin|inspector|operator|engineer|manager|lead|driver)$"""
-    )
-    private val TRAILING_TEAM_SIG_REGEX = Regex(
-        """(?i)(?:[\s,;•|/\-–—]+|\(\s*)(team[\s_-]*\d+|supervisor)\s*\)?$"""
-    )
     private val TITLE_SEG_SPLIT_REGEX = Regex("""\s+[-–—|]\s+""")
     private val TEAM_GROUP_SEP_REGEX = Regex("""[\s_-]+""")
 
-    private data class KnownCategoryRule(
-        val canonical: String,
-        val aliases: List<String>
-    )
-
-    private val KNOWN_CATEGORY_RULES = listOf(
-        KnownCategoryRule("Meter Linked", listOf("meter linked", "meter link", "linked")),
-        KnownCategoryRule("Inaccessible", listOf("inaccessible", "inaccess")),
-        KnownCategoryRule("No Bill", listOf("no bill", "nobill", "no-bill")),
-        KnownCategoryRule("Need Electricity", listOf("need electricity", "needs electricity", "no electricity", "need electric", "no electric")),
-        KnownCategoryRule("Customer Refused / No Access", listOf("customer refused / no access", "customer refused", "refused", "no access")),
-        KnownCategoryRule("Wrong Location / Coordinates", listOf("wrong location / coordinates", "wrong location", "wrong coordinates", "wrong coords", "wrong gps")),
-        KnownCategoryRule("Closed / Nobody Home", listOf("closed / nobody home", "nobody home", "no one home", "closed")),
-        KnownCategoryRule("Safety Hazard / Network Fault", listOf("safety hazard / network fault", "safety hazard", "network fault", "hazard")),
-        KnownCategoryRule("Wrong Link", listOf("wrong link")),
-        KnownCategoryRule("Disconnected", listOf("disconnected")),
-        KnownCategoryRule("Replaced", listOf("replaced", "meter replaced")),
-        KnownCategoryRule("Damaged", listOf("damaged", "broken"))
-    )
-
-    private data class ParsedStatusNote(
-        val category: String,
-        val customNote: String,
-        val embeddedTeamSignature: String?
-    )
 
     fun plural(count: Int, singular: String, pluralForm: String = "${singular}s"): String {
         return "$count ${if (count == 1) singular else pluralForm}"
@@ -224,26 +191,7 @@ object DailyReportGenerator {
 
     fun deduplicatePins(pins: List<PinItem>): List<PinItem> {
         if (pins.size <= 1) return pins
-        RustCoreBridge.deduplicatePins(pins)?.let { return it }
-        return pins
-            .sortedWith(
-                compareByDescending<PinItem> {
-                    val st = PinStatus.fromRaw(it.status)
-                    val worked = st != PinStatus.PENDING || it.isEdited || it.editedAt > 0L || it.editHistory.isNotBlank()
-                    if (worked) 1 else 0
-                }
-                    .thenByDescending { it.editedAt }
-                    .thenByDescending {
-                        when (PinStatus.fromRaw(it.status)) {
-                            PinStatus.DONE -> 2
-                            PinStatus.ISSUE -> 1
-                            PinStatus.PENDING -> 0
-                        }
-                    }
-                    .thenByDescending { it.updatedAt }
-                    .thenBy { it.id }
-            )
-            .distinctBy { pinDedupKey(it) }
+        return RustCoreBridge.deduplicatePins(pins) ?: pins
     }
 
     fun buildReport(
@@ -326,25 +274,6 @@ object DailyReportGenerator {
     ): String {
         val now = TimeFormatters.reportTimestamp(System.currentTimeMillis())
         val syncBadge = syncBadgeOverride ?: if (isCloudLive) "Live Cloud" else "Local"
-        if (uniquePins.isNotEmpty() && RustCoreBridge.isAvailable()) {
-            val outsideLine = if (workStartMin != null && workEndMin != null) {
-                val lateCount = PinEditHistoryAudit.countOutsideWorkingHours(uniquePins, workStartMin, workEndMin)
-                val window = "${PinEditHistoryAudit.formatMinutes(workStartMin)}–${PinEditHistoryAudit.formatMinutes(workEndMin)}"
-                val editWord = if (lateCount == 1) "edit" else "edits"
-                "• ⏰ Outside Working Hours ($window): *$lateCount* $editWord"
-            } else ""
-            val knownForMap = if (allKnownPinsForDeviceMap.size >= uniquePins.size) allKnownPinsForDeviceMap else uniquePins
-            RustCoreBridge.buildDailyReportFromUnique(
-                folderName = folderName,
-                nowStr = now,
-                syncBadge = syncBadge,
-                dupSkipped = dupSkipped,
-                outsideWorkLine = outsideLine,
-                configuredDeviceAliases = configuredDeviceAliases,
-                knownPinsForDeviceMap = knownForMap,
-                uniquePins = uniquePins
-            )?.let { return it }
-        }
         if (uniquePins.isEmpty()) {
             return buildString {
                 appendLine("*${flattenSingleLine(folderName)} — Daily Field Report*")
@@ -353,289 +282,29 @@ object DailyReportGenerator {
                 appendLine("No pins in this scope.")
             }.trim()
         }
-
-        val total = uniquePins.size
-
-        val deviceToTeam = buildDeviceToTeamMap(
-            pins = if (allKnownPinsForDeviceMap.size >= uniquePins.size) allKnownPinsForDeviceMap else uniquePins,
-            configuredDeviceAliases = configuredDeviceAliases
-        )
-
-        var doneCount = 0
-        var issueCount = 0
-        var pendingTotal = 0
-        var pendingTouched = 0
-
-        val doneReasons = linkedMapOf<String, Int>()
-        val issueReasons = linkedMapOf<String, Int>()
-        val fieldNotes = mutableListOf<String>()
-
-        data class TeamStats(
-            val displayName: String,
-            var done: Int = 0,
-            var issue: Int = 0,
-            var pendingTouched: Int = 0
-        ) {
-            val worked: Int get() = done + issue + pendingTouched
-        }
-
-        val teamMap = linkedMapOf<String, TeamStats>()
-
-        for (pin in uniquePins) {
-            val status = PinStatus.fromRaw(pin.status)
-            val rawReason = pin.issueReason.trim()
-            val parsedNote = parseStatusNote(rawReason, status)
-            val rawOperator = pin.editedBy.trim().ifBlank { latestOperatorFromHistory(pin.editHistory) }
-            val teamKeyAndLabel = resolveOperator(rawOperator, deviceToTeam, parsedNote.embeddedTeamSignature)
-
-            when (status) {
-                PinStatus.DONE -> {
-                    doneCount++
-                    val bucket = flattenSingleLine(parsedNote.category).ifBlank { "Completed" }
-                    doneReasons[bucket] = (doneReasons[bucket] ?: 0) + 1
-                    teamKeyAndLabel?.let { (key, label) ->
-                        teamMap.getOrPut(key) { TeamStats(label) }.done++
-                    }
-                }
-                PinStatus.ISSUE -> {
-                    issueCount++
-                    val bucket = flattenSingleLine(parsedNote.category).ifBlank { "Other Issue" }
-                    issueReasons[bucket] = (issueReasons[bucket] ?: 0) + 1
-                    teamKeyAndLabel?.let { (key, label) ->
-                        teamMap.getOrPut(key) { TeamStats(label) }.issue++
-                    }
-                }
-                PinStatus.PENDING -> {
-                    pendingTotal++
-                    val isTouched = pin.isEdited || teamKeyAndLabel != null || rawReason.isNotBlank() || pin.editHistory.isNotBlank()
-                    if (isTouched) {
-                        pendingTouched++
-                        teamKeyAndLabel?.let { (key, label) ->
-                            teamMap.getOrPut(key) { TeamStats(label) }.pendingTouched++
-                        }
-                    }
-                }
-            }
-
-            // Field Notes / Rework: only include genuine custom remarks, extra issue details, or actual rework flips
-            val isRework = detectGenuineRework(pin, status)
-            val customRemark = parsedNote.customNote
-            if (customRemark.isNotBlank() || isRework) {
-                val teamPrefix = teamKeyAndLabel?.second?.let { "[$it] " } ?: ""
-                val statusPart = when {
-                    isRework && status == PinStatus.PENDING -> "Rework (Pending)"
-                    isRework -> "Rework (${status.label})"
-                    parsedNote.category != OTHER_CUSTOM_NOTE_BUCKET &&
-                        parsedNote.category != "Completed" &&
-                        parsedNote.category != "Other Issue" &&
-                        parsedNote.category.isNotBlank() -> "${status.label} (${parsedNote.category})"
-                    else -> status.label
-                }
-                val shortPin = formatCompactPinLabel(pin.name)
-                val noteBody = when {
-                    customRemark.isNotBlank() -> truncateClean(customRemark, 100)
-                    else -> "Reverted after Done"
-                }
-                fieldNotes.add(flattenSingleLine("$teamPrefix$statusPart • $shortPin: $noteBody"))
-            }
-        }
-
-        // Strict mathematical invariants
-        check(doneCount + issueCount + pendingTotal == total)
-        val pendingUntouched = (pendingTotal - pendingTouched).coerceAtLeast(0)
-        val visitedCount = doneCount + issueCount
-        val pctVisited = if (total > 0) ((visitedCount * 100.0) / total).roundToInt() else 0
-        val pctDone = if (total > 0) ((doneCount * 100.0) / total).roundToInt() else 0
-
-        return buildString {
+        val outsideLine = if (workStartMin != null && workEndMin != null) {
+            val lateCount = PinEditHistoryAudit.countOutsideWorkingHours(uniquePins, workStartMin, workEndMin)
+            val window = "${PinEditHistoryAudit.formatMinutes(workStartMin)}–${PinEditHistoryAudit.formatMinutes(workEndMin)}"
+            val editWord = if (lateCount == 1) "edit" else "edits"
+            "• ⏰ Outside Working Hours ($window): *$lateCount* $editWord"
+        } else ""
+        val knownForMap = if (allKnownPinsForDeviceMap.size >= uniquePins.size) allKnownPinsForDeviceMap else uniquePins
+        // The Rust core writes the report.
+        return RustCoreBridge.buildDailyReportFromUnique(
+            folderName = folderName,
+            nowStr = now,
+            syncBadge = syncBadge,
+            dupSkipped = dupSkipped,
+            outsideWorkLine = outsideLine,
+            configuredDeviceAliases = configuredDeviceAliases,
+            knownPinsForDeviceMap = knownForMap,
+            uniquePins = uniquePins
+        ) ?: buildString {
             appendLine("*${flattenSingleLine(folderName)} — Daily Field Report*")
             appendLine("_${now} • ${syncBadge}_")
             appendLine()
-            appendLine("*Summary*")
-            val dupNote = if (dupSkipped > 0) " (${plural(dupSkipped, "duplicate")} deduplicated)" else ""
-            appendLine("• Total Pins: *$total*$dupNote")
-            appendLine("• Visited Progress: *$pctVisited%* ($visitedCount / $total)")
-            appendLine("• Done / Resolved: *$pctDone%* ($doneCount / $total)")
-            appendLine("• ✓ Done: *$doneCount*")
-            appendLine("• ⚠ Issue: *$issueCount*")
-            appendLine("• ⏳ Pending: *$pendingTotal* ($pendingUntouched untouched, $pendingTouched touched)")
-            if (workStartMin != null && workEndMin != null) {
-                val lateCount = PinEditHistoryAudit.countOutsideWorkingHours(uniquePins, workStartMin, workEndMin)
-                val window = "${PinEditHistoryAudit.formatMinutes(workStartMin)}–${PinEditHistoryAudit.formatMinutes(workEndMin)}"
-                val editWord = if (lateCount == 1) "edit" else "edits"
-                appendLine("• ⏰ Outside Working Hours ($window): *$lateCount* $editWord")
-            }
-
-            if (doneCount > 0) {
-                appendLine()
-                appendLine("*✓ Done Breakdown ($doneCount)*")
-                doneReasons.entries
-                    .sortedWith(
-                        compareBy<Map.Entry<String, Int>> { it.key == OTHER_CUSTOM_NOTE_BUCKET }
-                            .thenByDescending { it.value }
-                            .thenBy { it.key }
-                    )
-                    .forEach { (reason, count) ->
-                        appendLine("• ${flattenSingleLine(reason)}: *$count*")
-                    }
-            }
-
-            if (issueCount > 0) {
-                appendLine()
-                appendLine("*⚠ Issue Breakdown ($issueCount)*")
-                issueReasons.entries
-                    .sortedWith(
-                        compareBy<Map.Entry<String, Int>> { it.key == OTHER_CUSTOM_NOTE_BUCKET }
-                            .thenByDescending { it.value }
-                            .thenBy { it.key }
-                    )
-                    .forEach { (reason, count) ->
-                        appendLine("• ${flattenSingleLine(reason)}: *$count*")
-                    }
-            }
-
-            if (teamMap.isNotEmpty()) {
-                appendLine()
-                appendLine("*Per-Team Activity*")
-                teamMap.values
-                    .sortedWith(
-                        compareBy<TeamStats> { it.displayName == UNMAPPED_DEVICE_LABEL }
-                            .thenByDescending { it.worked }
-                            .thenBy { it.displayName }
-                    )
-                    .forEach { t ->
-                        val parts = mutableListOf<String>()
-                        if (t.done > 0) parts.add("${t.done} Done")
-                        if (t.issue > 0) parts.add("${t.issue} Issue")
-                        if (t.pendingTouched > 0) parts.add("${t.pendingTouched} Pending")
-                        val exactTotal = t.done + t.issue + t.pendingTouched
-                        if (exactTotal > 0) {
-                            appendLine("• *${t.displayName}*: $exactTotal worked (${parts.joinToString(" • ")})")
-                        }
-                    }
-            }
-
-            if (fieldNotes.isNotEmpty()) {
-                appendLine()
-                appendLine("*Field Notes / Rework (${fieldNotes.size})*")
-                fieldNotes.take(20).forEach { note -> appendLine("• $note") }
-                if (fieldNotes.size > 20) {
-                    val more = fieldNotes.size - 20
-                    appendLine("• _+${plural(more, "more note")}_")
-                }
-            }
+            appendLine("The report could not be built. Please try again.")
         }.trim()
-    }
-
-    private fun parseStatusNote(rawReason: String, status: PinStatus): ParsedStatusNote {
-        val defaultBucket = when (status) {
-            PinStatus.DONE -> "Completed"
-            PinStatus.ISSUE -> "Other Issue"
-            PinStatus.PENDING -> ""
-        }
-        if (rawReason.isBlank()) {
-            return ParsedStatusNote(defaultBucket, "", null)
-        }
-
-        val rawLines = rawReason
-            .replace("\r\n", "\n")
-            .replace('\r', '\n')
-            .split('\n')
-            .map { collapseWhitespace(it) }
-            .filter { it.isNotEmpty() }
-
-        var extractedTeam: String? = null
-        val meaningfulLines = mutableListOf<String>()
-
-        for (line in rawLines) {
-            if (TEAM_SIGNATURE_LINE_REGEX.matches(line)) {
-                if (extractedTeam == null) extractedTeam = normalizeTeamDisplayName(line.removePrefix("by ").trim())
-                continue
-            }
-            var cleanedLine = line
-            val trailMatch = TRAILING_TEAM_SIG_REGEX.find(cleanedLine)
-            if (trailMatch != null) {
-                val sig = trailMatch.groupValues[1].trim()
-                val withoutSig = cleanedLine.substring(0, trailMatch.range.first).trim()
-                if (withoutSig.isNotEmpty()) {
-                    cleanedLine = withoutSig
-                    if (extractedTeam == null) extractedTeam = normalizeTeamDisplayName(sig)
-                }
-            }
-            if (cleanedLine.isNotEmpty() && !TEAM_SIGNATURE_LINE_REGEX.matches(cleanedLine)) {
-                meaningfulLines.add(cleanedLine)
-            }
-        }
-
-        if (meaningfulLines.isEmpty()) {
-            return ParsedStatusNote(defaultBucket, "", extractedTeam)
-        }
-
-        val firstLine = meaningfulLines.first()
-        val restLines = meaningfulLines.drop(1)
-
-        val matched = matchKnownCategory(firstLine)
-        if (matched != null) {
-            val (canonical, remainderOnFirst) = matched
-            val extraNote = (listOf(remainderOnFirst) + restLines)
-                .map { flattenSingleLine(it) }
-                .filter { it.isNotEmpty() && !TEAM_SIGNATURE_LINE_REGEX.matches(it) }
-                .joinToString(" • ")
-            return ParsedStatusNote(canonical, extraNote, extractedTeam)
-        }
-
-        // Unrecognized free-text note -> roll into "Other / Custom Note" and preserve exact cleaned text in Field Notes
-        val fullCustom = meaningfulLines
-            .map { flattenSingleLine(it) }
-            .filter { it.isNotEmpty() }
-            .joinToString(" • ")
-        return ParsedStatusNote(OTHER_CUSTOM_NOTE_BUCKET, fullCustom, extractedTeam)
-    }
-
-    private fun matchKnownCategory(line: String): Pair<String, String>? {
-        val clean = collapseWhitespace(line)
-        val low = clean.lowercase(Locale.US)
-        for (rule in KNOWN_CATEGORY_RULES) {
-            for (alias in rule.aliases) {
-                if (low == alias) {
-                    return rule.canonical to ""
-                }
-                if (low.startsWith(alias) && clean.length > alias.length) {
-                    val nextChar = clean[alias.length]
-                    if (nextChar in charArrayOf(':', '-', '–', '—', '/', ',', '|', '•', '(')) {
-                        val rem = clean.substring(alias.length + 1).trim().removeSuffix(")").trim()
-                        return rule.canonical to rem
-                    }
-                }
-            }
-        }
-        return null
-    }
-
-    private fun latestOperatorFromHistory(editHistory: String): String {
-        val firstLine = editHistory.lines().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: return ""
-        val afterBullet = firstLine.substringAfter("•", "").trim()
-        if (afterBullet.isEmpty()) return ""
-        return when {
-            afterBullet.contains("→") -> afterBullet.substringBefore("→").trim()
-            afterBullet.endsWith("edited text", ignoreCase = true) ->
-                afterBullet.dropLast("edited text".length).trim()
-            else -> ""
-        }
-    }
-
-    private fun detectGenuineRework(pin: PinItem, currentStatus: PinStatus): Boolean {
-        if (pin.editHistory.isBlank()) return false
-        val statusLines = pin.editHistory.lines()
-            .map { it.trim() }
-            .filter { it.contains("→") }
-        if (statusLines.size < 2) return false
-        // History is newest-first: check if an older entry was Done and current status is Issue or Pending
-        val hadEarlierDone = statusLines.drop(1).any { line ->
-            val rhs = line.substringAfter("→").trim()
-            PinStatus.fromRaw(rhs.substringBefore(":")) == PinStatus.DONE
-        }
-        return hadEarlierDone && currentStatus != PinStatus.DONE
     }
 
     fun formatCompactPinLabel(rawName: String): String {

@@ -646,7 +646,6 @@ class MainActivity : AppCompatActivity() {
             activity = this,
             viewModel = viewModel,
             getBackend = { mapBackend },
-            getVisiblePins = ::getVisiblePins,
             gpsController = gpsController,
             mapView = vtmMapContainer,
             lassoOverlay = lassoOverlay,

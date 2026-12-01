@@ -478,45 +478,14 @@ class SearchController(
             hasLoc = loc != null,
             locLat = loc?.latitude ?: 0.0,
             locLng = loc?.longitude ?: 0.0
-        )
-        if (nativeRes != null) {
-            val (indices, dists) = nativeRes
-            val out = ArrayList<Pair<SearchIndexEntry, String?>>(indices.size)
-            for (i in indices.indices) {
-                val pin = pinsSnap.getOrNull(indices[i]) ?: continue
-                val entry = buildSearchEntry(pin, folderNames)
-                val distText = if (dists != null) formatDistanceShort(dists[i], unit) else null
-                out.add(entry to distText)
-            }
-            return out
-        }
-        val out = ArrayList<Pair<SearchIndexEntry, String?>>()
-        for (pin in pinsSnap) {
-            val fName = folderNames[pin.layerId] ?: "Folder"
-            val st = PinStatus.fromRaw(pin.status)
-            val blob = buildString(
-                pin.name.length + pin.description.length + pin.issueReason.length + st.label.length + fName.length + 8
-            ) {
-                append(pin.name).append(' ')
-                if (pin.description.isNotBlank()) append(pin.description).append(' ')
-                if (pin.issueReason.isNotBlank()) append(pin.issueReason).append(' ')
-                append(st.label).append(' ').append(fName)
-            }.lowercase(Locale.ROOT)
-            val coordsText = if (hasDigits) {
-                "${"%.6f".format(Locale.US, pin.lat)}, ${"%.6f".format(Locale.US, pin.lng)}"
-            } else {
-                ""
-            }
-            if (tokens.all { tok -> tok in blob || (hasDigits && tok in coordsText) }) {
-                val entry = buildSearchEntry(pin, folderNames)
-                val dist = if (loc != null) {
-                    formatDistanceShort(
-                        RoutingEngine.haversineMeters(loc.latitude, loc.longitude, pin.lat, pin.lng),
-                        unit
-                    )
-                } else null
-                out.add(entry to dist)
-            }
+        ) ?: return emptyList()
+        val (indices, dists) = nativeRes
+        val out = ArrayList<Pair<SearchIndexEntry, String?>>(indices.size)
+        for (i in indices.indices) {
+            val pin = pinsSnap.getOrNull(indices[i]) ?: continue
+            val entry = buildSearchEntry(pin, folderNames)
+            val distText = if (dists != null) formatDistanceShort(dists[i], unit) else null
+            out.add(entry to distText)
         }
         return out
     }
@@ -572,24 +541,7 @@ class SearchController(
             lat = loc.latitude,
             lng = loc.longitude
         )
-        val nearest = if (nativeHit != null) {
-            val idx = nativeHit.first
-            if (idx in pinsSnap.indices) pinsSnap[idx] else null
-        } else {
-            var best: PinItem? = null
-            var bestDist = Double.POSITIVE_INFINITY
-            for (pin in pinsSnap) {
-                if (pin.layerId in hidden || pin.id in excludedIds) continue
-                if (PinStatus.fromRaw(pin.status) != PinStatus.PENDING) continue
-                if (bestDist.isFinite() && kotlin.math.abs(pin.lat - loc.latitude) * 110_000.0 >= bestDist) continue
-                val d = RoutingEngine.haversineMeters(loc.latitude, loc.longitude, pin.lat, pin.lng)
-                if (d < bestDist) {
-                    bestDist = d
-                    best = pin
-                }
-            }
-            best
-        }
+        val nearest = nativeHit?.first?.let { pinsSnap.getOrNull(it) }
         if (nearest == null) {
             val msg = if (teamFilter.isNotBlank()) "No pending pins for ${if (teamFilter == TEAM_FILTER_UNASSIGNED) "Unassigned" else teamFilter}!" else if (viewModel.hideSentPins) "No unsent pending pins in visible folders!" else "No pending pins in visible folders!"
             AppToast.show(activity, msg)

@@ -193,23 +193,4 @@ class LassoOverlayView @JvmOverloads constructor(
             canvas.drawPath(path, strokePaint)
         }
     }
-
-    companion object {
-        fun isPointInPolygon(x: Float, y: Float, poly: List<PointF>): Boolean {
-            if (poly.size < 3) return false
-            var inside = false
-            var j = poly.lastIndex
-            for (i in poly.indices) {
-                val xi = poly[i].x
-                val yi = poly[i].y
-                val xj = poly[j].x
-                val yj = poly[j].y
-                val intersect = ((yi > y) != (yj > y)) &&
-                    (x < (xj - xi) * (y - yi) / ((yj - yi).takeIf { it != 0f } ?: 1e-6f) + xi)
-                if (intersect) inside = !inside
-                j = i
-            }
-            return inside
-        }
-    }
 }

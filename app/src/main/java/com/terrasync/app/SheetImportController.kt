@@ -1152,7 +1152,11 @@ class SheetImportController(
                         val zipFile = writeTeamZipFile(title, activeTeams, buckets)
                         AppExecutors.postMain {
                             if (activity.isFinishing || activity.isDestroyed) return@postMain
-                            shareTeamZipFile(title, pins.size, summaryLines, zipFile)
+                            if (zipFile != null) {
+                                shareTeamZipFile(title, pins.size, summaryLines, zipFile)
+                            } else {
+                                AppToast.show(activity, "Could not build the team files")
+                            }
                         }
                     }
                 }
@@ -1290,7 +1294,7 @@ class SheetImportController(
         scopeTitle: String,
         activeTeams: List<String>,
         buckets: Array<ArrayList<PinItem>>
-    ): File {
+    ): File? = try {
         val outDir = File(activity.cacheDir, "exports").apply { mkdirs() }
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
         val cleanBase = scopeTitle.replace(Regex("""[^\w\u0600-\u06FF-]+"""), "_").take(32).ifBlank { "SheetTeamSplit" }
@@ -1308,7 +1312,9 @@ class SheetImportController(
             }
             zos.flush()
         }
-        return zf
+        zf
+    } catch (t: Exception) {
+        null
     }
 
     private fun shareTeamZipFile(
@@ -1337,8 +1343,13 @@ class SheetImportController(
             val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
             val safe = title.replace(Regex("""[^\w\u0600-\u06FF-]+"""), "_").take(36).ifBlank { "SheetExport" }
             val kmlFile = File(outDir, "${safe}_${pins.size}pins_$stamp.kml")
-            val xml = KmlCsvExporter.buildKmlXml(title, pins, emptyList())
-            kmlFile.writeText(xml, Charsets.UTF_8)
+            val written = runCatching {
+                kmlFile.writeText(KmlCsvExporter.buildKmlXml(title, pins, emptyList()), Charsets.UTF_8)
+            }.isSuccess
+            if (!written) {
+                AppExecutors.postMain { AppToast.show(activity, "Could not build the KML file") }
+                return@execute
+            }
 
             AppExecutors.postMain {
                 if (activity.isFinishing || activity.isDestroyed) return@postMain

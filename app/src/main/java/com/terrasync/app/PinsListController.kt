@@ -20,8 +20,6 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
-import java.util.Locale
-import kotlin.math.floor
 
 sealed interface PinListRowItem {
     val stableId: String
@@ -157,83 +155,11 @@ class PinsListController(
         val selectedPinIds = linkedSetOf<String>()
         val canDeletePins = layer == null || repository.isLayerOwner(layer)
 
-        fun pinPriorityRank(pin: PinItem): Int = when (PinStatus.fromRaw(pin.status)) {
-            PinStatus.DONE -> 3
-            PinStatus.ISSUE -> 2
-            PinStatus.PENDING -> if (pin.isEdited) 1 else 0
-        }
+        fun findDuplicateExtraIds(list: List<PinItem>): Set<String> =
+            RustCoreBridge.findDuplicateExtraIds(list) ?: emptySet()
 
-        fun sortKeepPrimaryFirst(group: List<PinItem>): List<PinItem> =
-            group.sortedWith(
-                compareByDescending<PinItem> { pinPriorityRank(it) }
-                    .thenByDescending { it.editedAt }
-                    .thenByDescending { it.updatedAt }
-                    .thenBy { it.id }
-            )
-
-        fun findDuplicateExtraIds(list: List<PinItem>): Set<String> {
-            RustCoreBridge.findDuplicateExtraIds(list)?.let { return it }
-            val byKey = list.groupBy { pin -> DailyReportGenerator.pinDedupKey(pin) }
-            val extras = linkedSetOf<String>()
-            byKey.values.forEach { grp ->
-                if (grp.size >= 2) {
-                    val ordered = sortKeepPrimaryFirst(grp)
-                    for (i in 1 until ordered.size) extras.add(ordered[i].id)
-                }
-            }
-            return extras
-        }
-
-        fun analyzeSameCoordClusters(list: List<PinItem>): Pair<Set<String>, Map<String, Int>> {
-            RustCoreBridge.analyzeSameCoordClusters(list)?.let { return it }
-            val cellSize = STACKED_CELL_SIZE
-            val buckets = HashMap<Long, MutableList<Int>>()
-            list.forEachIndexed { idx, pin ->
-                val cx = floor(pin.lat / cellSize).toInt()
-                val cy = floor(pin.lng / cellSize).toInt()
-                buckets.getOrPut(stackedBucketKey(cx, cy)) { mutableListOf() }.add(idx)
-            }
-
-            val visited = BooleanArray(list.size)
-            val extras = linkedSetOf<String>()
-            val clusterSizes = HashMap<String, Int>()
-
-            for (i in list.indices) {
-                if (visited[i]) continue
-                val cluster = mutableListOf<PinItem>()
-                val queue = ArrayDeque<Int>()
-                visited[i] = true
-                queue.add(i)
-
-                while (queue.isNotEmpty()) {
-                    val curIdx = queue.removeFirst()
-                    val curPin = list[curIdx]
-                    cluster.add(curPin)
-                    val curCx = floor(curPin.lat / cellSize).toInt()
-                    val curCy = floor(curPin.lng / cellSize).toInt()
-                    for (dx in -1..1) {
-                        for (dy in -1..1) {
-                            val candIndices = buckets[stackedBucketKey(curCx + dx, curCy + dy)] ?: continue
-                            for (candIdx in candIndices) {
-                                if (visited[candIdx]) continue
-                                val cand = list[candIdx]
-                                if (RoutingEngine.haversineMeters(curPin.lat, curPin.lng, cand.lat, cand.lng) <= 2.0) {
-                                    visited[candIdx] = true
-                                    queue.add(candIdx)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (cluster.size >= 2) {
-                    val ordered = sortKeepPrimaryFirst(cluster)
-                    ordered.forEach { clusterSizes[it.id] = ordered.size }
-                    for (k in 1 until ordered.size) extras.add(ordered[k].id)
-                }
-            }
-            return extras to clusterSizes
-        }
+        fun analyzeSameCoordClusters(list: List<PinItem>): Pair<Set<String>, Map<String, Int>> =
+            RustCoreBridge.analyzeSameCoordClusters(list) ?: (emptySet<String>() to emptyMap())
 
         val controlsScroll = HorizontalScrollView(activity).apply {
             isHorizontalScrollBarEnabled = false
@@ -766,54 +692,16 @@ class PinsListController(
                     clusterSizes = cSizes
                 }
 
-                val useNearest = curSortNearest && loc != null
-                val sortedPins: List<PinItem>
-                val distLabelById: Map<String, String>
                 val nativeSorted = RustCoreBridge.sortAndScorePins(
                     pins = filtered,
                     selectionMode = curSelectionMode,
                     selectedIds = curSelectedSnap,
                     loc = loc,
-                    useNearest = useNearest,
+                    useNearest = curSortNearest && loc != null,
                     unit = unit
                 )
-                if (nativeSorted != null) {
-                    sortedPins = nativeSorted.first
-                    distLabelById = nativeSorted.second
-                } else if (loc != null) {
-                    val uLat = loc.latitude
-                    val uLng = loc.longitude
-                    val scored = ArrayList<Pair<PinItem, Double>>(filtered.size)
-                    for (pin in filtered) {
-                        scored.add(pin to RoutingEngine.haversineMeters(uLat, uLng, pin.lat, pin.lng))
-                    }
-                    if (useNearest) {
-                        scored.sortWith(
-                            compareBy<Pair<PinItem, Double>> {
-                                if (curSelectionMode && curSelectedSnap.isNotEmpty() && it.first.id in curSelectedSnap) 0 else 1
-                            }.thenBy { it.second }
-                        )
-                    } else {
-                        scored.sortWith(
-                            compareBy<Pair<PinItem, Double>> {
-                                if (curSelectionMode && curSelectedSnap.isNotEmpty() && it.first.id in curSelectedSnap) 0 else 1
-                            }.thenBy { it.first.name.lowercase(Locale.ROOT) }
-                        )
-                    }
-                    sortedPins = scored.map { it.first }
-                    val dMap = HashMap<String, String>(scored.size)
-                    for ((pin, distM) in scored) {
-                        dMap[pin.id] = formatDistanceShort(distM, unit)
-                    }
-                    distLabelById = dMap
-                } else {
-                    sortedPins = filtered.sortedWith(
-                        compareBy<PinItem> {
-                            if (curSelectionMode && curSelectedSnap.isNotEmpty() && it.id in curSelectedSnap) 0 else 1
-                        }.thenBy { it.name.lowercase(Locale.ROOT) }
-                    )
-                    distLabelById = emptyMap()
-                }
+                val sortedPins: List<PinItem> = nativeSorted?.first ?: filtered
+                val distLabelById: Map<String, String> = nativeSorted?.second ?: emptyMap()
 
                 AppExecutors.postMain {
                     if (!isActivityAlive() || mySeq != renderSeq) return@postMain

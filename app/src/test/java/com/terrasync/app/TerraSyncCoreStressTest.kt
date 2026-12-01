@@ -316,11 +316,24 @@ class TerraSyncCoreStressTest {
 
     @Test
     fun testCsvFormulaEscapingAndBadiniDialectCompatibility() {
-        assertEquals("\"'=SUM(A1:A2)\"", KmlCsvExporter.csvEscape("=SUM(A1:A2)"))
-        assertEquals("\"'+12V fault\"", KmlCsvExporter.csvEscape("+12V fault"))
-        assertEquals("\"'-3 phase\"", KmlCsvExporter.csvEscape("-3 phase"))
-        assertEquals("\"'@pole\"", KmlCsvExporter.csvEscape("@pole"))
-        assertEquals("\"Feeder \"\"A\"\" | Note\"", KmlCsvExporter.csvEscape("Feeder \"A\"\nNote"))
+        // The CSV file is written by the Rust core: formulas are guarded, quotes doubled, new lines joined with " | ".
+        val csvFile = java.io.File.createTempFile("ts_csv_test", ".csv")
+        try {
+            val csvPins = listOf(
+                PinItem(id = "c1", name = "=SUM(A1:A2)", description = "Feeder \"A\"\nNote", assignedTeam = "@pole"),
+                PinItem(id = "c2", name = "+12V fault", description = "-3 phase")
+            )
+            assertTrue(RustCoreBridge.exportCsvToFile(csvFile, csvPins))
+            val csv = csvFile.readText(Charsets.UTF_8)
+            assertTrue(csv.startsWith("\uFEFFName,Status,"))
+            assertTrue(csv.contains("\"'=SUM(A1:A2)\""))
+            assertTrue(csv.contains("\"'+12V fault\""))
+            assertTrue(csv.contains("\"'-3 phase\""))
+            assertTrue(csv.contains("\"'@pole\""))
+            assertTrue(csv.contains("\"Feeder \"\"A\"\" | Note\""))
+        } finally {
+            csvFile.delete()
+        }
 
         assertEquals(AppLanguage.KURDISH_SORANI, AppLanguage.fromId("ku"))
         assertEquals(AppLanguage.KURDISH_BADINI, AppLanguage.fromId("ku_badini"))
@@ -534,9 +547,6 @@ class TerraSyncCoreStressTest {
 
     @Test
     fun testStackedBucketKeyAndExactStackedPins() {
-        assertTrue(stackedBucketKey(-12, 34) != stackedBucketKey(12, 34))
-        assertTrue(stackedBucketKey(-1, -1) != stackedBucketKey(0, 0))
-
         val s1 = PinItem("p1", "l1", "Base", "", 36.850000, 42.950000, "pending")
         val s2 = PinItem("p2", "l1", "Stacked Issue", "", 36.850005, 42.950005, "issue")
         val sHidden = PinItem("p3", "l2", "Hidden Layer", "", 36.850002, 42.950002, "pending")

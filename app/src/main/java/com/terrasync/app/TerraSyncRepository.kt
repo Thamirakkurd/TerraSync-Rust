@@ -3,8 +3,6 @@ package com.terrasync.app
 import android.content.Context
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.math.abs
-import kotlin.math.floor
 
 /**
  * Immutable indexed snapshot of merged local (SQLite WAL) and cloud (Firestore) folders,
@@ -18,40 +16,24 @@ data class FolderIndexSnapshot(
     val pinById: Map<String, PinItem> = emptyMap(),
     val pinsByLayerId: Map<String, List<PinItem>> = emptyMap(),
     val tracksByLayerId: Map<String, List<TrackItem>> = emptyMap(),
-    val stackedPinBuckets: Map<Long, List<PinItem>> = emptyMap(),
     val dataVersion: Long = 0L,
     val isLiveConnected: Boolean = false
 )
 
 internal const val STACKED_CELL_SIZE = 0.00003
 
-internal fun stackedBucketKey(cx: Int, cy: Int): Long =
-    (cx.toLong() shl 32) xor (cy.toLong() and 0xFFFFFFFFL)
-
 internal fun buildFolderIndexSnapshot(
     mergedLayers: List<LayerItem>,
     mergedPins: List<PinItem>,
     mergedTracks: List<TrackItem>,
     version: Long,
-    isLiveConnected: Boolean,
-    cellSize: Double = STACKED_CELL_SIZE
+    isLiveConnected: Boolean
 ): FolderIndexSnapshot {
     val sortedLayers = mergedLayers.sortedByDescending { it.updatedAt }
     val lById = sortedLayers.associateBy { it.id }
     val pById = mergedPins.associateBy { it.id }
     val pByLayer = mergedPins.groupBy { it.layerId }
     val tByLayer = mergedTracks.groupBy { it.layerId }
-    val buckets: Map<Long, List<PinItem>> = if (RustCoreBridge.isAvailable() && mergedPins.size > 500) {
-        emptyMap()
-    } else {
-        HashMap<Long, MutableList<PinItem>>(mergedPins.size).also { map ->
-            for (pItem in mergedPins) {
-                val bx = floor(pItem.lat / cellSize).toInt()
-                val by = floor(pItem.lng / cellSize).toInt()
-                map.getOrPut(stackedBucketKey(bx, by)) { ArrayList(2) }.add(pItem)
-            }
-        }
-    }
     return FolderIndexSnapshot(
         layers = sortedLayers,
         pins = mergedPins,
@@ -60,7 +42,6 @@ internal fun buildFolderIndexSnapshot(
         pinById = pById,
         pinsByLayerId = pByLayer,
         tracksByLayerId = tByLayer,
-        stackedPinBuckets = buckets,
         dataVersion = version,
         isLiveConnected = isLiveConnected
     )
@@ -74,7 +55,8 @@ internal fun findExactStackedPinsFromSnapshot(
     sentIds: Set<String>,
     cellSize: Double = STACKED_CELL_SIZE
 ): List<PinItem> {
-    RustCoreBridge.findExactStackedPins(
+    // The Rust core finds pins sitting on the same spot (within 2 m). If it ever can't, the tapped pin is shown alone.
+    return RustCoreBridge.findExactStackedPins(
         version = snapshot.dataVersion,
         pins = snapshot.pins,
         targetPin = pin,
@@ -82,30 +64,7 @@ internal fun findExactStackedPinsFromSnapshot(
         visibleStatuses = visibleStatuses,
         sentIds = sentIds,
         cellSize = cellSize
-    )?.let { return it }
-    val cx = floor(pin.lat / cellSize).toInt()
-    val cy = floor(pin.lng / cellSize).toInt()
-    val stack = ArrayList<PinItem>(4)
-    for (dx in -1..1) {
-        for (dy in -1..1) {
-            val bucket = snapshot.stackedPinBuckets[stackedBucketKey(cx + dx, cy + dy)] ?: continue
-            for (it in bucket) {
-                val normStatus = PinStatus.fromRaw(it.status).key
-                if (it.layerId !in hiddenLayerIds &&
-                    normStatus in visibleStatuses &&
-                    it.id !in sentIds &&
-                    abs(it.lat - pin.lat) <= cellSize &&
-                    abs(it.lng - pin.lng) <= cellSize &&
-                    RoutingEngine.haversineMeters(it.lat, it.lng, pin.lat, pin.lng) <= 2.0
-                ) {
-                    stack.add(it)
-                }
-            }
-        }
-    }
-    if (stack.none { it.id == pin.id }) return listOf(pin)
-    if (stack.size > 1) stack.sortBy { it.id }
-    return stack
+    ) ?: listOf(pin)
 }
 
 /**
@@ -259,9 +218,6 @@ class TerraSyncRepository(
             for (p in deltaMap.values) {
                 val old = prev.pinById[p.id] ?: return null
                 if (old.layerId != p.layerId) return null
-                if (prev.stackedPinBuckets.isNotEmpty() && (old.lat != p.lat || old.lng != p.lng)) {
-                    return null
-                }
                 touchedLayers.add(p.layerId)
             }
             val nextPinById = HashMap<String, PinItem>(prev.pinById).apply { putAll(deltaMap) }

@@ -25,7 +25,6 @@ class MapToolsController(
     private val activity: AppCompatActivity,
     private val viewModel: MapViewModel,
     private val getBackend: () -> MapBackend?,
-    private val getVisiblePins: () -> List<PinItem>,
     private val gpsController: GpsLocationController,
     private val mapView: View,
     private val lassoOverlay: LassoOverlayView,
@@ -235,10 +234,7 @@ class MapToolsController(
             sentIds = excludedIds,
             visibleStatuses = viewModel.visibleStatuses,
             geoPolyLngLat = geoPoly
-        ) ?: getVisiblePins().filter { p ->
-            val pt = backend.toScreenPoint(p.lat, p.lng) ?: return@filter false
-            LassoOverlayView.isPointInPolygon(pt.first, pt.second, poly)
-        }
+        ) ?: emptyList()
         if (inside.isEmpty()) {
             lastLassoAllInsideIds = emptyList()
             viewModel.clearLassoSelection()

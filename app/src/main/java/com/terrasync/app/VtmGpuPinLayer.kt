@@ -103,7 +103,7 @@ class VtmGpuPinLayer(
 
     override fun onDetach() {
         orderExecutor.shutdownNow()
-        if (useRust) RustCoreBridge.clearRenderPins()
+        RustCoreBridge.clearRenderPins()
         super.onDetach()
     }
 
@@ -114,14 +114,12 @@ class VtmGpuPinLayer(
 
     /** Bearing (degrees, in 15° steps) the current draw order was sorted for. */
     @Volatile private var orderBucket: Int = 0
-    private val buildSeq = java.util.concurrent.atomic.AtomicInteger(0)
     private val orderExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
         Thread(r, "terrasync-pin-order").apply { priority = Thread.MIN_PRIORITY; isDaemon = true }
     }
 
-    // --- Rust path: rust-core/src/pin_render.rs sorts and writes the quads into two reusable
-    // direct buffers (front is drawn, back is written), so turning the map allocates nothing. ---
-    private val useRust = RustCoreBridge.isAvailable()
+    // rust-core/src/pin_render.rs sorts and writes the quads into two reusable direct buffers
+    // (front is drawn, back is written), so turning the map allocates nothing.
     private val pinsSeq = java.util.concurrent.atomic.AtomicInteger(0)
 
     /** A pin list and its number; Rust answers taps and label picks only for that number. */
@@ -136,27 +134,10 @@ class VtmGpuPinLayer(
     /** Anchor of the pins stored in Rust; only touched on [orderExecutor]. */
     private var rustAnchor: DoubleArray? = null
 
-    fun setPins(pins: List<PinItem>) {
-        if (useRust) {
-            setPinsRust(pins)
-            return
-        }
-        currentPins = pins
-        val seq = buildSeq.incrementAndGet()
-        if (pins.isEmpty()) {
-            synchronized(dataLock) {
-                vertexBuffer = null
-                pinCount = 0
-                dataVersion++
-            }
-            mMap.updateMap(false)
-            return
-        }
-        applyBuild(seq, buildBuffer(pins, orderBucket))
-    }
+    fun setPins(pins: List<PinItem>) = setPinsRust(pins)
 
     /**
-     * Dots completely hidden under another dot are not drawn when zoomed far out (Rust only).
+     * Dots completely hidden under another dot are not drawn when zoomed far out.
      * Web-Mercator size of one screen pixel at the current quarter zoom step while dots show; else 0.
      */
     @Volatile private var cullCell = 0.0
@@ -166,7 +147,6 @@ class VtmGpuPinLayer(
      * zoom step so the hidden ones match what is on screen.
      */
     fun onZoomChanged(scale: Double, latitude: Double) {
-        if (!useRust) return
         val worldScale = Tile.SIZE.toDouble() * scale
         val metersPerPx = 40075016.686 * kotlin.math.cos(Math.toRadians(latitude)) / worldScale
         val dots = metersPerPx * density * SCALE_BAR_DP >= DOTS_FROM_METERS
@@ -180,7 +160,7 @@ class VtmGpuPinLayer(
     private fun updateCullCell(cell: Double) {
         if (cell == cullCell) return
         cullCell = cell
-        if (!useRust || currentPins.size < 2 || !bearingBuildQueued.compareAndSet(false, true)) return
+        if (currentPins.size < 2 || !bearingBuildQueued.compareAndSet(false, true)) return
         runCatching {
             orderExecutor.execute {
                 bearingBuildQueued.set(false)
@@ -197,27 +177,14 @@ class VtmGpuPinLayer(
         val bucket = bucketFor(bearingDeg)
         if (bucket == orderBucket) return
         orderBucket = bucket
-        if (useRust) {
-            // One queued rebuild at a time; it uses the latest bearing when it runs.
-            if (currentPins.size < 2 || !bearingBuildQueued.compareAndSet(false, true)) return
-            runCatching {
-                orderExecutor.execute {
-                    bearingBuildQueued.set(false)
-                    rustBuild()
-                }
-            }.onFailure { bearingBuildQueued.set(false) }
-            return
-        }
-        val pins = currentPins
-        if (pins.size < 2) return
-        val seq = buildSeq.incrementAndGet()
+        // One queued rebuild at a time; it uses the latest bearing when it runs.
+        if (currentPins.size < 2 || !bearingBuildQueued.compareAndSet(false, true)) return
         runCatching {
             orderExecutor.execute {
-                if (buildSeq.get() != seq) return@execute
-                val built = buildBuffer(pins, bucket)
-                if (buildSeq.get() == seq) applyBuild(seq, built)
+                bearingBuildQueued.set(false)
+                rustBuild()
             }
-        }
+        }.onFailure { bearingBuildQueued.set(false) }
     }
 
     private fun setPinsRust(pins: List<PinItem>) {
@@ -293,72 +260,6 @@ class VtmGpuPinLayer(
         return ((b % 360) + 360) % 360
     }
 
-    private class Built(val buf: FloatBuffer, val ax: Double, val ay: Double, val count: Int)
-
-    private fun applyBuild(seq: Int, built: Built) {
-        synchronized(dataLock) {
-            if (buildSeq.get() != seq) return
-            anchorX = built.ax
-            anchorY = built.ay
-            vertexBuffer = built.buf
-            pinCount = built.count
-            dataVersion++
-        }
-        mMap.updateMap(false)
-    }
-
-    /**
-     * Vertex data for all pins, ordered from the top of the screen to the bottom for the given
-     * map bearing. Overlapping pins then stack like the old map: each pin's head covers the tip
-     * of the pin above it, so every status colour stays visible in crowded areas.
-     */
-    private fun buildBuffer(pins: List<PinItem>, bearingDeg: Int): Built {
-        val n = pins.size
-        val ax = MercatorProjection.longitudeToX(pins[0].lng)
-        val ay = MercatorProjection.latitudeToY(pins[0].lat)
-        val rad = Math.toRadians(bearingDeg.toDouble())
-        val sinB = kotlin.math.sin(rad)
-        val cosB = kotlin.math.cos(rad)
-        // Screen-down distance of each pin (Mercator y grows southwards), packed with its index
-        // into one Long so a primitive sort orders 40,000+ pins in a few milliseconds.
-        val keys = LongArray(n)
-        for (i in 0 until n) {
-            val p = pins[i]
-            val x = MercatorProjection.longitudeToX(p.lng) - ax
-            val y = MercatorProjection.latitudeToY(p.lat) - ay
-            val down = y * cosB + x * sinB // within about +-1.5
-            val q = ((down + 2.0) / 4.0 * Int.MAX_VALUE.toDouble()).toLong().coerceIn(0L, Int.MAX_VALUE.toLong())
-            keys[i] = (q shl 32) or i.toLong()
-        }
-        java.util.Arrays.sort(keys)
-
-        val floats = FloatArray(n * VERTICES_PER_PIN * FLOATS_PER_VERTEX)
-        var j = 0
-        for (k in keys) {
-            val p = pins[(k and 0xFFFFFFFFL).toInt()]
-            val rx = (MercatorProjection.longitudeToX(p.lng) - ax).toFloat()
-            val ry = (MercatorProjection.latitudeToY(p.lat) - ay).toFloat()
-            val slot = when (PinStatus.fromRaw(p.status)) {
-                PinStatus.DONE -> 0f
-                PinStatus.ISSUE -> 1f
-                PinStatus.PENDING -> 2f
-            }
-            for (c in 0 until VERTICES_PER_PIN) {
-                floats[j++] = rx
-                floats[j++] = ry
-                floats[j++] = QUAD_CORNERS[c * 2]
-                floats[j++] = QUAD_CORNERS[c * 2 + 1]
-                floats[j++] = slot
-            }
-        }
-        val buf = ByteBuffer.allocateDirect(floats.size * 4)
-            .order(ByteOrder.nativeOrder())
-            .asFloatBuffer()
-        buf.put(floats)
-        buf.position(0)
-        return Built(buf, ax, ay, n)
-    }
-
     // Quad for the enlarged selected pin, with its status slot; position comes from the uniform.
     private val selectedBuffer: FloatBuffer = ByteBuffer.allocateDirect(VERTICES_PER_PIN * STRIDE_BYTES)
         .order(ByteOrder.nativeOrder())
@@ -394,7 +295,7 @@ class VtmGpuPinLayer(
         // Rust (pin_render.rs) looks only near the tap, through a latitude index. While it is
         // still storing a newer list, the scan below answers instead (same rules).
         val set = rustSet
-        if (useRust && set != null && set.pins === pins) {
+        if (set != null && set.pins === pins) {
             val idx = RustCoreBridge.pinHitTest(set.seq, tapGeo.latitude, tapGeo.longitude, radiusM)
             if (idx == -1) return null
             if (idx >= 0) pins.getOrNull(idx)?.let { return it }
@@ -423,7 +324,6 @@ class VtmGpuPinLayer(
     fun namedPinsNearestFirst(
         minLat: Double, maxLat: Double, minLng: Double, maxLng: Double, centerLat: Double, centerLng: Double
     ): List<PinItem>? {
-        if (!useRust) return null
         val set = rustSet ?: return null
         if (set.pins !== currentPins) return null
         val idx = RustCoreBridge.pinLabelCandidates(set.seq, minLat, maxLat, minLng, maxLng, centerLat, centerLng)

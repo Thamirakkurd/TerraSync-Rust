@@ -21,7 +21,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.atan2
 import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.math.sin
@@ -277,40 +276,8 @@ object RoutingEngine {
         else -> "↑"
     }
 
-    private fun decodePolyline6(encoded: String): List<Pair<Double, Double>> {
-        RustCoreBridge.decodePolyline6(encoded)?.let { return it }
-        val poly = ArrayList<Pair<Double, Double>>()
-        var index = 0
-        val len = encoded.length
-        var lat = 0
-        var lng = 0
-        while (index < len) {
-            var b: Int
-            var shift = 0
-            var result = 0
-            do {
-                b = encoded[index++].code - 63
-                result = result or ((b and 0x1f) shl shift)
-                shift += 5
-            } while (b >= 0x20 && index < len)
-            val dlat = if ((result and 1) != 0) (result shr 1).inv() else (result shr 1)
-            lat += dlat
-
-            if (index >= len) break
-            shift = 0
-            result = 0
-            do {
-                b = encoded[index++].code - 63
-                result = result or ((b and 0x1f) shl shift)
-                shift += 5
-            } while (b >= 0x20 && index < len)
-            val dlng = if ((result and 1) != 0) (result shr 1).inv() else (result shr 1)
-            lng += dlng
-
-            poly.add((lng / 1e6) to (lat / 1e6))
-        }
-        return poly
-    }
+    private fun decodePolyline6(encoded: String): List<Pair<Double, Double>> =
+        RustCoreBridge.decodePolyline6(encoded) ?: emptyList()
 
     private fun fetchOsrmRoute(
         startLat: Double,
@@ -584,125 +551,12 @@ object RoutingEngine {
         return 2 * r * atan2(sqrt(a), sqrt(1.0 - a))
     }
 
+    /** Where the driver is on the route. The Rust core does the work; if it ever can't, progress stays as it was. */
     fun trackRouteProgress(
         lat: Double,
         lng: Double,
         route: NavRoute,
         lastSegIdx: Int = 0
-    ): RouteProgress {
-        RustCoreBridge.trackRouteProgress(lat, lng, route, lastSegIdx)?.let { return it }
-        val (segLens, cumLens) = route.segmentMetrics
-        return trackRouteProgressInternal(lat, lng, route.geometry, segLens, cumLens, lastSegIdx)
-    }
-
-    fun trackRouteProgress(
-        lat: Double,
-        lng: Double,
-        geom: List<Pair<Double, Double>>,
-        lastSegIdx: Int = 0
-    ): RouteProgress {
-        if (geom.size < 2) {
-            return RouteProgress(0.0, 0.0, 0.0, lat, lng, 0, geom)
-        }
-        val segCount = geom.size - 1
-        val segLens = DoubleArray(segCount)
-        val cumLens = DoubleArray(geom.size)
-        for (i in 0 until segCount) {
-            val len = haversineMeters(geom[i].second, geom[i].first, geom[i + 1].second, geom[i + 1].first)
-            segLens[i] = len
-            cumLens[i + 1] = cumLens[i] + len
-        }
-        return trackRouteProgressInternal(lat, lng, geom, segLens, cumLens, lastSegIdx)
-    }
-
-    private fun trackRouteProgressInternal(
-        lat: Double,
-        lng: Double,
-        geom: List<Pair<Double, Double>>,
-        segLens: DoubleArray,
-        cumLens: DoubleArray,
-        lastSegIdx: Int
-    ): RouteProgress {
-        if (geom.size < 2) {
-            return RouteProgress(0.0, 0.0, 0.0, lat, lng, 0, geom)
-        }
-        val cosLat = cos(Math.toRadians(lat))
-        val mPerDegLat = 111132.0
-        val mPerDegLng = 111320.0 * cosLat
-        val segCount = geom.size - 1
-
-        fun scanRange(startIdx: Int, endIdx: Int): Triple<Int, Double, Double> {
-            var bestIdx = startIdx
-            var bestDist = Double.MAX_VALUE
-            var bestT = 0.0
-            for (i in startIdx..endIdx) {
-                val aLng = geom[i].first
-                val aLat = geom[i].second
-                val bLng = geom[i + 1].first
-                val bLat = geom[i + 1].second
-
-                val ax = (aLng - lng) * mPerDegLng
-                val ay = (aLat - lat) * mPerDegLat
-                val bx = (bLng - lng) * mPerDegLng
-                val by = (bLat - lat) * mPerDegLat
-
-                val dx = bx - ax
-                val dy = by - ay
-                val lenSq = dx * dx + dy * dy
-                val t = if (lenSq > 1e-6) (-(ax * dx + ay * dy) / lenSq).coerceIn(0.0, 1.0) else 0.0
-                val px = ax + t * dx
-                val py = ay + t * dy
-                val d = hypot(px, py)
-                if (d < bestDist) {
-                    bestDist = d
-                    bestIdx = i
-                    bestT = t
-                }
-            }
-            return Triple(bestIdx, bestT, bestDist)
-        }
-
-        val safeLast = lastSegIdx.coerceIn(0, segCount - 1)
-        val winStart = (safeLast - 3).coerceAtLeast(0)
-        var winEnd = safeLast
-        while (winEnd < segCount - 1) {
-            val aheadDist = cumLens[winEnd + 1] - cumLens[safeLast]
-            if (aheadDist >= 2000.0 && winEnd - safeLast >= 35) break
-            winEnd++
-        }
-
-        var (bestSegIdx, bestT, bestDist) = scanRange(winStart, winEnd)
-        if (bestDist > 45.0) {
-            val (fullIdx, fullT, fullDist) = scanRange(0, segCount - 1)
-            if (fullDist < bestDist - 12.0) {
-                bestSegIdx = fullIdx
-                bestT = fullT
-                bestDist = fullDist
-            }
-        }
-
-        val segStart = geom[bestSegIdx]
-        val segEnd = geom[bestSegIdx + 1]
-        val projLng = segStart.first + bestT * (segEnd.first - segStart.first)
-        val projLat = segStart.second + bestT * (segEnd.second - segStart.second)
-
-        val traveled = cumLens[bestSegIdx] + segLens[bestSegIdx] * bestT
-        val remaining = (cumLens.last() - traveled).coerceAtLeast(0.0)
-
-        val remGeom = ArrayList<Pair<Double, Double>>(geom.size - bestSegIdx + 1)
-        remGeom.add(projLng to projLat)
-        for (i in (bestSegIdx + 1) until geom.size) {
-            remGeom.add(geom[i])
-        }
-
-        return RouteProgress(
-            offRouteMeters = bestDist,
-            traveledMeters = traveled,
-            remainingMeters = remaining,
-            snappedLat = projLat,
-            snappedLng = projLng,
-            segmentIndex = bestSegIdx,
-            remainingGeometry = remGeom
-        )
-    }
+    ): RouteProgress = RustCoreBridge.trackRouteProgress(lat, lng, route, lastSegIdx)
+        ?: RouteProgress(0.0, 0.0, route.totalDistanceMeters, lat, lng, lastSegIdx.coerceAtLeast(0), route.geometry)
 }
