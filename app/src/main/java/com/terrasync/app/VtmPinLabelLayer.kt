@@ -40,7 +40,11 @@ class VtmPinLabelLayer(
         const val MIN_ZOOM = 15.0
         const val MAX_LABELS = 120
         const val MAX_WIDTH_DP = 130f
+        /** The second line (rest of the name) may be a bit wider, so long codes show in full. */
+        const val MAX_WIDTH_LINE2_DP = 180f
         const val TEXT_SP = 11.5f
+        const val TEXT2_SP = 10.5f
+        const val LINE_GAP_DP = 0.5f
         const val TOP_GAP_DP = 4f
         const val HALO_DP = 2.6f
     }
@@ -65,6 +69,17 @@ class VtmPinLabelLayer(
     private val haloPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = fillPaint.textSize
         typeface = fillPaint.typeface
+        style = Paint.Style.STROKE
+        strokeWidth = HALO_DP * density
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val fill2Paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = TEXT2_SP * context.resources.displayMetrics.scaledDensity
+        typeface = Typeface.DEFAULT
+    }
+    private val halo2Paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = fill2Paint.textSize
+        typeface = fill2Paint.typeface
         style = Paint.Style.STROKE
         strokeWidth = HALO_DP * density
         strokeJoin = Paint.Join.ROUND
@@ -197,27 +212,51 @@ class VtmPinLabelLayer(
         vtmMap.updateMap(true)
     }
 
-    /** Single line, ellipsized, with a halo; transparent top padding keeps it clear of the pin tip. */
+    /**
+     * Two lines with a halo: the first code bold, the rest of the name smaller under it
+     * ("EA1495613" / "E118306 - 43038280954"). Names without " - " stay on one line.
+     * Transparent top padding keeps the label clear of the pin tip.
+     */
     private fun labelBitmap(p: PinItem, dark: Boolean): Bitmap {
         val key = "${p.id}|${p.name}|$dark"
         labelCache.get(key)?.let { return it }
-        val text = TextUtils.ellipsize(
-            DesignSystem.isolateBidi(p.name.trim()), fillPaint, MAX_WIDTH_DP * density, TextUtils.TruncateAt.END
+        val (first, rest) = PinText.labelLines(p.name)
+        val text1 = TextUtils.ellipsize(
+            DesignSystem.isolateBidi(first), fillPaint, MAX_WIDTH_DP * density, TextUtils.TruncateAt.END
         ).toString()
+        val text2 = rest?.let {
+            TextUtils.ellipsize(
+                DesignSystem.isolateBidi(it), fill2Paint, MAX_WIDTH_LINE2_DP * density, TextUtils.TruncateAt.END
+            ).toString()
+        }
         fillPaint.color = if (dark) Color.parseColor("#E8EAED") else Color.parseColor("#1C1E1B")
-        haloPaint.color = if (dark) Color.parseColor("#1A1C1E") else Color.WHITE
+        fill2Paint.color = if (dark) Color.parseColor("#C4C6C0") else Color.parseColor("#4A4D48")
+        val haloColor = if (dark) Color.parseColor("#1A1C1E") else Color.WHITE
+        haloPaint.color = haloColor
+        halo2Paint.color = haloColor
         val halo = haloPaint.strokeWidth
         val topPad = TOP_GAP_DP * density
-        val fm = fillPaint.fontMetrics
-        val textW = fillPaint.measureText(text)
-        val bw = (textW + halo * 2f + 2f).toInt().coerceAtLeast(1)
-        val bh = (topPad + (fm.descent - fm.ascent) + halo * 2f + 2f).toInt().coerceAtLeast(1)
+        val fm1 = fillPaint.fontMetrics
+        val fm2 = fill2Paint.fontMetrics
+        val w1 = fillPaint.measureText(text1)
+        val w2 = text2?.let { fill2Paint.measureText(it) } ?: 0f
+        val line1H = fm1.descent - fm1.ascent
+        val line2H = if (text2 != null) (fm2.descent - fm2.ascent) + LINE_GAP_DP * density else 0f
+        val bw = (max(w1, w2) + halo * 2f + 2f).toInt().coerceAtLeast(1)
+        val bh = (topPad + line1H + line2H + halo * 2f + 2f).toInt().coerceAtLeast(1)
         val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        val x = halo + 1f
-        val baseline = topPad + halo + 1f - fm.ascent
-        c.drawText(text, x, baseline, haloPaint)
-        c.drawText(text, x, baseline, fillPaint)
+        // Both lines centred on the pin.
+        val baseline1 = topPad + halo + 1f - fm1.ascent
+        val x1 = (bw - w1) / 2f
+        c.drawText(text1, x1, baseline1, haloPaint)
+        c.drawText(text1, x1, baseline1, fillPaint)
+        if (text2 != null) {
+            val baseline2 = baseline1 + fm1.descent + LINE_GAP_DP * density - fm2.ascent
+            val x2 = (bw - w2) / 2f
+            c.drawText(text2, x2, baseline2, halo2Paint)
+            c.drawText(text2, x2, baseline2, fill2Paint)
+        }
         labelCache.put(key, bmp)
         return bmp
     }

@@ -147,11 +147,15 @@ object CardKit {
                 marginEnd = dp(ctx, 6)
             }
         }
-        col.addView(TextView(ctx).apply {
-            text = label
-            textSize = 12f
-            setTextColor(p.textSecondary)
-        })
+        if (label.isNotBlank()) {
+            col.addView(TextView(ctx).apply {
+                text = label
+                textSize = 12f
+                setTextColor(p.textSecondary)
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            })
+        }
         col.addView(TextView(ctx).apply {
             text = value
             textSize = 14.5f
@@ -167,7 +171,7 @@ object CardKit {
             row.addView(ImageButton(ctx).apply {
                 setImageResource(R.drawable.ic_copy)
                 setColorFilter(p.iconMuted)
-                contentDescription = "${AppStrings.copyWord(ctx)} $label"
+                contentDescription = "${AppStrings.copyWord(ctx)} ${label.ifBlank { value.take(24) }}"
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setPadding(dp(ctx, 10), dp(ctx, 10), dp(ctx, 10), dp(ctx, 10))
                 layoutParams = LinearLayout.LayoutParams(dp(ctx, 40), dp(ctx, 40))

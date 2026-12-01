@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Generated from VTM default.xml (LGPL-3.0): TerraSync palette, no SVG symbols. -->
+<!-- Generated from VTM default.xml (LGPL-3.0): TerraSync palette. Calm style: muted POI icons
+     (assets/ts_symbols/poi), grey street names, alley names from z16, buildings from z17. -->
 <rendertheme xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" map-background="#F2EFE9"
     version="1" xmlns="http://opensciencemap.org/rendertheme"
     xsi:schemaLocation="http://opensciencemap.org/rendertheme https://raw.githubusercontent.com/mapsforge/vtm/master/resources/rendertheme.xsd">
@@ -11,24 +12,24 @@
     <tag-transform k="building:colour" k-lib="building:colour" v="green" v-lib="#38c459" />
     <tag-transform k="building:colour" k-lib="building:colour" v="red" v-lib="#cc3733" />
     <tag-transform k="building:colour" k-lib="building:colour" v="yellow" v-lib="#f4e216" />
-    <style-text caption="true" dy="20" fill="#2d51bc" font-family="medium" id="caption-small-blue"
+    <style-text caption="true" dy="20" fill="#6E6862" font-family="medium" id="caption-small-blue"
         k="name" size="14" stroke="#ffffff" stroke-width="2.0" />
-    <style-text caption="true" dy="20" fill="#ac39ac" font-family="medium" id="shop" k="name"
+    <style-text caption="true" dy="20" fill="#6E6862" font-family="medium" id="shop" k="name"
         size="14" stroke="#ffffff" stroke-width="2.0" />
-    <style-text caption="true" dy="20" fill="#734a08" font-family="medium" id="tavern" k="name"
+    <style-text caption="true" dy="20" fill="#6E6862" font-family="medium" id="tavern" k="name"
         size="14" stroke="#ffffff" stroke-width="2.0" />
-    <style-text caption="true" dy="20" fill="#0092da" font-family="medium" id="accommodation"
+    <style-text caption="true" dy="20" fill="#6E6862" font-family="medium" id="accommodation"
         k="name" size="14" stroke="#ffffff" stroke-width="2.0" />
-    <style-text caption="true" dy="20" fill="#0a4f0a" font-family="medium" id="education" k="name"
+    <style-text caption="true" dy="20" fill="#6E6862" font-family="medium" id="education" k="name"
         size="14" stroke="#ffffff" stroke-width="2.0" />
-    <style-text caption="true" dy="20" fill="#da0092" font-family="medium" id="health" k="name"
+    <style-text caption="true" dy="20" fill="#6E6862" font-family="medium" id="health" k="name"
         size="14" stroke="#ffffff" stroke-width="2.0" />
-    <style-text caption="true" dy="20" fill="#b7650c" font-family="medium" id="entertainment"
+    <style-text caption="true" dy="20" fill="#6E6862" font-family="medium" id="entertainment"
         k="name" size="14" stroke="#ffffff" stroke-width="2.0" />
-    <style-text fill="#101010" id="road" k="name" priority="2" size="16" stroke="#eeeeee"
-        stroke-width="2.0" />
-    <style-text style="bold" fill="#101010" id="major-road" k="name" priority="1" size="16"
-        stroke="#eeeeee" stroke-width="2.0" />
+    <style-text fill="#6B655F" id="road" k="name" priority="2" size="14" stroke="#F2EFE9"
+        stroke-width="2.5" />
+    <style-text style="bold" fill="#2E2B28" id="major-road" k="name" priority="1" size="15"
+        stroke="#F2EFE9" stroke-width="2.5" />
     <style-text style="bold" fill="#606060" id="ref" k="ref" priority="2" size="12" stroke="#ffffff"
         stroke-width="2.0" />
     <style-text caption="true" style="bold" fill="#1C1C1E" id="ref-caption" k="ref" priority="2"
@@ -47,7 +48,7 @@
     <style-area fade="12" fill="#ECE9DC" id="allotments" />
     <style-area fade="10" fill="#E2DED6" id="quarry" />
     <style-area fade="10" fill="#EAD8CF" id="military" />
-    <style-area fade="15" fill="#E4DFD7" id="building" />
+    <style-area fade="17" fill="#E4DFD7" id="building" />
     <style-area fade="-1" fill="#AAD3EB" id="water" />
     <style-line cap="butt" fix="true" id="fix" width="1.0" />
     <style-line id="residential" stroke="#ffffff" width="1.3" />
@@ -76,7 +77,7 @@
     <style-line cap="butt" fix="true" id="fence" stroke="#444444" width="1.2" />
     <style-line cap="butt" id="aeroway:runway" stroke="#c8ccbe" width="1.8" />
     <style-line cap="butt" fade="14" fix="true" id="park" stroke="#CDE6BD" width="1.0" />
-    <style-line fade="15" id="building" stroke="#eeb7b6b3" use="fix" />
+    <style-line fade="17" id="building" stroke="#eeb7b6b3" use="fix" />
     <style-line cap="butt" fix="true" id="water" stroke="#9CC9EC" width="1.0" />
     <style-line fix="false" id="river" stroke="#9CC9EC" use="water" />
     <style-symbol id="oneway" repeat="true" src="assets:symbols/oneway.svg" />
@@ -332,11 +333,11 @@
                         <m zoom-min="13">
                             <m v="byway|pedestrian">
                                 <line outline="0" use="pedestrian" />
-                                <text use="road" />
+                                <m zoom-min="16"><text use="road" /></m>
                             </m>
                             <m v="residential|road|unclassified|living_street">
                                 <line outline="0" use="residential" />
-                                <text use="road" />
+                                <m zoom-min="16"><text use="road" /></m>
                             </m>
                         </m>
                         <m v="tertiary|secondary_link">
@@ -418,24 +419,24 @@
         </m>
         <m k="building|building:part">
             <m k="building">
-                <m zoom-min="14">
+                <m zoom-min="17">
                     <m closed="yes">
-                        <area fade="14" use="building" />
-                        <line fade="14" use="building" />
+                        <area fade="17" use="building" />
+                        <line fade="17" use="building" />
                     </m>
                     <m closed="no">
-                        <line fade="14" use="building" />
+                        <line fade="17" use="building" />
                     </m>
                 </m>
             </m>
             <m k="building:part">
-                <m zoom-min="16">
+                <m zoom-min="17">
                     <m closed="yes">
-                        <area fade="16" use="building" />
-                        <line fade="16" use="building" />
+                        <area fade="17" use="building" />
+                        <line fade="17" use="building" />
                     </m>
                     <m closed="no">
-                        <line fade="16" use="building" />
+                        <line fade="17" use="building" />
                     </m>
                 </m>
             </m>
@@ -545,12 +546,12 @@
                         <m zoom-min="13">
                             <m v="byway|pedestrian">
                                 <line outline="1" use="residential" width="-0.4" />
-                                <text use="road" />
+                                <m zoom-min="16"><text use="road" /></m>
                             </m>
                         </m>
                         <m v="residential|road|unclassified|living_street">
                             <line outline="1" use="residential" />
-                            <text use="road" />
+                            <m zoom-min="16"><text use="road" /></m>
                         </m>
                         <m v="tertiary|secondary_link">
                             <line outline="1" use="tertiary" />
@@ -630,11 +631,11 @@
                             <m select="first" zoom-min="13">
                                 <m v="byway|pedestrian">
                                     <line outline="bridge" use="pedestrian:bridge" />
-                                    <text use="road" />
+                                    <m zoom-min="16"><text use="road" /></m>
                                 </m>
                                 <m v="residential|road|unclassified|living_street">
                                     <line outline="bridge" use="residential:bridge" />
-                                    <text use="road" />
+                                    <m zoom-min="16"><text use="road" /></m>
                                 </m>
                             </m>
                             <m select="first">
@@ -795,11 +796,11 @@
     </m>
     <m k="name" select="first">
         <m k="aeroway">
-            <m v="helipad" zoom-min="16">
-                <symbol src="assets:symbols/transport/helicopter.svg" />
+            <m v="helipad" zoom-min="17">
+                <symbol src="assets:ts_symbols/poi/day/transport/helicopter.svg" />
             </m>
             <m v="aerodrome|airport" zoom-min="9">
-                <symbol src="assets:symbols/transport/airport2.svg" />
+                <symbol src="assets:ts_symbols/poi/day/transport/airport2.svg" />
             </m>
             <m k="name" zoom-min="16">
                 <text use="caption-small-blue" />
@@ -808,48 +809,48 @@
         <m k="amenity">
             <m select="first">
                 <m v="drinking_water" zoom-min="17">
-                    <symbol src="assets:symbols/food/drinkingtap.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/food/drinkingtap.svg" />
                 </m>
                 <m v="fire_station" zoom-min="17">
-                    <symbol src="assets:symbols/amenity/firestation3.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/amenity/firestation3.svg" />
                 </m>
                 <m v="place_of_worship" zoom-min="15" select="first">
                     <m k="denomination|religion" v="buddhist">
-                        <symbol src="assets:ts_symbols/place_of_worship/buddhist.svg" />
+                        <symbol src="assets:ts_symbols/poi/day/place_of_worship/buddhist.svg" />
                     </m>
                     <m k="denomination|religion" v="christian">
-                        <symbol src="assets:ts_symbols/place_of_worship/christian.svg" />
+                        <symbol src="assets:ts_symbols/poi/day/place_of_worship/christian.svg" />
                     </m>
                     <m k="denomination|religion" v="hindu">
-                        <symbol src="assets:ts_symbols/place_of_worship/hindu.svg" />
+                        <symbol src="assets:ts_symbols/poi/day/place_of_worship/hindu.svg" />
                     </m>
                     <m k="denomination|religion" v="jewish">
-                        <symbol src="assets:ts_symbols/place_of_worship/jewish.svg" />
+                        <symbol src="assets:ts_symbols/poi/day/place_of_worship/jewish.svg" />
                     </m>
                     <m k="denomination|religion" v="muslim|moslem">
-                        <symbol src="assets:ts_symbols/place_of_worship/islamic.svg" />
+                        <symbol src="assets:ts_symbols/poi/day/place_of_worship/islamic.svg" />
                     </m>
                     <m k="denomination|religion" v="shinto">
-                        <symbol src="assets:ts_symbols/place_of_worship/shinto.svg" />
+                        <symbol src="assets:ts_symbols/poi/day/place_of_worship/shinto.svg" />
                     </m>
                     <m k="denomination|religion" v="~|*">
-                        <symbol src="assets:ts_symbols/place_of_worship/unknown.svg" />
+                        <symbol src="assets:ts_symbols/poi/day/place_of_worship/unknown.svg" />
                     </m>
                 </m>
                 <m v="post_box" zoom-min="17">
-                    <symbol src="assets:symbols/amenity/post_box.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/amenity/post_box.svg" />
                 </m>
                 <m v="recycling" zoom-min="17">
-                    <symbol src="assets:symbols/amenity/recycling.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/amenity/recycling.svg" />
                 </m>
                 <m v="shelter" zoom-min="17">
-                    <symbol src="assets:symbols/accommodation/shelter2.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/accommodation/shelter2.svg" />
                 </m>
                 <m v="telephone" zoom-min="17">
-                    <symbol src="assets:symbols/amenity/telephone.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/amenity/telephone.svg" />
                 </m>
                 <m v="toilets" zoom-min="17">
-                    <symbol src="assets:symbols/custom/amenity/toilets.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/custom/amenity/toilets.svg" />
                 </m>
                 <m select="when-matched" zoom-min="17">
                     <text priority="9" use="caption-small-blue" />
@@ -857,13 +858,13 @@
             </m>
             <m select="first"> 
                 <m v="parking" zoom-min="17">
-                    <symbol src="assets:symbols/transport/parking.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/transport/parking.svg" />
                 </m>
                 <m v="bicycle_rental" zoom-min="17">
-                    <symbol src="assets:symbols/transport/rental_bicycle.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/transport/rental_bicycle.svg" />
                 </m>
                 <m v="bus_station" zoom-min="17">
-                    <symbol src="assets:symbols/transport/bus_station.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/transport/bus_station.svg" />
                 </m>
                 <m select="when-matched" zoom-min="17">
                     <text priority="9" use="accommodation" />
@@ -871,16 +872,16 @@
             </m>
             <m select="first"> 
                 <m v="kindergarten" zoom-min="17">
-                    <symbol src="assets:symbols/education/nursery3.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/education/nursery3.svg" />
                 </m>
                 <m v="library" zoom-min="17">
-                    <symbol src="assets:symbols/custom/amenity/library.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/custom/amenity/library.svg" />
                 </m>
-                <m v="school" zoom-min="17">
-                    <symbol src="assets:symbols/education/school.svg" />
+                <m v="school" zoom-min="15">
+                    <symbol src="assets:ts_symbols/poi/day/education/school.svg" />
                 </m>
                 <m v="university|college" zoom-min="17">
-                    <symbol src="assets:symbols/education/university.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/education/university.svg" />
                 </m>
                 <m select="when-matched" zoom-min="17">
                     <text priority="9" use="education" />
@@ -888,13 +889,13 @@
             </m>
             <m select="first"> 
                 <m v="cinema" zoom-min="17">
-                    <symbol src="assets:symbols/custom/tourist/cinema2.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/custom/tourist/cinema2.svg" />
                 </m>
                 <m v="fountain" zoom-min="17">
-                    <symbol src="assets:symbols/custom/amenity/fountain2.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/custom/amenity/fountain2.svg" />
                 </m>
                 <m v="theatre" zoom-min="17">
-                    <symbol src="assets:symbols/custom/tourist/theatre.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/custom/tourist/theatre.svg" />
                 </m>
                 <m select="when-matched" zoom-min="17">
                     <text priority="9" use="entertainment" />
@@ -902,10 +903,10 @@
             </m>
             <m select="first"> 
                 <m v="hospital" zoom-min="15">
-                    <symbol src="assets:symbols/health/hospital.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/health/hospital.svg" />
                 </m>
                 <m v="pharmacy" zoom-min="17">
-                    <symbol src="assets:symbols/health/pharmacy.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/health/pharmacy.svg" />
                 </m>
                 <m select="when-matched" zoom-min="17">
                     <text priority="9" use="health" />
@@ -913,16 +914,16 @@
             </m>
             <m select="first"> 
                 <m v="atm" zoom-min="17">
-                    <symbol src="assets:symbols/custom/money/atm2.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/custom/money/atm2.svg" />
                 </m>
                 <m v="bank" zoom-min="17">
-                    <symbol src="assets:symbols/money/bank2.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/money/bank2.svg" />
                 </m>
                 <m v="fuel" zoom-min="15">
-                    <symbol src="assets:symbols/transport/fuel.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/transport/fuel.svg" />
                 </m>
                 <m v="post_office" zoom-min="17">
-                    <symbol src="assets:symbols/amenity/post_office.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/amenity/post_office.svg" />
                 </m>
                 <m select="when-matched" zoom-min="17">
                     <text priority="9" use="shop" />
@@ -930,27 +931,27 @@
             </m>
             <m select="first"> 
                 <m v="cafe" zoom-min="17">
-                    <symbol src="assets:symbols/food/cafe.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/food/cafe.svg" />
                 </m>
                 <m v="bar" zoom-min="17">
-                    <symbol src="assets:symbols/food/bar.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/food/bar.svg" />
                 </m>
                 <m v="fast_food" zoom-min="17">
-                    <symbol src="assets:symbols/food/fastfood.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/food/fastfood.svg" />
                 </m>
                 <m v="pub" zoom-min="17">
-                    <symbol src="assets:symbols/food/pub.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/food/pub.svg" />
                 </m>
                 <m v="restaurant" zoom-min="17">
-                    <symbol src="assets:symbols/food/restaurant.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/food/restaurant.svg" />
                 </m>
                 <m select="when-matched" zoom-min="17">
                     <text priority="9" use="tavern" />
                 </m>
             </m>
         </m>
-        <m k="historic" zoom-min="16">
-            <symbol src="assets:symbols/custom/tourist/monument.svg" />
+        <m k="historic" zoom-min="17">
+            <symbol src="assets:ts_symbols/poi/day/custom/tourist/monument.svg" />
             <m zoom-min="17">
                 <text priority="7" use="entertainment" />
             </m>
@@ -1001,22 +1002,22 @@
         </m>
         <m k="railway">
             <m v="station" zoom-min="14">
-                <symbol src="assets:symbols/transport/train_station2.svg" />
+                <symbol src="assets:ts_symbols/poi/day/transport/train_station2.svg" />
                 <caption style="bold" dy="20" fill="#af3a3a" k="name" size="14" stroke="#ffffff"
                     stroke-width="2.0" />
             </m>
-            <m v="halt|tram_stop" zoom-min="15">
-                <symbol src="assets:symbols/transport/tram_stop.svg" />
+            <m v="halt|tram_stop" zoom-min="17">
+                <symbol src="assets:ts_symbols/poi/day/transport/tram_stop.svg" />
                 <caption style="bold" dy="20" fill="#af3a3a" k="name" size="12" stroke="#ffffff"
                     stroke-width="2.0" />
             </m>
         </m>
         <m k="shop" select="first">
             <m v="bakery" zoom-min="17">
-                <symbol src="assets:symbols/shopping/bakery.svg" />
+                <symbol src="assets:ts_symbols/poi/day/shopping/bakery.svg" />
             </m>
             <m v="supermarket|organic" zoom-min="17">
-                <symbol src="assets:symbols/shopping/supermarket.svg" />
+                <symbol src="assets:ts_symbols/poi/day/shopping/supermarket.svg" />
             </m>
             <m zoom-min="17">
                 <symbol src="assets:symbols/dot_magenta.svg" />
@@ -1027,31 +1028,31 @@
         </m>
         <m k="tourism">
             <m select="first"> 
-                <m v="alpine_hut" zoom-min="16">
-                    <symbol src="assets:symbols/accommodation/alpinehut.svg" />
+                <m v="alpine_hut" zoom-min="17">
+                    <symbol src="assets:ts_symbols/poi/day/accommodation/alpinehut.svg" />
                 </m>
                 <m v="camp_site" zoom-min="17">
-                    <symbol src="assets:symbols/accommodation/camping.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/accommodation/camping.svg" />
                 </m>
                 <m v="hostel" zoom-min="17">
-                    <symbol src="assets:symbols/accommodation/hostel.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/accommodation/hostel.svg" />
                 </m>
                 <m v="hotel" zoom-min="17">
-                    <symbol src="assets:symbols/accommodation/hotel2.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/accommodation/hotel2.svg" />
                 </m>
                 <m select="when-matched" zoom-min="17">
                     <text priority="8" use="accommodation" />
                 </m>
             </m>
             <m select="first"> 
-                <m v="attraction" zoom-min="16">
-                    <symbol src="assets:symbols/custom/tourist/attraction.svg" />
+                <m v="attraction" zoom-min="17">
+                    <symbol src="assets:ts_symbols/poi/day/custom/tourist/attraction.svg" />
                 </m>
-                <m v="museum" zoom-min="15">
-                    <symbol src="assets:symbols/custom/tourist/museum.svg" />
+                <m v="museum" zoom-min="17">
+                    <symbol src="assets:ts_symbols/poi/day/custom/tourist/museum.svg" />
                 </m>
-                <m v="viewpoint" zoom-min="15">
-                    <symbol src="assets:symbols/custom/tourist/view_point.svg" />
+                <m v="viewpoint" zoom-min="17">
+                    <symbol src="assets:ts_symbols/poi/day/custom/tourist/view_point.svg" />
                 </m>
                 <m select="when-matched" zoom-min="17">
                     <text priority="8" use="entertainment" />
@@ -1071,33 +1072,33 @@
             </m>
         </m>
         <m k="barrier">
-            <m zoom-min="16">
+            <m zoom-min="17">
                 <m v="bollard">
-                    <symbol src="assets:symbols/barrier/bollard.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/barrier/bollard.svg" />
                 </m>
                 <m v="block">
-                    <symbol src="assets:symbols/barrier/blocks.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/barrier/blocks.svg" />
                 </m>
                 <m v="gate">
-                    <symbol src="assets:symbols/barrier/gate.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/barrier/gate.svg" />
                 </m>
                 <m v="lift_gate">
-                    <symbol src="assets:symbols/barrier/lift_gate.svg" />
+                    <symbol src="assets:ts_symbols/poi/day/barrier/lift_gate.svg" />
                 </m>
             </m>
         </m>
         <m k="highway">
-            <m v="bus_stop" zoom-min="16">
+            <m v="bus_stop" zoom-min="17">
                 <symbol src="assets:symbols/dot_blue.svg" />
             </m>
             <m v="traffic_signals" zoom-min="17">
-                <symbol src="assets:symbols/transport/traffic_lights.svg" />
+                <symbol src="assets:ts_symbols/poi/day/transport/traffic_lights.svg" />
             </m>
         </m>
         <m k="natural">
             <m select="first">
-                <m v="cave_entrance" zoom-min="15">
-                    <symbol src="assets:symbols/poi/cave.svg" />
+                <m v="cave_entrance" zoom-min="17">
+                    <symbol src="assets:ts_symbols/poi/day/poi/cave.svg" />
                     <m zoom-min="17">
                         <text use="caption-small-blue" />
                     </m>

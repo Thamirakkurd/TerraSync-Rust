@@ -640,4 +640,28 @@ class TerraSyncCoreStressTest {
         assertNull(CoordinateText.find(""))
         assertNull(CoordinateText.find("Latitude: 95.0 Longitude: 42.0"))
     }
+
+    @Test
+    fun pinLabelsSplitIntoTwoLines() {
+        assertEquals("EA1495613" to "E118306 - 43038280954", PinText.labelLines("EA1495613 - E118306 - 43038280954"))
+        assertEquals("EE0033386" to "S00313", PinText.labelLines("  EE0033386 – S00313 "))
+        assertEquals("Taxa Şaxkê" to null, PinText.labelLines("Taxa Şaxkê"))
+        assertEquals("MTR-12971" to null, PinText.labelLines("MTR-12971"))
+        assertEquals("- E118306" to null, PinText.labelLines("- E118306"))
+    }
+
+    @Test
+    fun pinDescriptionBecomesRows() {
+        val rows = PinText.descriptionRows(
+            "Zone: ZoneDuhok 5\nFeeder: Duhok - Shakhke - 132 kV - F 508\n\nTransformer: TDU_2786\nchecked at 10:28\nhttps://example.org/a:b"
+        )
+        assertEquals("Zone" to "ZoneDuhok 5", rows[0])
+        assertEquals("Feeder" to "Duhok - Shakhke - 132 kV - F 508", rows[1])
+        assertEquals("Transformer" to "TDU_2786", rows[2])
+        assertEquals(null to "checked at 10:28", rows[3])
+        assertEquals(null to "https://example.org/a:b", rows[4])
+        assertEquals(5, rows.size)
+        assertEquals(listOf(null to "Just a note"), PinText.descriptionRows("Just a note"))
+        assertTrue(PinText.descriptionRows("  \n ").isEmpty())
+    }
 }

@@ -24,7 +24,8 @@ import java.util.Locale
 
 /**
  * Owns the pin card (bottom sheet): stacked-pin cycler, header (name, coordinates, folder),
- * pills (Navigate · Share · Edit · More), status buttons, details with copy icons,
+ * pills (Navigate · Share · Edit · More), status buttons, the description as a small table
+ * (copy icon per row),
  * the last 3 edits (See all → Edit History), and the 5 s undo bar.
  */
 class PinCardSheetController(
@@ -229,8 +230,11 @@ class PinCardSheetController(
             setPadding(0, dp(2), 0, 0)
         }
         fun syncMeta() {
+            // The team is added only when the folder name doesn't already say it ("ZoneDuhok 5 - Team 1").
+            val team = pin.assignedTeam.trim().takeIf { it.isNotEmpty() && !layerName.contains(it, ignoreCase = true) }
             tvMeta.text = listOfNotNull(
                 DesignSystem.isolateBidi(layerName),
+                team?.let { DesignSystem.isolateBidi(it) },
                 distText,
                 if (localSent) AppStrings.sentBadge(activity) else null
             ).joinToString(" · ")
@@ -431,34 +435,18 @@ class PinCardSheetController(
             ))
         }
 
-        // 4. Details: each row has its own copy icon
-        sheetContent.addView(CardKit.sectionTitle(activity, p, AppStrings.detailsTitle(activity)))
-        val details = CardKit.detailsCard(activity, p)
-        CardKit.addDetailRow(details, p, AppStrings.nameLabel(activity), pin.name) {
-            copyToClipboard(AppStrings.nameLabel(activity), pin.name)
-        }
-        CardKit.addDetailRow(details, p, AppStrings.coordinatesWord(activity), coordsText, ltr = true) {
-            copyToClipboard(AppStrings.coordinatesWord(activity), coordsText)
-        }
-        CardKit.addDetailRow(details, p, AppStrings.folderLabel(activity), layerName) {
-            copyToClipboard(AppStrings.folderLabel(activity), layerName)
-        }
-        if (pin.description.isNotBlank()) {
-            CardKit.addDetailRow(details, p, AppStrings.descriptionLabel(activity), pin.description) {
-                copyToClipboard(AppStrings.descriptionLabel(activity), pin.description)
+        // 4. Description as a small table: "Zone: ZoneDuhok 5" → label "Zone", value "ZoneDuhok 5".
+        //    Each row's copy icon copies only the value. (Name, coordinates and folder are in the header.)
+        val descRows = PinText.descriptionRows(pin.description)
+        if (descRows.isNotEmpty()) {
+            val descCard = CardKit.detailsCard(activity, p)
+            for ((label, value) in descRows) {
+                CardKit.addDetailRow(descCard, p, label.orEmpty(), value) {
+                    copyToClipboard(label ?: AppStrings.descriptionLabel(activity), value)
+                }
             }
+            sheetContent.addView(descCard)
         }
-        if (pin.assignedTeam.isNotBlank()) {
-            CardKit.addDetailRow(details, p, AppStrings.teamLabel(activity), pin.assignedTeam) {
-                copyToClipboard(AppStrings.teamLabel(activity), pin.assignedTeam)
-            }
-        }
-        if (pin.isEdited && pin.editedBy.isNotBlank()) {
-            val stampTime = if (pin.editedAt > 0L) TimeFormatters.canonicalHistory(pin.editedAt) else ""
-            val lastEdit = if (stampTime.isNotBlank()) "${pin.editedBy} · $stampTime" else pin.editedBy
-            CardKit.addDetailRow(details, p, AppStrings.lastEditLabel(activity), lastEdit, onCopy = null)
-        }
-        sheetContent.addView(details)
 
         // 5. Edit log: the last 3 edits; "See all" opens Edit History for this pin (Select & delete there)
         val histLines = pin.editHistory.lines().map { it.trim() }.filter { it.isNotBlank() }
