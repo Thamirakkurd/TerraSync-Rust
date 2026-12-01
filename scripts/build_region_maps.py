@@ -12,7 +12,7 @@ Steps (each a sub-command, so the workflow can run osmium/osmosis in between):
                                                     <out>/regions.json (outlines, bboxes)
   index  regions.json + built .map files          -> maps.json (the list the app reads)
          (+ countries.json from index_country_maps.py: whole-country files of the map
-         server, for countries without TerraSync regions)
+         server, for countries without TerraSync regions; + test copies of a region)
 """
 
 import argparse
@@ -165,18 +165,24 @@ def sha256_of(path):
     return h.hexdigest()
 
 
+def checked_map(args, map_id):
+    name = f"{map_id}-{args.date}.map"
+    path = os.path.join(args.maps_dir, name)
+    size = os.path.getsize(path)
+    with open(path, "rb") as f:
+        magic = f.read(20)
+    if magic != b"mapsforge binary OSM" or size < 1_000_000:
+        sys.exit(f"{name} is not a valid map file ({size} bytes)")
+    print(f"{name}: {size / 1048576:.1f} MB")
+    return name, path, size
+
+
 def cmd_index(args):
     with open(args.regions, encoding="utf-8") as f:
         meta = json.load(f)
     out = []
     for m in meta:
-        name = f"{m['id']}-{args.date}.map"
-        path = os.path.join(args.maps_dir, name)
-        size = os.path.getsize(path)
-        with open(path, "rb") as f:
-            magic = f.read(20)
-        if magic != b"mapsforge binary OSM" or size < 1_000_000:
-            sys.exit(f"{name} is not a valid map file ({size} bytes)")
+        name, path, size = checked_map(args, m["id"])
         out.append({
             "id": m["id"],
             "name": m["name"],
@@ -190,7 +196,21 @@ def cmd_index(args):
             "bbox": m["bbox"],
             "outline": m["outline"],
         })
-        print(f"{name}: {size / 1048576:.1f} MB")
+    # Test copies of a region (same area, made differently), used by the app's test switch.
+    tests = []
+    for spec in args.test or []:
+        test_id, replaces = spec.split("=", 1)
+        name, path, size = checked_map(args, test_id)
+        tests.append({
+            "id": test_id,
+            "replaces": replaces,
+            "date": args.date,
+            "dataDate": args.data_date,
+            "file": name,
+            "url": f"{args.base_url}/{name}",
+            "bytes": size,
+            "sha256": sha256_of(path),
+        })
     countries = []
     if args.countries and os.path.exists(args.countries):
         with open(args.countries, encoding="utf-8") as f:
@@ -201,6 +221,7 @@ def cmd_index(args):
         "generated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "attribution": "Map data © OpenStreetMap contributors (ODbL)",
         "regions": out,
+        "tests": tests,
         "countries": countries,
     }
     with open(args.output, "w", encoding="utf-8") as f:
@@ -223,6 +244,8 @@ def main():
     i.add_argument("--base-url", required=True)
     i.add_argument("--output", required=True)
     i.add_argument("--countries", help="countries.json from index_country_maps.py (optional)")
+    i.add_argument("--test", action="append", metavar="TEST_ID=REGION_ID",
+                   help="test copy of a region, e.g. kurdistan-prepared=kurdistan")
     i.set_defaults(func=cmd_index)
     args = p.parse_args()
     args.func(args)

@@ -4,6 +4,10 @@ name: Build Offline Region Maps
 # the latest OpenStreetMap data for Iraq, cut into Kurdistan (Duhok, Erbil, Sulaymaniyah,
 # Halabja, Kirkuk) and the rest of Iraq, published on the "maps" release with maps.json,
 # the list the app reads (file, date, size, checksum, outline of each region).
+# Places mapped twice (a fuel station as a point and as an area) are cut down to one first,
+# and every area carries one icon position, so each place shows one icon.
+# Also on the release: world.map (the map server's world overview, built into the app) and a
+# "prepared" Kurdistan copy for the in-app test (simplified shapes at zoom 12-13).
 # Runs on the 1st of every month, or by hand from the Actions tab. The 2nd and 3rd are spare
 # days: they build only if this month's maps are not published yet (the OSM download server
 # sometimes refuses GitHub's machines).
@@ -105,6 +109,27 @@ jobs:
           echo "MAP_DATE=$(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
           echo "OSM data from: ${DATA_DATE:-unknown}"
 
+      - name: One icon per place (drop places mapped twice)
+        if: env.SKIP != '1'
+        run: |
+          dedupe() {
+            osmium tags-filter work/iraq.osm.pbf nwr/amenity nwr/shop nwr/aeroway nwr/tourism \
+                nwr/historic nwr/leisure -o work/places.osm.pbf -O \
+              && osmium export work/places.osm.pbf -f geojsonseq --geometry-types=point,polygon \
+                -a type,id -o work/places.geojsonseq -O \
+              && osmium cat work/places.osm.pbf -f opl -o work/places.opl -O \
+              && python3 scripts/dedupe_pois.py --features work/places.geojsonseq \
+                --opl work/places.opl --out work/dedupe.opl \
+              && osmium apply-changes work/iraq.osm.pbf work/dedupe.opl -o work/iraq-dedupe.osm.pbf -O
+          }
+          # Never stops the maps: if this fails, the maps are built as before.
+          if dedupe; then
+            mv work/iraq-dedupe.osm.pbf work/iraq.osm.pbf
+          else
+            echo "::warning::Could not drop places mapped twice; maps are built without it."
+          fi
+          rm -f work/places.* work/dedupe.opl
+
       - name: Cut into regions
         if: env.SKIP != '1'
         run: |
@@ -129,12 +154,23 @@ jobs:
             echo "Writing $id (bbox $BBOX)"
             # The writer registers itself from its jar (osmosis-plugins.conf). tag-values=true
             # makes v5 files, like the map server's files the app was tested with.
+            # label-position + polylabel: each area stores one icon/name position (the middle
+            # of the whole area), so an area cut into several tiles still shows one icon.
             java -Xmx5g -cp "$CP" org.openstreetmap.osmosis.core.Osmosis \
               --rb file="work/region-$id.osm.pbf" \
               --mw file="out/$id-$MAP_DATE.map" type=hd threads=4 bbox="$BBOX" \
-                preferred-languages=en,ku,ckb,ar tag-values=true \
+                preferred-languages=en,ku,ckb,ar tag-values=true label-position=true polylabel=true \
                 comment="TerraSync $id, OpenStreetMap data $DATA_DATE"
           done
+          # Test copy of Kurdistan for the in-app "Prepared map (test)" switch: zoom 12-13 get
+          # their own simplified shapes (normally they read the full street-level detail).
+          BBOX=$(python3 -c "import json; print(next(r['writerBbox'] for r in json.load(open('work/regions/regions.json')) if r['id']=='kurdistan'))")
+          java -Xmx5g -cp "$CP" org.openstreetmap.osmosis.core.Osmosis \
+            --rb file="work/region-kurdistan.osm.pbf" \
+            --mw file="out/kurdistan-prepared-$MAP_DATE.map" type=hd threads=4 bbox="$BBOX" \
+              preferred-languages=en,ku,ckb,ar tag-values=true label-position=true polylabel=true \
+              zoom-interval-conf=5,0,7,10,8,11,12,12,13,14,14,21 \
+              comment="TerraSync kurdistan (prepared test copy), OpenStreetMap data $DATA_DATE"
           ls -lh out
 
       - name: List the whole-country maps (countries without our own regions)
@@ -142,11 +178,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ! python3 scripts/index_country_maps.py --skip asia/iraq.map --output work/countries.json; then
+          # world.map is built into the app (the overview when zoomed out), so not listed.
+          if ! python3 scripts/index_country_maps.py --skip asia/iraq.map --skip world/world.map \
+              --output work/countries.json; then
             echo "Map server not reachable: keeping last month's country list."
             gh release download "$RELEASE_TAG" -p maps.json -O - 2>/dev/null \
-              | python3 -c "import json,sys; json.dump(json.load(sys.stdin).get('countries', []), open('work/countries.json','w'))" \
+              | python3 -c "import json,sys; json.dump([c for c in json.load(sys.stdin).get('countries', []) if c.get('id') != 'world/world'], open('work/countries.json','w'))" \
               || echo "[]" > work/countries.json
+          fi
+          # Copy of the world overview next to our maps (the app's built-in copy comes from it).
+          if ! gh release view "$RELEASE_TAG" --json assets -q '.assets[].name' 2>/dev/null | grep -qx world.map; then
+            curl -fsSL --retry 3 --retry-delay 10 -o out/world.map \
+              "https://download.mapsforge.org/maps/v5/world/world.map" || true
+            if [ "$(head -c 20 out/world.map 2>/dev/null)" != "mapsforge binary OSM" ]; then
+              rm -f out/world.map
+              echo "::warning::world.map not copied (map server not reachable)."
+            fi
           fi
 
       - name: Make the map list (maps.json)
@@ -155,8 +202,9 @@ jobs:
           python3 scripts/build_region_maps.py index --regions work/regions/regions.json \
             --maps-dir out --date "$MAP_DATE" --data-date "$DATA_DATE" \
             --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}" \
-            --output out/maps.json --countries work/countries.json
-          python3 -c "import json; d=json.load(open('out/maps.json')); print(json.dumps([{k: r[k] for k in ('file','bytes','dataDate')} for r in d['regions']], indent=1))"
+            --output out/maps.json --countries work/countries.json \
+            --test kurdistan-prepared=kurdistan
+          python3 -c "import json; d=json.load(open('out/maps.json')); print(json.dumps([{k: r[k] for k in ('file','bytes','dataDate')} for r in d['regions'] + d['tests']], indent=1))"
 
       - name: Publish on the "maps" release
         if: env.SKIP != '1'
