@@ -8,8 +8,9 @@ name: Build Offline Region Maps
 # and every area carries one icon position, so each place shows one icon.
 # Zoom 12-13 get their own simplified shapes (much faster on weak phones), and each region's
 # road graph for offline routing is built from the same area and published next to its map
-# (the app downloads both with one button). Also on the release: world.map (the map server's
-# world overview, built into the app).
+# (the app downloads both with one button), and so is each region's places file (restaurants,
+# fuel, mosques, hospitals, pharmacies) for the app's offline category search.
+# Also on the release: world.map (the map server's world overview, built into the app).
 # Runs on the 1st of every month, or by hand from the Actions tab. The 2nd and 3rd are spare
 # days: they build only if this month's maps are not published yet (the OSM download server
 # sometimes refuses GitHub's machines).
@@ -188,6 +189,26 @@ jobs:
           done
           ls -lh out/*.tsr
 
+      - name: Places for category search (one per region)
+        if: env.SKIP != '1'
+        run: |
+          for id in kurdistan iraq; do
+            if osmium tags-filter "work/region-$id.osm.pbf" \
+                  nwr/amenity=restaurant,fast_food,fuel,place_of_worship,hospital,pharmacy \
+                  nwr/healthcare=hospital,pharmacy -o "work/places-$id.osm.pbf" -O \
+                && osmium export "work/places-$id.osm.pbf" -f geojsonseq --geometry-types=point,polygon \
+                  -o "work/places-$id.geojsonseq" -O \
+                && python3 scripts/build_places.py --features "work/places-$id.geojsonseq" \
+                  --out "out/places-$id-$MAP_DATE.tsv.gz"; then
+              :
+            else
+              # Never stops the maps: the app then shows "no places" for this region.
+              rm -f "out/places-$id-$MAP_DATE.tsv.gz"
+              echo "::warning::No places file for $id."
+            fi
+          done
+          ls -lh out/places-* || true
+
       - name: List the whole-country maps (countries without our own regions)
         if: env.SKIP != '1'
         env:
@@ -218,7 +239,7 @@ jobs:
             --maps-dir out --date "$MAP_DATE" --data-date "$DATA_DATE" \
             --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}" \
             --output out/maps.json --countries work/countries.json --version "$MAP_VERSION"
-          python3 -c "import json; d=json.load(open('out/maps.json')); print(json.dumps([{k: r.get(k) for k in ('file','bytes','dataDate','version','roads')} for r in d['regions']], indent=1))"
+          python3 -c "import json; d=json.load(open('out/maps.json')); print(json.dumps([{k: r.get(k) for k in ('file','bytes','dataDate','version','roads','places')} for r in d['regions']], indent=1))"
 
       - name: Publish on the "maps" release
         if: env.SKIP != '1'
@@ -232,6 +253,9 @@ jobs:
           fi
           # New map files first, then the list that points to them.
           gh release upload "$RELEASE_TAG" out/*.map out/*.tsr --clobber
+          if ls out/places-*.tsv.gz >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" out/places-*.tsv.gz --clobber
+          fi
           gh release upload "$RELEASE_TAG" out/maps.json --clobber
           # The prepared test copy is no longer made (all maps are made that way now).
           for asset in $(gh release view "$RELEASE_TAG" --json assets -q '.assets[].name' | grep -- '-prepared-' || true); do
@@ -240,7 +264,7 @@ jobs:
           # Keep this month's and last month's files (a download may still be running).
           KEEP=$(gh release view "$RELEASE_TAG" --json assets -q '.assets[].name' \
             | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}\.map$' | sed 's/\.map$//' | sort -u | tail -n 2)
-          for asset in $(gh release view "$RELEASE_TAG" --json assets -q '.assets[].name' | grep -E '\.(map|tsr)$'); do
+          for asset in $(gh release view "$RELEASE_TAG" --json assets -q '.assets[].name' | grep -E '\.(map|tsr|tsv\.gz)$'); do
             d=$(echo "$asset" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' || true)
             if [ -n "$d" ] && ! echo "$KEEP" | grep -qx "$d"; then
               echo "Removing old $asset"

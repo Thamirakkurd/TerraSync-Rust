@@ -256,6 +256,20 @@ def cmd_index(args):
                 "sha256": sha256_of(roads_path),
             }
             print(f"{roads}: {os.path.getsize(roads_path) / 1048576:.1f} MB")
+        # The region's places (category search), downloaded together with the map.
+        places = f"places-{m['id']}-{args.date}.tsv.gz"
+        places_path = os.path.join(args.maps_dir, places)
+        if os.path.exists(places_path):
+            with open(places_path, "rb") as f:
+                if f.read(2) != b"\x1f\x8b":
+                    sys.exit(f"{places} is not a places file")
+            entry["places"] = {
+                "file": places,
+                "url": f"{args.base_url}/{places}",
+                "bytes": os.path.getsize(places_path),
+                "sha256": sha256_of(places_path),
+            }
+            print(f"{places}: {os.path.getsize(places_path) / 1024:.0f} KB")
         out.append(entry)
     # Test copies of a region (same area, made differently), used by the app's test switch.
     tests = []
