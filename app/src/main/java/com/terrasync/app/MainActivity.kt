@@ -173,7 +173,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pinCardController: PinCardSheetController
     private lateinit var placeDialogController: PlaceAndPinDialogController
     private lateinit var searchController: SearchController
-    private lateinit var placeSearch: PlaceSearchController
+    internal lateinit var placeSearch: PlaceSearchController
+    /** Screen tour for the emulator screenshots (debug builds only; does nothing in release). */
+    private val screenTour by lazy { ScreenTour(this) }
     private lateinit var folderActionsController: FolderActionsController
     private lateinit var bookmarksPageController: BookmarksPageController
     private lateinit var pinsListController: PinsListController
@@ -1080,7 +1082,7 @@ class MainActivity : AppCompatActivity() {
         mapToolsController.consumePendingSharedPinOnMapReady()
 
         refreshJoinedSync()
-        handleDeepLinkIntent(intent)
+        if (!screenTour.handle(intent)) handleDeepLinkIntent(intent)
         if (!DevicePrefs.isOperatorSetupDone(this)) {
             window.decorView.post {
                 if (!isFinishing && !isDestroyed && !DevicePrefs.isOperatorSetupDone(this)) {
@@ -2012,7 +2014,7 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleDeepLinkIntent(intent)
+        if (!screenTour.handle(intent)) handleDeepLinkIntent(intent)
     }
 
     private fun handleDeepLinkIntent(intent: Intent?) {
@@ -2023,7 +2025,7 @@ class MainActivity : AppCompatActivity() {
         if (::mapToolsController.isInitialized) mapToolsController.ensurePinVisibleOnMap(pin)
     }
 
-    private fun selectCoordinateOnMap(
+    internal fun selectCoordinateOnMap(
         latLng: LatLng,
         explicitTitle: String?,
         fallbackSub: String = "",
@@ -2257,7 +2259,7 @@ class MainActivity : AppCompatActivity() {
 
     // --- Route Preview (Route From + Car / Bicycle / Walk Modes) & Active Navigation ---
 
-    private fun openRoutePreview(destLat: Double, destLng: Double, destTitle: String, modeOverride: TravelMode = travelMode) {
+    internal fun openRoutePreview(destLat: Double, destLng: Double, destTitle: String, modeOverride: TravelMode = travelMode) {
         navigationController.openRoutePreview(destLat, destLng, destTitle, modeOverride)
     }
 

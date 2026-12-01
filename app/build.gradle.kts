@@ -4,6 +4,10 @@ plugins {
     id("com.google.gms.google-services")
 }
 
+// Screen tour on the emulator: `-PtourAbi=x86_64` builds for that ABI instead of arm64-v8a.
+val tourAbi = (project.findProperty("tourAbi") as String?)?.takeIf { it.isNotBlank() }
+val appAbi = tourAbi ?: "arm64-v8a"
+
 android {
     namespace = "com.terrasync.app"
     compileSdk = 34
@@ -35,7 +39,7 @@ android {
         versionCode = computedCode
         versionName = tagVer
         ndk {
-            abiFilters += "arm64-v8a"
+            abiFilters += appAbi
         }
     }
 
@@ -147,14 +151,14 @@ dependencies {
 
 val vtmNatives by configurations.creating
 dependencies {
-    vtmNatives("org.mapsforge:vtm-android:0.25.0:natives-arm64-v8a")
+    vtmNatives("org.mapsforge:vtm-android:0.25.0:natives-$appAbi")
 }
 val extractVtmNatives by tasks.registering(Copy::class) {
     from({ vtmNatives.map { zipTree(it) } })
     include("**/*.so")
     eachFile { path = name }
     includeEmptyDirs = false
-    into(layout.buildDirectory.dir("generated/vtmJniLibs/arm64-v8a"))
+    into(layout.buildDirectory.dir("generated/vtmJniLibs/$appAbi"))
 }
 tasks.named("preBuild") {
     dependsOn(extractVtmNatives)

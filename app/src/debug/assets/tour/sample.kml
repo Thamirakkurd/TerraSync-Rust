@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+<Document>
+<name>Erbil Feeder 7</name>
+<Folder><name>Zone A</name>
+<Placemark><name>T-100 - Ankawa Main St - Near Ankawa Mall Gate 2 - Feeder 7 South</name><description>Transformer 400 kVA on two poles. Gate code 4471.
+Customer: Ankawa Mall maintenance office, call before visiting.
+Old meter removed 2024; new smart meter needs linking.
+Feeder 7 South / Zone A</description><ExtendedData><Data name="status"><value>done</value></Data><Data name="issue_reason"><value>No Bill</value></Data><Data name="ts_edited_by"><value>Thamir (Galaxy A16 • #3F2A91)</value></Data><Data name="ts_edited_at"><value>1796019900000</value></Data><Data name="ts_edit_history"><value>30 Nov 09:25 • Thamir (Galaxy A16 • #3F2A91) → Done: No Bill
+30 Nov 09:00 • Supervisor (Redmi 13 • #77D0E2) edited text
+30 Nov 08:35 • Team 2 (HONOR X8 • #8AC041) → Pending
+30 Nov 08:10 • Thamir (Galaxy A16 • #3F2A91) → Issue: Closed / Nobody Home</value></Data><Data name="ts_is_edited"><value>true</value></Data></ExtendedData><Point><coordinates>43.994500,36.226800,0</coordinates></Point></Placemark>
+<Placemark><name>T-103 - Ankawa Main St</name><description>Transformer 250 kVA • Pole 41
+Feeder 7 / Zone A</description><ExtendedData><Data name="status"><value>pending</value></Data><Data name="ts_edited_by"><value>Team 2 (HONOR X8 • #8AC041)</value></Data><Data name="ts_edited_at"><value>1796017620000</value></Data><Data name="ts_edit_history"><value>30 Nov 08:47 • Team 2 (HONOR X8 • #8AC041) → Pending</value></Data><Data name="ts_is_edited"><value>true</value></Data><Data name="ts_assigned_team"><value>Team 2</value></Data></ExtendedData><Point><coordinates>43.992100,36.224100,0</coordinates></Point></Placemark>
+<Placemark><name>T-106 - Shorsh St</name><description>Transformer 250 kVA • Pole 42
+Feeder 7 / Zone A</description><ExtendedData><Data name="status"><value>issue</value></Data><Data name="issue_reason"><value>Customer Refused / No Access</value></Data><Data name="ts_edited_by"><value>Team 2 (HONOR X8 • #8AC041)</value></Data><Data name="ts_edited_at"><value>1796022840000</value></Data><Data name="ts_edit_history"><value>30 Nov 10:14 • Team 2 (HONOR X8 • #8AC041) → Issue: Customer Refused / No Access
+30 Nov 09:49 • Thamir (Galaxy A16 • #3F2A91) → Pending
+30 Nov 09:24 • Supervisor (Redmi 13 • #77D0E2) → Issue: Closed / Nobody Home</value></Data><Data name="ts_is_edited"><value>true</value></Data></ExtendedData><Point><coordinates>43.997800,36.221900,0</coordinates></Point></Placemark>
+<Placemark><name>T-109 - Iskan St</name><description>Transformer 250 kVA • Pole 43
+Feeder 7 / Zone A</description><ExtendedData><Data name="status"><value>done</value></Data><Data name="issue_reason"><value>Meter Linked</value></Data><Data name="ts_edited_by"><value>Supervisor (Redmi 13 • #77D0E2)</value></Data><Data name="ts_edited_at"><value>1796025060000</value></Data><Data name="ts_edit_history"><value>30 Nov 10:51 • Supervisor (Redmi 13 • #77D0E2) → Done: Meter Linked
+30 Nov 10:26 • Team 2 (HONOR X8 • #8AC041) → Issue: Closed / Nobody Home
+30 Nov 10:01 • Thamir (Galaxy A16 • #3F2A91) → Issue: Closed / Nobody Home</value></Data><Data name="ts_is_edited"><value>true</value></Data></ExtendedData><Point><coordinates>43.990200,36.229000,0</coordinates></Point></Placemark>
+<Placemark><name>T-112 - Gulan St</name><description>Transformer 250 kVA • Pole 44
+Feeder 7 / Zone A</description><ExtendedData><Data name="status"><value>pending</value></Data><Data name="ts_edited_by"><value>Team 2 (HONOR X8 • #8AC041)</value></Data><Data name="ts_edited_at"><value>1796024280000</value></Data><Data name="ts_edit_history"><value>30 Nov 10:38 • Team 2 (HONOR X8 • #8AC041) → Pending</value></Data><Data name="ts_is_edited"><value>true</value></Data><Data name="ts_assigned_team"><value>Team 2</value></Data></ExtendedData><Point><coordinates>43.988900,36.220300,0</coordinates></Point></Placemark>
+<Placemark><name>محوّل ٢٢٥ - شارع ١٠٠ متري</name><description>Transformer 250 kVA • Pole 45
+Feeder 7 / Zone A</description><ExtendedData><Data name="status"><value>pending</value></Data></ExtendedData><Point><coordinates>44.003100,36.217200,0</coordinates></Point></Placemark>
+<Placemark><name>ترانسفۆرمەری ٢٤٨ - گەڕەکی ئازادی</name><description>Transformer 250 kVA • Pole 46
+Feeder 7 / Zone A</description><ExtendedData><Data name="status"><value>done</value></Data><Data name="ts_edited_by"><value>Team 2 (HONOR X8 • #8AC041)</value></Data><Data name="ts_edited_at"><value>1796030220000</value></Data><Data name="ts_edit_history"><value>30 Nov 12:17 • Team 2 (HONOR X8 • #8AC041) → Done
+30 Nov 11:52 • Thamir (Galaxy A16 • #3F2A91) → Issue: Closed / Nobody Home</value></Data><Data name="ts_is_edited"><value>true</value></Data></ExtendedData><Point><coordinates>43.996000,36.215000,0</coordinates></Point></Placemark>
+<Placemark><name>T-121 - Brayati</name><description>Transformer 250 kVA • Pole 47
+Feeder 7 / Zone A</description><ExtendedData><Data name="status"><value>issue</value></Data><Data name="issue_reason"><value>Wrong Location / Coordinates</value></Data><Data name="ts_edited_by"><value>Team 2 (HONOR X8 • #8AC041)</value></Data><Data name="ts_edited_at"><value>1796030940000</value></Data><Data name="ts_edit_history"><value>30 Nov 12:29 • Team 2 (HONOR X8 • #8AC041) → Issue: Wrong Location / Coordinates</value></Data><Data name="ts_is_edited"><value>true</value></Data><Data name="ts_assigned_team"><value>Team 2</value></Data></ExtendedData><Point><coordinates>44.008000,36.212500,0</coordinates></Point></Placemark>
+<Placemark><name>T-124 - Sarbasti</name><description>Transformer 250 kVA • Pole 48
+Feeder 7 / Zone A</description><ExtendedData><Data name="status"><value>pending</value></Data></ExtendedData><Point><coordinates>44.012200,36.209800,0</coordinates></Point></Placemark>
+<Placemark><name>T-127 - Havalan</name><description>Transformer 250 kVA • Pole 49
+Feeder 7 / Zone A</description><ExtendedData><Data name="status"><value>done</value></Data><Data name="ts_edited_by"><value>Thamir (Galaxy A16 • #3F2A91)</value></Data><Data name="ts_edited_at"><value>1796035380000</value></Data><Data name="ts_edit_history"><value>30 Nov 13:43 • Thamir (Galaxy A16 • #3F2A91) → Done</value></Data><Data name="ts_is_edited"><value>true</value></Data></ExtendedData><Point><coordinates>44.017000,36.206600,0</coordinates></Point></Placemark>
+</Folder><Folder><name>Zone B</name>
+<Placemark><name>T-130 - 100m Rd</name><description>Transformer 250 kVA • Pole 50
+Feeder 7 / Zone B</description><ExtendedData><Data name="status"><value>pending</value></Data><Data name="ts_assigned_team"><value>Team 2</value></Data></ExtendedData><Point><coordinates>44.010100,36.203500,0</coordinates></Point></Placemark>
+<Placemark><name>T-133 - Ankawa Main St</name><description>Transformer 250 kVA • Pole 51
+Feeder 7 / Zone B</description><ExtendedData><Data name="status"><value>done</value></Data><Data name="issue_reason"><value>Meter Linked</value></Data><Data name="ts_edited_by"><value>Supervisor (Redmi 13 • #77D0E2)</value></Data><Data name="ts_edited_at"><value>1796039820000</value></Data><Data name="ts_edit_history"><value>30 Nov 14:57 • Supervisor (Redmi 13 • #77D0E2) → Done: Meter Linked</value></Data><Data name="ts_is_edited"><value>true</value></Data></ExtendedData><Point><coordinates>44.004700,36.201100,0</coordinates></Point></Placemark>
+<Placemark><name>T-136 - Shorsh St</name><description>Transformer 250 kVA • Pole 52
+Feeder 7 / Zone B</description><ExtendedData><Data name="status"><value>pending</value></Data></ExtendedData><Point><coordinates>44.015000,36.199000,0</coordinates></Point></Placemark>
+<Placemark><name>T-139 - Iskan St</name><description>Transformer 250 kVA • Pole 53
+Feeder 7 / Zone B</description><ExtendedData><Data name="status"><value>issue</value></Data><Data name="issue_reason"><value>Customer Refused / No Access</value></Data><Data name="ts_edited_by"><value>Thamir (Galaxy A16 • #3F2A91)</value></Data><Data name="ts_edited_at"><value>1796047260000</value></Data><Data name="ts_edit_history"><value>30 Nov 17:01 • Thamir (Galaxy A16 • #3F2A91) → Issue: Customer Refused / No Access
+30 Nov 16:36 • Supervisor (Redmi 13 • #77D0E2) → Pending
+30 Nov 16:11 • Team 2 (HONOR X8 • #8AC041) edited text</value></Data><Data name="ts_is_edited"><value>true</value></Data><Data name="ts_assigned_team"><value>Team 2</value></Data></ExtendedData><Point><coordinates>44.009400,36.195800,0</coordinates></Point></Placemark>
+<Placemark><name>T-142 - Gulan St</name><description>Transformer 250 kVA • Pole 54
+Feeder 7 / Zone B</description><ExtendedData><Data name="status"><value>pending</value></Data></ExtendedData><Point><coordinates>44.021000,36.193200,0</coordinates></Point></Placemark>
+<Placemark><name>T-145 - Bakhtiari</name><description>Transformer 250 kVA • Pole 55
+Feeder 7 / Zone B</description><ExtendedData><Data name="status"><value>done</value></Data><Data name="issue_reason"><value>Meter Linked</value></Data><Data name="ts_edited_by"><value>Thamir (Galaxy A16 • #3F2A91)</value></Data><Data name="ts_edited_at"><value>1796048700000</value></Data><Data name="ts_edit_history"><value>30 Nov 17:25 • Thamir (Galaxy A16 • #3F2A91) → Done: Meter Linked</value></Data><Data name="ts_is_edited"><value>true</value></Data></ExtendedData><Point><coordinates>43.999000,36.231000,0</coordinates></Point></Placemark>
+<Placemark><name>T-148 - Ainkawa 108</name><description>Transformer 250 kVA • Pole 56
+Feeder 7 / Zone B</description><ExtendedData><Data name="status"><value>pending</value></Data><Data name="ts_assigned_team"><value>Team 2</value></Data></ExtendedData><Point><coordinates>43.986200,36.233000,0</coordinates></Point></Placemark>
+<Placemark><name>T-151 - Brayati</name><description>Transformer 250 kVA • Pole 57
+Feeder 7 / Zone B</description><ExtendedData><Data name="status"><value>pending</value></Data></ExtendedData><Point><coordinates>43.985000,36.218500,0</coordinates></Point></Placemark>
+<Placemark><name>T-154 - Sarbasti</name><description>Transformer 250 kVA • Pole 58
+Feeder 7 / Zone B</description><ExtendedData><Data name="status"><value>done</value></Data><Data name="issue_reason"><value>Meter Linked</value></Data><Data name="ts_edited_by"><value>Supervisor (Redmi 13 • #77D0E2)</value></Data><Data name="ts_edited_at"><value>1796058360000</value></Data><Data name="ts_edit_history"><value>30 Nov 20:06 • Supervisor (Redmi 13 • #77D0E2) → Done: Meter Linked
+30 Nov 19:41 • Team 2 (HONOR X8 • #8AC041) → Pending
+30 Nov 19:16 • Thamir (Galaxy A16 • #3F2A91) → Issue: Closed / Nobody Home</value></Data><Data name="ts_is_edited"><value>true</value></Data></ExtendedData><Point><coordinates>44.006000,36.225500,0</coordinates></Point></Placemark>
+<Placemark><name>T-157 - Havalan</name><description>Transformer 250 kVA • Pole 59
+Feeder 7 / Zone B</description><ExtendedData><Data name="status"><value>pending</value></Data><Data name="ts_assigned_team"><value>Team 2</value></Data></ExtendedData><Point><coordinates>43.992500,36.212000,0</coordinates></Point></Placemark>
+<Placemark><name>T-161 - Gulan St (box A)</name><description>Stacked with box B</description><ExtendedData><Data name="status"><value>pending</value></Data></ExtendedData><Point><coordinates>44.015300,36.207700,0</coordinates></Point></Placemark>
+<Placemark><name>T-161 - Gulan St (box B)</name><description>Stacked with box A</description><ExtendedData><Data name="status"><value>done</value></Data><Data name="issue_reason"><value>Meter Linked</value></Data></ExtendedData><Point><coordinates>44.015302,36.207702,0</coordinates></Point></Placemark>
+<Placemark><name>T-103 - Ankawa Main St</name><description>Duplicate import</description><ExtendedData><Data name="status"><value>pending</value></Data></ExtendedData><Point><coordinates>43.992100,36.224100,0</coordinates></Point></Placemark>
+</Folder>
+<Placemark><name>Feeder 7 cable</name><LineString><coordinates>43.9945,36.2268,0 43.9978,36.2219,0 44.0031,36.2172,0 44.0080,36.2125,0 44.0122,36.2098,0</coordinates></LineString></Placemark>
+</Document>
+</kml>

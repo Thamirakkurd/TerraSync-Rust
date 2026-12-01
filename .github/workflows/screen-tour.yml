@@ -1,0 +1,67 @@
+name: Screen Tour (emulator screenshots)
+
+# Runs the debug app on an Android emulator and takes a screenshot of every screen in three
+# rounds (day English, night English, Kurdish RTL). Screenshots are uploaded as an artifact.
+on:
+  workflow_dispatch:
+
+jobs:
+  tour:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Rust Toolchain (emulator target)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-linux-android
+      - name: Cache Rust Core
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-core
+      - name: Install cargo-ndk
+        run: cargo ndk --version 2>/dev/null || cargo install cargo-ndk --locked
+      - name: Build Rust Core for the emulator (x86_64)
+        run: |
+          NDK_DIR="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
+          if [ -z "$NDK_DIR" ] || [ ! -d "$NDK_DIR" ]; then
+            NDK_DIR=$(ls -d "${ANDROID_HOME}/ndk/"* 2>/dev/null | sort -V | tail -n 1 || true)
+          fi
+          export ANDROID_NDK_HOME="$NDK_DIR"
+          cd rust-core
+          cargo ndk -t x86_64 --platform 24 -o ../app/src/main/jniLibs build --release
+          ls -lh ../app/src/main/jniLibs/*/*.so
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: 8.9
+      - name: Build debug APK for the emulator
+        run: gradle assembleDebug -PtourAbi=x86_64
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the tour on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 6000M
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: bash scripts/screen_tour.sh app/build/outputs/apk/debug/app-debug.apk tour
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: screen-tour
+          path: tour
+          retention-days: 14
