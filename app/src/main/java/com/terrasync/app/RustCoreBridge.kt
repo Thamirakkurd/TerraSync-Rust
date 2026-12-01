@@ -699,7 +699,8 @@ object RustCoreBridge {
         outsideWorkLine: String,
         configuredDeviceAliases: Map<String, String>,
         knownPinsForDeviceMap: List<PinItem>,
-        uniquePins: List<PinItem>
+        uniquePins: List<PinItem>,
+        words: List<String> = emptyList()
     ): String? {
         if (!loaded) return null
         return runCatching {
@@ -708,6 +709,12 @@ object RustCoreBridge {
             fun putInt(v: Int) { nb.clear(); nb.putInt(v); out.write(nb.array(), 0, 4) }
             fun putStr(s: String) { val b = s.toByteArray(Charsets.UTF_8); putInt(b.size); if (b.isNotEmpty()) out.write(b) }
 
+            // The report's words in the app language (rust-core/src/report.rs ReportWords).
+            if (words.isNotEmpty()) {
+                out.write("TSLB".toByteArray(Charsets.US_ASCII))
+                putInt(words.size)
+                for (w in words) putStr(w)
+            }
             putStr(folderName)
             putStr(nowStr)
             putStr(syncBadge)
@@ -820,7 +827,6 @@ object RustCoreBridge {
         if (!loaded) return null
         if (workStartMin == workEndMin) return 0
         val tz = java.util.TimeZone.getDefault()
-        if (tz.useDaylightTime()) return null
         return runCatching {
             val out = ByteArrayOutputStream((layerPins.size * 48 + 32).coerceAtMost(8 * 1024 * 1024))
             val nb = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN)
@@ -829,14 +835,16 @@ object RustCoreBridge {
             fun putStr(s: String) { val b = s.toByteArray(Charsets.UTF_8); putInt(b.size); if (b.isNotEmpty()) out.write(b) }
             putInt(workStartMin)
             putInt(workEndMin)
-            putLong(tz.rawOffset.toLong())
+            // Today's offset (summer time included where a country has it).
+            putLong(tz.getOffset(System.currentTimeMillis()).toLong())
             putInt(layerPins.size)
             for (p in layerPins) {
                 putStr(p.editHistory)
                 val touched = p.isEdited || PinStatus.fromRaw(p.status) != PinStatus.PENDING || p.issueReason.isNotBlank()
                 out.write(if (touched) 1 else 0)
                 putLong(p.editedAt)
-                putLong(p.updatedAt)
+                // Only a real edit time counts: the time a pin was saved or imported is not an edit.
+                putLong(0L)
             }
             val res = nativeCountOutsideWorkingHours(out.toByteArray())
             if (res >= 0) res else null

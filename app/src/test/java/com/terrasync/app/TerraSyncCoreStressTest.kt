@@ -429,12 +429,17 @@ class TerraSyncCoreStressTest {
 
     @Test
     fun testFormatEtaDurationHoursAndMinutes() {
-        assertEquals("1 min", formatEtaDuration(30.0))
-        assertEquals("17 min", formatEtaDuration(1020.0))
-        assertEquals("1h", formatEtaDuration(3600.0))
-        assertEquals("1h 48m", formatEtaDuration(6480.0))
-        assertEquals("6h 35m", formatEtaDuration(23700.0))
-        assertEquals("22h 43m", formatEtaDuration(81780.0))
+        // Wrapped in an invisible direction isolate so right-to-left screens keep "17 min".
+        fun eta(s: Double) = formatEtaDuration(s).removePrefix("\u2068").removeSuffix("\u2069")
+        assertEquals("\u206817 min\u2069", formatEtaDuration(1020.0))
+        assertEquals("1 min", eta(30.0))
+        assertEquals("17 min", eta(1020.0))
+        assertEquals("1h", eta(3600.0))
+        assertEquals("1h 48m", eta(6480.0))
+        assertEquals("6h 35m", eta(23700.0))
+        assertEquals("22h 43m", eta(81780.0))
+        assertEquals("\u20682.5 km\u2069", formatDistanceShort(2500.0))
+        assertEquals("\u2066${PinEditHistoryAudit.formatMinutes(480)} – 17:00\u2069", PinEditHistoryAudit.formatWindow(480, 1020))
     }
 
     @Test
@@ -632,6 +637,11 @@ class TerraSyncCoreStressTest {
         assertNotNull(share)
         assertEquals("Taxa Şaxkê", share!!.name)
         assertEquals(36.87324, share.lat, 1e-5)
+        // Emoji and symbols around the name are dropped
+        assertEquals(
+            "T-104 - Ankawa",
+            CoordinateText.find("📍 T-104 - Ankawa:\nhttps://maps.google.com/?q=36.2219,43.9978")?.name
+        )
         // Plain pairs, comma or space
         near(36.873241, 42.971309, CoordinateText.find("36.873241, 42.971309"))
         near(36.873241, 42.971309, CoordinateText.find("go here 36.873241 42.971309 please"))
@@ -715,6 +725,34 @@ class TerraSyncCoreStressTest {
         assertTrue(PlacesIndex.searchByName(places, "c", null, null).isEmpty())
         assertTrue(PlacesIndex.searchByName(places, "zakho", null, null).isEmpty())
         assertEquals("sakhke", PlacesIndex.searchText("  ŞAKHKE! "))
+
+        // The town itself comes before a nearer hotel or shop that starts with its name.
+        val ankawa = PlacesIndex.parse(
+            listOf(
+                "#terrasync-places\t2",
+                "other\t36.2250\t43.9930\tAnkawa Palace Hotel\t\t\t\thotel",
+                "other\t36.2240\t43.9920\tAnkawa Mall\t\t\t\tmall",
+                "place\t36.2400\t43.9900\tعەنکاوە / ܥܢܟܒܐ\tAnkawa\tعەنکاوە\t\ttown"
+            ).asSequence()
+        )
+        val ankawaHits = PlacesIndex.searchByName(ankawa, "ankawa", 36.2240, 43.9920).map { it.place.type }
+        assertEquals(listOf("town", "mall", "hotel"), ankawaHits)
+    }
+
+    @Test
+    fun importedPinsWithoutEditsHaveNoHistory() {
+        // Imported already Done, never edited on a phone: saved at 22:30 (after hours).
+        val cal = java.util.Calendar.getInstance().apply { set(2026, 10, 30, 22, 30, 0) }
+        val imported = PinItem(
+            id = "imp1", layerId = "l1", name = "Imported", status = "done", issueReason = "Meter Linked",
+            updatedAt = cal.timeInMillis
+        )
+        assertTrue(PinEditHistoryAudit.collectFolderHistory(listOf(imported), 8 * 60, 17 * 60).isEmpty())
+        assertEquals(0, PinEditHistoryAudit.countOutsideWorkingHours(listOf(imported), 8 * 60, 17 * 60))
+        // A real edit time still counts.
+        val edited = imported.copy(id = "imp2", editedAt = cal.timeInMillis, editedBy = "Thamir", isEdited = true)
+        assertEquals(1, PinEditHistoryAudit.collectFolderHistory(listOf(edited), 8 * 60, 17 * 60).size)
+        assertEquals(1, PinEditHistoryAudit.countOutsideWorkingHours(listOf(edited), 8 * 60, 17 * 60))
     }
 
     @Test

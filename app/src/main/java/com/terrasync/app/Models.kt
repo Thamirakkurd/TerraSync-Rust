@@ -153,7 +153,14 @@ fun statusColorHex(status: String): String = PinStatus.fromRaw(status).colorHex
 
 fun statusLabel(status: String): String = PinStatus.fromRaw(status).label
 
-fun formatDistanceShort(meters: Double, unit: SpeedUnit = SpeedUnit.METRIC): String {
+/**
+ * "2.5 km", kept in that order on Kurdish and Arabic screens too (wrapped in an invisible
+ * direction isolate; without it a right-to-left line shows "km 2.5").
+ */
+fun formatDistanceShort(meters: Double, unit: SpeedUnit = SpeedUnit.METRIC): String =
+    "\u2068" + formatDistancePlain(meters, unit) + "\u2069"
+
+private fun formatDistancePlain(meters: Double, unit: SpeedUnit): String {
     val safeMeters = if (meters.isFinite() && meters >= 0.0) meters else 0.0
     if (unit == SpeedUnit.IMPERIAL) {
         val feet = safeMeters * 3.28084
@@ -171,12 +178,17 @@ fun formatDistanceShort(meters: Double, unit: SpeedUnit = SpeedUnit.METRIC): Str
     }
 }
 
+/** "9 min", "1h 20m" (kept in that order on right-to-left screens, like [formatDistanceShort]). */
 fun formatEtaDuration(durationSeconds: Double): String {
     val totalMin = (durationSeconds / 60.0).toInt().coerceAtLeast(1)
-    if (totalMin < 60) return "$totalMin min"
-    val hours = totalMin / 60
-    val mins = totalMin % 60
-    return if (mins == 0) "${hours}h" else "${hours}h ${mins}m"
+    val text = if (totalMin < 60) {
+        "$totalMin min"
+    } else {
+        val hours = totalMin / 60
+        val mins = totalMin % 60
+        if (mins == 0) "${hours}h" else "${hours}h ${mins}m"
+    }
+    return "\u2068$text\u2069"
 }
 
 internal object SpeedFallbackEstimator {

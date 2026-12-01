@@ -87,7 +87,7 @@ class PlaceAndPinDialogController(
 
     fun updateReverseGeocodeViews(bestTitle: String, bestSub: String, distShort: String) {
         tappedTitleView?.text = bestTitle
-        val isolatedSub = DesignSystem.isolateBidi(bestSub)
+        val isolatedSub = isolateAddressParts(bestSub)
         tappedSubView?.text = isolatedSub
         tappedSubView?.visibility = if (bestSub.isNotBlank()) View.VISIBLE else View.GONE
         tappedDistView?.text = if (distShort.isNotBlank()) {
@@ -95,6 +95,13 @@ class PlaceAndPinDialogController(
         } else ""
         tappedDistView?.visibility = if (distShort.isNotBlank()) View.VISIBLE else View.GONE
     }
+
+    /**
+     * "محلة 217, Hewlêr": each part keeps its own direction, so Kurdish/Arabic and Latin parts of
+     * an address don't swap places or move the commas.
+     */
+    private fun isolateAddressParts(raw: String): String =
+        raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ") { DesignSystem.isolateBidi(it) }
 
     private fun fitCleanSubtitle(raw: String, tv: TextView, maxWidthPx: Int): String {
         val clean = raw.trim()
@@ -128,7 +135,7 @@ class PlaceAndPinDialogController(
                 val imperial = DevicePrefs.getSpeedUnit(activity) == SpeedUnit.IMPERIAL
                 val value = if (imperial) metres * 3.28084 else metres
                 val number = String.format(Locale.getDefault(), "%,d", Math.round(value))
-                view.text = "Elevation $number ${if (imperial) "ft" else "m"}"
+                view.text = AppStrings.elevationValue(activity, "\u2068$number ${if (imperial) "ft" else "m"}\u2069")
                 view.visibility = View.VISIBLE
             }
         }
@@ -162,7 +169,7 @@ class PlaceAndPinDialogController(
         header.addView(CardKit.iconCircle(activity, p, p.surfaceTonal, p.textPrimary))
         val unit = DevicePrefs.getSpeedUnit(activity)
         val distText = getCurrentLocation()?.let {
-            AppStrings.distanceAway(activity, formatDistanceShort(RoutingEngine.haversineMeters(it.latitude, it.longitude, lat, lng), unit))
+            formatDistanceShort(RoutingEngine.haversineMeters(it.latitude, it.longitude, lat, lng), unit)
         } ?: ""
         val coordsText = CoordinateText.format(lat, lng)
 
@@ -198,7 +205,7 @@ class PlaceAndPinDialogController(
                     if (subTv != null) {
                         subTv.maxWidth = subMaxW
                         val latestSub = viewModel.tappedLocation?.subtitle ?: tappedResolvedSub
-                        val fitted = DesignSystem.isolateBidi(fitCleanSubtitle(latestSub, subTv, subMaxW))
+                        val fitted = isolateAddressParts(fitCleanSubtitle(latestSub, subTv, subMaxW))
                         if (subTv.text.toString() != fitted) subTv.text = fitted
                     }
                 }
@@ -279,6 +286,7 @@ class PlaceAndPinDialogController(
                     val curTitle = titleNow()
                     val curSub = viewModel.tappedLocation?.subtitle ?: tappedResolvedSub
                     val preName = if (curTitle == "Selected Location" || curTitle == "Shared Location" ||
+                        curTitle == AppStrings.selectedLocation(activity) ||
                         curTitle == AppStrings.coordinatesWord(activity)
                     ) "" else curTitle
                     showAddPinDialog(LatLng(lat, lng), prefillName = preName, prefillDesc = curSub)
@@ -289,7 +297,7 @@ class PlaceAndPinDialogController(
                     ctx = activity,
                     palette = p,
                     title = titleNow(),
-                    subtitle = coordsText,
+                    subtitle = CoordinateText.display(lat, lng),
                     actions = listOf(
                         SheetActionItem(
                             title = AppStrings.routeFromHere(activity),
@@ -605,23 +613,26 @@ class PlaceAndPinDialogController(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(10), dp(22), dp(4))
         }
-        val etName = DesignSystem.createThemedEditText(activity, p, "Pin name", initialText = pin.name).apply {
+        val etName = DesignSystem.createThemedEditText(activity, p, AppStrings.pinNameHint(activity), initialText = pin.name).apply {
             (layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(10)
+            // Long names wrap (up to 3 lines) instead of running off the box; Enter still can't add a line.
+            setHorizontallyScrolling(false)
+            maxLines = 3
         }
-        val etDesc = DesignSystem.createThemedEditText(activity, p, "Description / notes", initialText = pin.description, singleLine = false, minLines = 2)
+        val etDesc = DesignSystem.createThemedEditText(activity, p, AppStrings.descriptionNotesHint(activity), initialText = pin.description, singleLine = false, minLines = 2)
         box.addView(etName)
         box.addView(etDesc)
 
         showThemedDialog(
-            themedDialogBuilder("Edit Pin")
+            themedDialogBuilder(AppStrings.editPinTitle(activity))
                 .setView(box)
-                .setPositiveButton("Save") { _, _ ->
+                .setPositiveButton(AppStrings.saveShort(activity)) { _, _ ->
                     val stamp = DevicePrefs.getDeviceStamp(activity)
                     repository.savePinText(pin, etName.text.toString().trim(), etDesc.text.toString().trim(), stamp, notifySyncError)
-                    AppToast.show(activity, "Saved & stamped")
+                    AppToast.show(activity, AppStrings.savedStamped(activity))
                     hideInScreenSheet()
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(AppStrings.cancel(activity), null)
                 .create(),
             false
         )
@@ -634,23 +645,25 @@ class PlaceAndPinDialogController(
             setPadding(dp(22), dp(8), dp(22), dp(4))
         }
         box.addView(TextView(activity).apply {
-            text = "${"%.6f".format(Locale.US, latLng.latitude)}, ${"%.6f".format(Locale.US, latLng.longitude)}"
+            text = CoordinateText.display(latLng.latitude, latLng.longitude)
             textSize = 12.5f
             setTextColor(p.textSecondary)
             DesignSystem.applyTabularNumerals(this)
             setPadding(dp(2), 0, 0, dp(10))
         })
-        val etName = DesignSystem.createThemedEditText(activity, p, "Pin name", initialText = prefillName).apply {
+        val etName = DesignSystem.createThemedEditText(activity, p, AppStrings.pinNameHint(activity), initialText = prefillName).apply {
             (layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(10)
+            setHorizontallyScrolling(false)
+            maxLines = 3
         }
-        val etDesc = DesignSystem.createThemedEditText(activity, p, "Description (optional)", initialText = prefillDesc, singleLine = false, minLines = 2)
+        val etDesc = DesignSystem.createThemedEditText(activity, p, AppStrings.descriptionOptionalHint(activity), initialText = prefillDesc, singleLine = false, minLines = 2)
         box.addView(etName)
         box.addView(etDesc)
 
         showThemedDialog(
-            themedDialogBuilder("Save pin")
+            themedDialogBuilder(AppStrings.savePin(activity))
                 .setView(box)
-                .setPositiveButton("Save") { _, _ ->
+                .setPositiveButton(AppStrings.saveShort(activity)) { _, _ ->
                     val stamp = DevicePrefs.getDeviceStamp(activity)
                     val devId = DevicePrefs.getDeviceId(activity)
                     val savedPin = repository.addManualPin(
@@ -663,10 +676,10 @@ class PlaceAndPinDialogController(
                     )
                     DevicePrefs.setLayerVisible(activity, savedPin.layerId, true)
                     ensurePinVisibleOnMap(savedPin)
-                    AppToast.show(activity, "Saved \"${savedPin.name}\" locally")
+                    AppToast.show(activity, AppStrings.savedLocally(activity, savedPin.name))
                     hideInScreenSheet()
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(AppStrings.cancel(activity), null)
                 .create(),
             false
         )

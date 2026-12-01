@@ -21,7 +21,7 @@ STEPS=(
   place_card route
   search search_name search_name_ku search_paste search_category
   folders pins_list history_all
-  filter layers daily_report lasso ruler
+  filter layers daily_report import_pick lasso ruler
   settings settings_map settings_lang settings_nav settings_data settings_offline about
 )
 # Steps that leave a dialog open: Back closes it before the next step.
@@ -53,6 +53,22 @@ dismiss_anr() {
     echo "closed an 'isn't responding' box"
     sleep 1
   fi
+}
+
+# Taps the first element whose text starts with $1 (or whose resource id is $1).
+tap_ui() {
+  adb shell uiautomator dump /sdcard/ts_ui.xml > /dev/null 2>&1
+  local b
+  b=$(adb shell cat /sdcard/ts_ui.xml 2> /dev/null | tr '>' '\n' | grep -F -e "text=\"$1" -e "resource-id=\"$1\"" | head -1 | grep -o 'bounds="[^"]*"')
+  if [ -z "$b" ]; then
+    echo "nothing to tap: $1"
+    return 1
+  fi
+  local nums x1 y1 x2 y2
+  nums=$(echo "$b" | grep -o '[0-9]\+' | tr '\n' ' ')
+  read -r x1 y1 x2 y2 <<< "$nums"
+  adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
+  sleep 0.6
 }
 
 shot() { # file
@@ -100,6 +116,14 @@ for ROUND in day_en night_en ku; do
     wait_for "ready $id " 45 || true
     sleep 0.6
     shot "$OUT/$ROUND/$(printf %02d "$n")_$STEP.png"
+    if [ "$STEP" = "import_pick" ]; then
+      # Tick both visit sheets, continue, and photograph the column setup with its name boxes.
+      tap_ui "2nd visits"; tap_ui "Sent before"; tap_ui "android:id/button1"
+      sleep 4
+      shot "$OUT/$ROUND/$(printf %02d "$n")b_import_setup.png"
+      adb shell input keyevent 4
+      sleep 1
+    fi
     case "$BACK_AFTER" in *" $STEP "*) dismiss_anr; adb shell input keyevent 4; sleep 1 ;; esac
     n=$((n + 1))
   done

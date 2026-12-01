@@ -357,13 +357,13 @@ object AppStrings {
     fun starPin(ctx: Context) = tr(ctx, "Star", "ئەستێرە", "ستێر", "تمييز بنجمة")
     fun otherNoteOption(ctx: Context) = tr(ctx, "Other (write a note)", "هیتر (تێبینی بنووسە)", "یێ دی (تێبینیێ بنڤیسە)", "أخرى (اكتب ملاحظة)")
     fun noNoteOption(ctx: Context) = tr(ctx, "No note", "بێ تێبینی", "بێ تێبینی", "بدون ملاحظة")
-    fun searchPlaceholder(ctx: Context) = tr(ctx, "Search pins, places, or coords...", "گەڕان بۆ نیشانە، شوێن یان کۆردینەیت...", "ل نیشان، جهـ یان کۆردینەیتان بگەڕە...", "ابحث عن نقاط أو أماكن أو إحداثيات...")
+    fun searchPlaceholder(ctx: Context) = tr(ctx, "Search places or coordinates...", "گەڕان بۆ شوێن یان کۆردینەیت...", "ل جهـ یان کۆردینەیتان بگەڕە...", "ابحث عن أماكن أو إحداثيات...")
     fun searchHintPrompt(ctx: Context) = tr(
         ctx,
-        "Type a pin, a place or a village, or lat, lng coordinates. Places on your maps are found offline; Search Map Places looks online.",
-        "نیشانە، شوێن یان گوندێک، یان کۆردینەیت بنووسە. شوێنەکانی نەخشەکانت بێ ئینتەرنێت دەدۆزرێنەوە؛ گەڕان لە نەخشە ئۆنلاین دەگەڕێت.",
-        "نیشانەکێ، جهەکێ یان گوندەکێ، یان کۆردینەیتان بنڤیسە. جهێن نەخشێن تە بێ ئینتەرنێت دهێنە دیتن؛ گەڕیان ل نەخشەی ئۆنلاین دگەڕیت.",
-        "اكتب نقطة أو مكانًا أو قرية أو إحداثيات. أماكن خرائطك تُوجد دون إنترنت؛ البحث في الخريطة يبحث عبر الإنترنت."
+        "Type a place or a village, or lat, lng coordinates. Places on your maps are found offline; Search Map Places looks online. Your pins are in Folders.",
+        "شوێن یان گوندێک، یان کۆردینەیت بنووسە. شوێنەکانی نەخشەکانت بێ ئینتەرنێت دەدۆزرێنەوە؛ گەڕان لە نەخشە ئۆنلاین دەگەڕێت. نیشانەکانت لە فۆڵدەرەکاندان.",
+        "جهەکێ یان گوندەکێ، یان کۆردینەیتان بنڤیسە. جهێن نەخشێن تە بێ ئینتەرنێت دهێنە دیتن؛ گەڕیان ل نەخشەی ئۆنلاین دگەڕیت. نیشانێن تە د فۆڵدەران دانە.",
+        "اكتب مكانًا أو قرية أو إحداثيات. أماكن خرائطك تُوجد دون إنترنت؛ البحث في الخريطة يبحث عبر الإنترنت. نقاطك موجودة في المجلدات."
     )
     fun retry(ctx: Context) = tr(ctx, "Retry", "هەوڵدانەوە", "دووبارە هەولبدە", "إعادة المحاولة")
     fun loadingBookmarks(ctx: Context) = tr(ctx, "Loading pins...", "نیشانەکان بار دەکرێن...", "نیشان دهێنە بارکرن...", "جارٍ تحميل النقاط...")
@@ -675,4 +675,222 @@ object AppStrings {
         "المطابق: $matched / $total نقطة ($assigned موزّعة مسبقاً)"
     )
     fun dispatchAssignBtn(ctx: Context) = tr(ctx, "Assign Teams", "دابەشکردن", "دابەشکرن", "توزيع الفرق")
+
+    // ---- Build 7: text that was still English ----
+
+    /** Arabic count words: 1, 2, 3–10, 11+. */
+    private fun arCount(n: Int, one: String, two: String, few: String, many: String) = when {
+        n == 1 -> one
+        n == 2 -> two
+        n in 3..10 -> "$n $few"
+        else -> "$n $many"
+    }
+
+    fun pinsCount(ctx: Context, n: Int) = tr(ctx, if (n == 1) "1 pin" else "$n pins", "$n نیشانە", "$n نیشان", arCount(n, "نقطة واحدة", "نقطتان", "نقاط", "نقطة"))
+    fun foldersCount(ctx: Context, n: Int) = tr(ctx, if (n == 1) "1 folder" else "$n folders", "$n فۆڵدەر", "$n فۆڵدەر", arCount(n, "مجلد واحد", "مجلدان", "مجلدات", "مجلدًا"))
+    fun tracksCount(ctx: Context, n: Int) = tr(ctx, if (n == 1) "1 track" else "$n tracks", "$n ڕێڕەو", "$n ڕێک", arCount(n, "مسار واحد", "مساران", "مسارات", "مسارًا"))
+    fun sheetsCount(ctx: Context, n: Int) = tr(ctx, if (n == 1) "1 sheet" else "$n sheets", "$n شیت", "$n شیت", arCount(n, "ورقة واحدة", "ورقتان", "أوراق", "ورقة"))
+
+    // Search tab
+    fun paste(ctx: Context) = tr(ctx, "Paste", "لکاندن", "زەلقاندن", "لصق")
+    fun clipboardEmpty(ctx: Context) = tr(ctx, "Clipboard is empty", "کلیپبۆرد بەتاڵە", "کلیپبۆرد ڤالایە", "الحافظة فارغة")
+    fun noPlacesMatch(ctx: Context) = tr(ctx, "No places found on your maps. Try Search Map Places.", "هیچ شوێنێک لە نەخشەکانت نەدۆزرایەوە. گەڕان لە نەخشە تاقی بکەرەوە.", "چ جه ل نەخشێن تە نەهاتنە دیتن. گەڕیان ل نەخشەی تاقی بکە.", "لم يتم العثور على أماكن في خرائطك. جرّب البحث في الخريطة.")
+
+    // Route preview & navigation
+    fun myLocation(ctx: Context) = tr(ctx, "My Location", "شوێنی من", "جهێ من", "موقعي")
+    fun routeFromLabel(ctx: Context, name: String) = tr(ctx, "From: $name", "لە: $name", "ژ: $name", "من: $name")
+    fun waitingGpsForRoute(ctx: Context) = tr(ctx, "Getting a GPS fix — the route builds by itself...", "چاوەڕێی GPS — ڕێگاکە خۆی دروست دەبێت...", "چاڤەڕێیا GPS — ڕێک ب خۆ دێ هێتە دروستکرن...", "جارٍ تحديد الموقع — سيُبنى المسار تلقائيًا...")
+    fun buildingRoute(ctx: Context) = tr(ctx, "Building route...", "ڕێگا دروست دەکرێت...", "ڕێک دهێتە دروستکرن...", "جارٍ إنشاء المسار...")
+    fun routeFailed(ctx: Context) = tr(ctx, "Route failed", "ڕێگا نەدۆزرایەوە", "ڕێک نەهاتە دیتن", "تعذّر إيجاد المسار")
+    fun startNavigation(ctx: Context) = tr(ctx, "Start Navigation", "دەستپێکردنی ڕێنمایی", "دەستپێکرنا ڕێنیشاندانێ", "بدء الملاحة")
+    fun navigateFromGps(ctx: Context) = tr(ctx, "Navigate from GPS", "ڕێنمایی لە GPS ەوە", "ڕێنیشاندان ژ GPS", "الملاحة من GPS")
+    fun waitingGpsForNav(ctx: Context) = tr(ctx, "Waiting for a GPS fix before starting...", "چاوەڕێی GPS پێش دەستپێکردن...", "چاڤەڕێیا GPS بەری دەستپێکرنێ...", "بانتظار تحديد الموقع قبل البدء...")
+    fun offlineRoads(ctx: Context) = tr(ctx, "Offline Roads", "ڕێگای ئۆفلاین", "ڕێکێن ئۆفلاین", "طرق دون اتصال")
+    fun onlineWord(ctx: Context) = tr(ctx, "Online", "ئۆنلاین", "ئۆنلاین", "متصل")
+    fun offlineWord(ctx: Context) = tr(ctx, "Offline", "ئۆفلاین", "ئۆفلاین", "دون اتصال")
+    fun rerouting(ctx: Context) = tr(ctx, "Rerouting", "ڕێگای نوێ", "ڕێکا نوی", "إعادة التوجيه")
+    fun recalculatingRoute(ctx: Context) = tr(ctx, "Recalculating route...", "ڕێگا دووبارە هەژمار دەکرێتەوە...", "ڕێک دووبارە دهێتە هەژمارتن...", "جارٍ إعادة حساب المسار...")
+    fun arrivedAt(ctx: Context, title: String) = tr(ctx, "Arrived at $title", "گەیشتیت بە $title", "گەهشتییە $title", "وصلت إلى $title")
+
+    // Pin dialogs & place card
+    fun editPinTitle(ctx: Context) = tr(ctx, "Edit Pin", "دەستکاریی نیشانە", "گوهارتنا نیشانێ", "تعديل النقطة")
+    fun pinNameHint(ctx: Context) = tr(ctx, "Pin name", "ناوی نیشانە", "ناڤێ نیشانێ", "اسم النقطة")
+    fun descriptionNotesHint(ctx: Context) = tr(ctx, "Description / notes", "وەسف / تێبینی", "وەسف / تێبینی", "الوصف / ملاحظات")
+    fun descriptionOptionalHint(ctx: Context) = tr(ctx, "Description (optional)", "وەسف (ئارەزوومەندانە)", "وەسف (ئارەزوومەندانە)", "الوصف (اختياري)")
+    fun savedStamped(ctx: Context) = tr(ctx, "Saved", "پاشەکەوت کرا", "هاتە پاشکەفتکرن", "تم الحفظ")
+    fun savedLocally(ctx: Context, name: String) = tr(ctx, "Saved \"$name\" on this phone", "\"$name\" لەم مۆبایلە پاشەکەوت کرا", "\"$name\" ل ڤێ مۆبایلێ هاتە پاشکەفتکرن", "تم حفظ \"$name\" على هذا الهاتف")
+    fun elevationValue(ctx: Context, value: String) = tr(ctx, "Elevation $value", "بەرزی $value", "بلنداهی $value", "الارتفاع $value")
+    fun selectedLocation(ctx: Context) = tr(ctx, "Selected Location", "شوێنی هەڵبژێردراو", "جهێ هەلبژارتی", "الموقع المحدد")
+
+    // Status words
+    fun statusWord(ctx: Context, st: PinStatus) = when (st) {
+        PinStatus.DONE -> done(ctx)
+        PinStatus.ISSUE -> issue(ctx)
+        PinStatus.PENDING -> pending(ctx)
+    }
+    fun editedText(ctx: Context) = tr(ctx, "Edited text", "دەقی دەستکاری کرد", "نڤیسین گوهارت", "عدّل النص")
+    fun updatedWord(ctx: Context) = tr(ctx, "Updated", "نوێکرایەوە", "هاتە نووکرن", "تم التحديث")
+    fun unknownOperator(ctx: Context) = tr(ctx, "Unknown", "نەزانراو", "نەدیار", "غير معروف")
+    fun editedBy(ctx: Context, name: String) = tr(ctx, "Edited by $name", "دەستکاری: $name", "گوهارتن: $name", "عدّلها $name")
+
+    /** "Done: Meter Linked" from the history line, in the app language (the note stays as written). */
+    fun historyAction(ctx: Context, status: String, summary: String): String {
+        val head = summary.substringBefore(':').trim()
+        val note = if (summary.contains(':')) summary.substringAfter(':').trim() else ""
+        return when {
+            status == "text" || head.equals("Edited text", ignoreCase = true) -> editedText(ctx)
+            head.equals("Updated", ignoreCase = true) -> updatedWord(ctx)
+            head.equals("Done", ignoreCase = true) || head.equals("Issue", ignoreCase = true) || head.equals("Pending", ignoreCase = true) ->
+                statusWord(ctx, PinStatus.fromRaw(head.lowercase())) + if (note.isNotEmpty()) ": $note" else ""
+            else -> summary
+        }
+    }
+
+    /** Operator name for the history rows ("Unknown ..." in the app language). */
+    fun operatorName(ctx: Context, op: String): String =
+        if (op.isBlank() || op.equals("Unknown", true) || op.equals("Unknown operator", true)) unknownOperator(ctx) else op
+
+    // Pins list
+    fun historyBtn(ctx: Context) = tr(ctx, "History", "مێژوو", "مێژوو", "السجل")
+    fun autoDuplicates(ctx: Context) = tr(ctx, "Auto: Duplicates", "خۆکار: دووبارەکان", "خۆکار: دووبارە", "تلقائي: المكرر")
+    fun autoSameSpot(ctx: Context) = tr(ctx, "Auto: Same Spot", "خۆکار: هەمان شوێن", "خۆکار: هەمان جه", "تلقائي: نفس الموقع")
+    fun duplicatesCount(ctx: Context, n: Int) = tr(ctx, "Duplicates ($n)", "دووبارەکان ($n)", "دووبارە ($n)", "المكرر ($n)")
+    fun sameSpotCount(ctx: Context, n: Int) = tr(ctx, "Same Spot ($n)", "هەمان شوێن ($n)", "هەمان جه ($n)", "نفس الموقع ($n)")
+    fun clearBtn(ctx: Context) = tr(ctx, "Clear", "پاککردنەوە", "پاقژکرن", "مسح")
+    fun selectAll(ctx: Context) = tr(ctx, "Select All", "هەمووی هەڵبژێرە", "هەمی هەلبژێرە", "تحديد الكل")
+    fun doneBtn(ctx: Context) = tr(ctx, "Done", "تەواو", "تمام", "تم")
+    fun exportBtn(ctx: Context) = tr(ctx, "Export", "هەناردە", "هنارتن", "تصدير")
+    fun statusBtn(ctx: Context) = tr(ctx, "Status", "دۆخ", "ڕەوش", "الحالة")
+    fun deleteBtn(ctx: Context) = tr(ctx, "Delete", "سڕینەوە", "ژێبرن", "حذف")
+    fun tapPinsOrAutoSelect(ctx: Context) = tr(ctx, "Tap pins or use Auto above", "دەست لە نیشانەکان بدە یان خۆکار بەکاربهێنە", "دەست ل نیشانان بدە یان خۆکار بکاربینە", "اضغط على النقاط أو استخدم التحديد التلقائي")
+    fun pinsSelected(ctx: Context, n: Int) = tr(ctx, if (n == 1) "1 pin selected" else "$n pins selected", "$n نیشانە هەڵبژێردران", "$n نیشان هاتنە هەلبژارتن", "تم تحديد $n")
+    fun sortNearest(ctx: Context) = tr(ctx, "Nearest ↓", "نزیکترین ↓", "نێزیکترین ↓", "الأقرب ↓")
+    fun sortAz(ctx: Context) = tr(ctx, "A–Z ↓", "ئ–ی ↓", "ئ–ی ↓", "أ–ي ↓")
+    fun noDuplicates(ctx: Context) = tr(ctx, "No duplicate pins in this folder", "هیچ نیشانەیەکی دووبارە لەم فۆڵدەرەدا نییە", "چ نیشانێن دووبارە د ڤی فۆڵدەری دا نینن", "لا توجد نقاط مكررة في هذا المجلد")
+    fun autoSelectedDuplicates(ctx: Context, n: Int) = tr(ctx, "Selected $n duplicate${if (n == 1) "" else "s"} (1 kept per group)", "$n دووبارە هەڵبژێردران (یەک لە هەر گرووپێک دەمێنێت)", "$n دووبارە هاتنە هەلبژارتن (ئێک ژ هەر گرووپەکێ دمینیت)", "تم تحديد $n مكرر (تبقى واحدة لكل مجموعة)")
+    fun noSameSpot(ctx: Context) = tr(ctx, "No pins share the same spot", "هیچ نیشانەیەک لە هەمان شوێندا نییە", "چ نیشان ل هەمان جهـ نینن", "لا توجد نقاط في نفس الموقع")
+    fun selectedSameSpot(ctx: Context, n: Int) = tr(ctx, "Selected $n extra pin${if (n == 1) "" else "s"} at the same spot (1 kept per spot)", "$n نیشانەی زیادە لە هەمان شوێن هەڵبژێردران (یەک دەمێنێت)", "$n نیشانێن زێدە ل هەمان جهـ هاتنە هەلبژارتن (ئێک دمینیت)", "تم تحديد $n نقطة زائدة في نفس الموقع (تبقى واحدة)")
+    fun updatedPins(ctx: Context, n: Int) = tr(ctx, if (n == 1) "Updated 1 pin" else "Updated $n pins", "$n نیشانە نوێکرانەوە", "$n نیشان هاتنە نووکرن", "تم تحديث $n")
+    fun updateSelected(ctx: Context, n: Int) = tr(ctx, "Update $n Selected", "نوێکردنەوەی $n هەڵبژێردراو", "نووکرنا $n هەلبژارتی", "تحديث $n محدد")
+    fun setStatusSelected(ctx: Context) = tr(ctx, "Set the status of the selected pins", "دۆخی نیشانە هەڵبژێردراوەکان دیاری بکە", "ڕەوشا نیشانێن هەلبژارتی دیار بکە", "حدد حالة النقاط المحددة")
+    fun markPending(ctx: Context) = tr(ctx, "Mark Pending", "بیکە چاوەڕوان", "بکە چاڤەڕێ", "تعيين قيد الانتظار")
+    fun markDone(ctx: Context) = tr(ctx, "Mark Done", "بیکە تەواوبوو", "بکە ب دوماهیک هات", "تعيين مكتمل")
+    fun markIssue(ctx: Context) = tr(ctx, "Mark Issue", "بیکە کێشە", "بکە ئاریشە", "تعيين مشكلة")
+    fun markSentThisPhone(ctx: Context) = tr(ctx, "Mark Sent (This Phone)", "نیشانکردن وەک نێردراو (ئەم مۆبایلە)", "نیشانکرن وەک هنارتی (ڤێ مۆبایلێ)", "تعيين كمرسل (هذا الهاتف)")
+    fun onlyOwnerDeletes(ctx: Context) = tr(ctx, "Only the folder owner can delete cloud pins", "تەنها خاوەنی فۆڵدەر دەتوانێت نیشانەکانی هەور بسڕێتەوە", "تەنێ خودانێ فۆڵدەری دشێت نیشانێن عەوری ژێببەت", "فقط مالك المجلد يمكنه حذف النقاط السحابية")
+    fun deletePinsTitle(ctx: Context, n: Int) = tr(ctx, if (n == 1) "Delete 1 pin?" else "Delete $n pins?", "$n نیشانە بسڕدرێتەوە؟", "$n نیشان بهێنە ژێبرن؟", "حذف $n؟")
+    fun deletePinsCloudQ(ctx: Context, n: Int) = tr(ctx, "Delete $n pin${if (n == 1) "" else "s"} from this cloud folder for the whole team?", "$n نیشانە لەم فۆڵدەری هەورە بۆ هەموو تیمەکە بسڕدرێتەوە؟", "$n نیشان ژ ڤی فۆڵدەرێ عەوری بو هەمی تیمی بهێنە ژێبرن؟", "حذف $n من هذا المجلد السحابي لكل الفريق؟")
+    fun deletePinsLocalQ(ctx: Context, n: Int) = tr(ctx, "Delete $n pin${if (n == 1) "" else "s"} from this phone?", "$n نیشانە لەم مۆبایلە بسڕدرێتەوە؟", "$n نیشان ژ ڤێ مۆبایلێ بهێنە ژێبرن؟", "حذف $n من هذا الهاتف؟")
+    fun deletedPins(ctx: Context, n: Int) = tr(ctx, if (n == 1) "Deleted 1 pin" else "Deleted $n pins", "$n نیشانە سڕانەوە", "$n نیشان هاتنە ژێبرن", "تم حذف $n")
+    fun shareCodeLabel(ctx: Context, code: String) = tr(ctx, "Share Code: $code", "کۆدی هاوبەشکردن: $code", "کۆدێ پشکدارکرنێ: $code", "رمز المشاركة: $code")
+
+    // Edit History & working hours
+    fun afterHoursBadge(ctx: Context) = tr(ctx, "AFTER HOURS", "دەرەوەی کات", "دەرڤەی دەم", "خارج الدوام")
+    fun afterHoursCount(ctx: Context, n: Int) = tr(ctx, "$n after hours", "$n دەرەوەی کات", "$n دەرڤەی دەم", "$n خارج الدوام")
+    fun editsCount(ctx: Context, n: Int) = tr(ctx, if (n == 1) "1 edit" else "$n edits", "$n گۆڕانکاری", "$n گوهارتن", "$n تعديل")
+    fun cloudBadge(ctx: Context) = tr(ctx, "CLOUD", "هەور", "عەور", "سحابي")
+    fun cloudOwnerBadge(ctx: Context) = tr(ctx, "CLOUD OWNER", "خاوەنی هەور", "خودانێ عەوری", "مالك سحابي")
+    fun noEditsYet(ctx: Context) = tr(ctx, "No edits yet in this folder. Each change a team member makes to a pin appears here with its time.", "هێشتا هیچ گۆڕانکارییەک لەم فۆڵدەرەدا نییە. هەر گۆڕانکارییەکی تیم لەسەر نیشانەیەک لێرە بە کاتەکەیەوە دەردەکەوێت.", "هێشتا چ گوهارتن د ڤی فۆڵدەری دا نینن. هەر گوهارتنەکا تیمێ ل سەر نیشانەکێ ل ڤێرێ دگەل دەمێ خۆ دیار دبیت.", "لا توجد تعديلات بعد في هذا المجلد. كل تغيير يجريه الفريق على نقطة يظهر هنا مع وقته.")
+    fun noAfterHoursEdits(ctx: Context, window: String) = tr(ctx, "✓ No edits outside working hours ($window).", "✓ هیچ گۆڕانکارییەک لە دەرەوەی کاتی کار نییە ($window).", "✓ چ گوهارتن ل دەرڤەی دەمێ کاری نینن ($window).", "✓ لا توجد تعديلات خارج ساعات العمل ($window).")
+    fun noEditsMatch(ctx: Context) = tr(ctx, "No edits match this filter.", "هیچ گۆڕانکارییەک لەگەڵ ئەم فلتەرە ناگونجێت.", "چ گوهارتن دگەل ڤی فلتەری ناگونجن.", "لا توجد تعديلات تطابق هذا التصفية.")
+    fun shareEditHistory(ctx: Context) = tr(ctx, "Share Edit History", "هاوبەشکردنی مێژووی دەستکاری", "پشکدارکرنا مێژوویا گوهارتنان", "مشاركة سجل التعديلات")
+    fun workHoursTitle(ctx: Context) = tr(ctx, "Working Hours", "کاتژمێری کارکردن", "دەمژمێرێن کاری", "ساعات العمل")
+    fun workHoursExplain(ctx: Context) = tr(ctx, "Edits made outside these hours are marked After Hours.", "ئەو گۆڕانکارییانەی لە دەرەوەی ئەم کاتانە دەکرێن، وەک دەرەوەی کات نیشان دەکرێن.", "ئەو گوهارتنێن ل دەرڤەی ڤان دەمان دهێنە کرن، وەک دەرڤەی دەم دهێنە نیشانکرن.", "التعديلات خارج هذه الساعات تُعلَّم كخارج الدوام.")
+    fun startTime(ctx: Context) = tr(ctx, "Start Time", "کاتی دەستپێک", "دەمێ دەستپێکێ", "وقت البدء")
+    fun endTime(ctx: Context) = tr(ctx, "End Time", "کاتی کۆتایی", "دەمێ دوماهیێ", "وقت الانتهاء")
+    fun quickPresets(ctx: Context) = tr(ctx, "Quick presets (tap to use, hold to delete):", "دانراوە خێراکان (دەست لێدان بۆ بەکارهێنان، ڕاگرتن بۆ سڕینەوە):", "ئامادەکرییێن بلەز (دەست لێدان بو بکارئینانێ، ڕاگرتن بو ژێبرنێ):", "إعدادات سريعة (اضغط للاستخدام، اضغط مطولًا للحذف):")
+    fun startEndSame(ctx: Context) = tr(ctx, "Start and end times cannot be the same", "کاتی دەستپێک و کۆتایی نابێت وەک یەک بن", "دەمێ دەستپێکێ و دوماهیێ نابیت وەک ئێک بن", "لا يمكن أن يتطابق وقت البدء والانتهاء")
+    fun savedPreset(ctx: Context, lbl: String) = tr(ctx, "Saved $lbl", "$lbl پاشەکەوت کرا", "$lbl هاتە پاشکەفتکرن", "تم حفظ $lbl")
+    fun workHoursSet(ctx: Context, lbl: String) = tr(ctx, "Working hours: $lbl", "کاتژمێری کارکردن: $lbl", "دەمژمێرێن کاری: $lbl", "ساعات العمل: $lbl")
+    fun keepOnePreset(ctx: Context) = tr(ctx, "Keep at least 1 preset", "لانیکەم یەک دانراو بهێڵەرەوە", "کێمترین ئێک ئامادەکری بهێلە", "أبقِ إعدادًا واحدًا على الأقل")
+    fun removedPreset(ctx: Context, lbl: String) = tr(ctx, "Removed $lbl", "$lbl لابرا", "$lbl هاتە ژێبرن", "تمت إزالة $lbl")
+    fun resetPresets(ctx: Context) = tr(ctx, "Reset Presets", "گەڕاندنەوەی دانراوەکان", "زڤڕاندنا ئامادەکرییان", "استعادة الإعدادات")
+    fun presetsRestored(ctx: Context) = tr(ctx, "Default presets restored", "دانراوە بنەڕەتییەکان گەڕێندرانەوە", "ئامادەکرییێن بنەڕەت هاتنە زڤڕاندن", "تمت استعادة الإعدادات الافتراضية")
+
+    // Filter sheet (teams)
+    fun assignedTeam(ctx: Context) = tr(ctx, "Assigned Team", "تیمی دیاریکراو", "تیمێ دیارکری", "الفريق المكلّف")
+    fun assignedTeamSub(ctx: Context) = tr(ctx, "Show only one team's pins on the map", "تەنها نیشانەکانی یەک تیم لەسەر نەخشە پیشان بدە", "تەنێ نیشانێن ئێک تیمێ ل سەر نەخشەی نیشان بدە", "إظهار نقاط فريق واحد فقط على الخريطة")
+    fun unassignedCount(ctx: Context, n: Int) = tr(ctx, "Unassigned ($n)", "بێ تیم ($n)", "بێ تیم ($n)", "غير مكلّف ($n)")
+
+    // Folders page
+    fun noFoldersYet(ctx: Context) = tr(ctx, "No folders yet", "هێشتا هیچ فۆڵدەرێک نییە", "هێشتا چ فۆڵدەر نینن", "لا توجد مجلدات بعد")
+    fun noFoldersHelp(ctx: Context) = tr(ctx, "Import a KML / KMZ or a sheet from your phone, or join a team folder with its 6-character share code.", "فایلێکی KML / KMZ یان شیتێک لە مۆبایلەکەتەوە هاوردە بکە، یان بە کۆدی ٦ پیتی بچۆ ناو فۆڵدەری تیم.", "فایلەکێ KML / KMZ یان شیتەکێ ژ مۆبایلا خۆ بینە، یان ب کۆدێ ٦ پیتی بچە د فۆڵدەرێ تیمێ دا.", "استورد ملف KML / KMZ أو جدولًا من هاتفك، أو انضم إلى مجلد فريق برمز من 6 أحرف.")
+    fun importKmlKmz(ctx: Context) = tr(ctx, "Import KML/KMZ", "هاوردەکردنی KML/KMZ", "ئینانا KML/KMZ", "استيراد KML/KMZ")
+    fun joinByCode(ctx: Context) = tr(ctx, "Join by Code", "بەشداری بە کۆد", "بەشداری ب کۆد", "الانضمام برمز")
+    fun starred(ctx: Context) = tr(ctx, "Starred", "ئەستێرەدار", "ستێرکدار", "المميزة")
+    fun matchesAcrossFolders(ctx: Context, n: Int) = tr(ctx, "$n match${if (n == 1) "" else "es"} across all folders", "$n ئەنجام لە هەموو فۆڵدەرەکاندا", "$n ئەنجام د هەمی فۆڵدەران دا", "$n نتيجة في كل المجلدات")
+    fun noPinsMatched(ctx: Context, q: String) = tr(ctx, "No pins matched \"$q\".", "هیچ نیشانەیەک لەگەڵ \"$q\" نەگونجا.", "چ نیشان دگەل \"$q\" نەگونجان.", "لا توجد نقاط تطابق \"$q\".")
+    fun combineSelected(ctx: Context) = tr(ctx, "Combine Selected", "تێکەڵکردنی هەڵبژێردراوەکان", "تێکەلکرنا هەلبژارتییان", "دمج المحدد")
+    fun deleteSelected(ctx: Context) = tr(ctx, "Delete Selected", "سڕینەوەی هەڵبژێردراوەکان", "ژێبرنا هەلبژارتییان", "حذف المحدد")
+    fun combineCount(ctx: Context, n: Int) = tr(ctx, "Combine ($n)", "تێکەڵکردن ($n)", "تێکەلکرن ($n)", "دمج ($n)")
+    fun deleteCount(ctx: Context, n: Int) = tr(ctx, "Delete ($n)", "سڕینەوە ($n)", "ژێبرن ($n)", "حذف ($n)")
+    fun selectTwoFolders(ctx: Context) = tr(ctx, "Select at least 2 folders to combine", "لانیکەم ٢ فۆڵدەر هەڵبژێرە بۆ تێکەڵکردن", "کێمترین ٢ فۆڵدەران هەلبژێرە بو تێکەلکرنێ", "حدد مجلدين على الأقل للدمج")
+    fun supervisorToolsLabel(ctx: Context) = tr(ctx, "SUPERVISOR TOOLS", "ئامرازەکانی سەرپەرشتیار", "ئامیرێن سەرپەرشتیاری", "أدوات المشرف")
+    fun exportLabel(ctx: Context) = tr(ctx, "EXPORT", "هەناردە", "هنارتن", "تصدير")
+    fun folderLabel(ctx: Context) = tr(ctx, "FOLDER", "فۆڵدەر", "فۆڵدەر", "المجلد")
+
+    // Daily report
+    fun allFolderPins(ctx: Context, n: Int) = tr(ctx, "All Folder Pins ($n)", "هەموو نیشانەکانی فۆڵدەر ($n)", "هەمی نیشانێن فۆڵدەری ($n)", "كل نقاط المجلد ($n)")
+    fun mapFiltered(ctx: Context, n: Int) = tr(ctx, "Map Filtered ($n)", "فلتەری نەخشە ($n)", "فلتەرێ نەخشەی ($n)", "حسب تصفية الخريطة ($n)")
+    fun generatingReport(ctx: Context) = tr(ctx, "Building the report...", "ڕاپۆرت ئامادە دەکرێت...", "ڕاپۆرت دهێتە ئامادەکرن...", "جارٍ إعداد التقرير...")
+    fun scopeFiltered(ctx: Context, shown: Int, total: Int) = tr(ctx, "Only the pins your map filters show ($shown of $total).", "تەنها ئەو نیشانانەی فلتەری نەخشە پیشانیان دەدات ($shown لە $total).", "تەنێ ئەو نیشانێن فلتەرێ نەخشەی نیشان ددەت ($shown ژ $total).", "النقاط التي تظهرها تصفية الخريطة فقط ($shown من $total).")
+    fun scopeFull(ctx: Context, total: Int, hidden: Int) = tr(ctx, "All $total pins of the folder (your map filters hide $hidden).", "هەموو $total نیشانەی فۆڵدەر (فلتەری نەخشە $hidden دەشارێتەوە).", "هەمی $total نیشانێن فۆڵدەری (فلتەرێ نەخشەی $hidden ڤەدشێریت).", "كل نقاط المجلد $total (تصفية الخريطة تخفي $hidden).")
+    fun filteredWord(ctx: Context) = tr(ctx, "Filtered", "فلتەرکراو", "فلتەرکری", "مصفّى")
+    fun shareDailyReport(ctx: Context) = tr(ctx, "Share Daily Report", "هاوبەشکردنی ڕاپۆرتی ڕۆژانە", "پشکدارکرنا ڕاپۆرتا ڕۆژانە", "مشاركة التقرير اليومي")
+
+    /** The daily report's words in the app language (the order is the Rust report's). */
+    fun reportText(ctx: Context): ReportText = when (DevicePrefs.getAppLanguage(ctx)) {
+        AppLanguage.ENGLISH -> ReportText.ENGLISH
+        AppLanguage.KURDISH_SORANI -> ReportText(
+            reportWords = listOf(
+                "ڕاپۆرتی ڕۆژانەی مەیدانی", "هیچ نیشانەیەک لەم بەشەدا نییە.", "پوختە", "کۆی نیشانەکان",
+                "{n} دووبارە لابرا", "{n} دووبارە لابران", "ڕێژەی سەردانکراو", "تەواوبوو / چارەسەرکراو",
+                "تەواوبوو", "کێشە", "چاوەڕوان", "{u} دەستی لێنەدراو، {t} دەستی لێدراو",
+                "وردەکاری تەواوبوو", "وردەکاری کێشەکان", "چالاکی هەر تیمێک", "{n} کارکراو",
+                "تێبینییەکانی مەیدان / دووبارە کار", "+{n} تێبینی تر", "+{n} تێبینی تر", "تەواوکراو",
+                "کێشەی تر", "دووبارە کار ({s})", "دوای تەواوبوون گەڕێندرایەوە"
+            ),
+            local = "ناوخۆیی",
+            liveCloud = "هەوری ڕاستەوخۆ",
+            failed = "ڕاپۆرتەکە دروست نەکرا. دووبارە هەوڵ بدەرەوە.",
+            outsideHours = { window, n -> "• ⏰ دەرەوەی کاتی کار ($window): *$n* گۆڕانکاری" }
+        )
+        AppLanguage.KURDISH_BADINI -> ReportText(
+            reportWords = listOf(
+                "ڕاپۆرتا ڕۆژانە یا مەیدانی", "چ نیشان د ڤی بەشی دا نینن.", "کورتی", "هەمی نیشان",
+                "{n} دووبارە هاتە لابرن", "{n} دووبارە هاتنە لابرن", "ڕێژا سەرەدانکری", "ب دوماهیک هات / چارەسەرکری",
+                "ب دوماهیک هات", "ئاریشە", "چاڤەڕێ", "{u} دەست لێ نەدای، {t} دەست لێ دای",
+                "هویرکاریێن ب دوماهیک هاتی", "هویرکاریێن ئاریشان", "چالاکیا هەر تیمەکێ", "{n} کار لێ هاتیە کرن",
+                "تێبینیێن مەیدانی / دووبارە کار", "+{n} تێبینیێن دی", "+{n} تێبینیێن دی", "ب دوماهیک هاتی",
+                "ئاریشێن دی", "دووبارە کار ({s})", "پشتی ب دوماهیک هاتنێ هاتە زڤڕاندن"
+            ),
+            local = "ناڤخۆیی",
+            liveCloud = "عەورێ ڕاستەوخۆ",
+            failed = "ڕاپۆرت نەهاتە دروستکرن. دووبارە هەولبدە.",
+            outsideHours = { window, n -> "• ⏰ دەرڤەی دەمێ کاری ($window): *$n* گوهارتن" }
+        )
+        AppLanguage.ARABIC -> ReportText(
+            reportWords = listOf(
+                "التقرير الميداني اليومي", "لا توجد نقاط في هذا النطاق.", "الملخص", "إجمالي النقاط",
+                "تم تخطي {n} مكرر", "تم تخطي {n} مكررات", "نسبة الزيارة", "مكتمل / محلول",
+                "مكتمل", "مشكلة", "قيد الانتظار", "{u} لم تُلمس، {t} تم العمل عليها",
+                "تفاصيل المكتمل", "تفاصيل المشاكل", "نشاط كل فريق", "{n} تم العمل عليها",
+                "ملاحظات ميدانية / إعادة عمل", "+{n} ملاحظة أخرى", "+{n} ملاحظات أخرى", "مكتمل",
+                "مشكلة أخرى", "إعادة عمل ({s})", "أعيدت بعد الإكمال"
+            ),
+            local = "محلي",
+            liveCloud = "سحابي مباشر",
+            failed = "تعذّر إعداد التقرير. حاول مرة أخرى.",
+            outsideHours = { window, n -> "• ⏰ خارج ساعات العمل ($window): *$n* تعديل" }
+        )
+    }
+
+    // Sheet import
+    fun selectSheetsTitle(ctx: Context, n: Int) = tr(ctx, "Select Sheets ($n)", "هەڵبژاردنی شیتەکان ($n)", "هەلبژارتنا شیتان ($n)", "اختيار الأوراق ($n)")
+    fun importSheetsTitle(ctx: Context, n: Int) = tr(ctx, "Import $n Sheets", "هاوردەکردنی $n شیت", "ئینانا $n شیتان", "استيراد $n أوراق")
+    fun folderFileName(ctx: Context) = tr(ctx, "FOLDER / FILE NAME", "ناوی فۆڵدەر / فایل", "ناڤێ فۆڵدەری / فایلی", "اسم المجلد / الملف")
+    fun folderNamesPerSheet(ctx: Context) = tr(ctx, "FOLDER NAMES (ONE PER SHEET)", "ناوی فۆڵدەرەکان (یەک بۆ هەر شیتێک)", "ناڤێن فۆڵدەران (ئێک بو هەر شیتەکێ)", "أسماء المجلدات (واحد لكل ورقة)")
+    fun loadingSheet(ctx: Context, label: String) = tr(ctx, "Loading $label...", "$label بار دەکرێت...", "$label دهێتە بارکرن...", "جارٍ تحميل $label...")
+    fun sheetNoRows(ctx: Context) = tr(ctx, "The sheet has no rows", "شیتەکە هیچ ڕیزێکی تێدا نییە", "چ ڕیز د شیتێ دا نینن", "لا توجد صفوف في الورقة")
+    fun someSheetsEmpty(ctx: Context, n: Int) = tr(ctx, if (n == 1) "1 sheet had no rows and was left out" else "$n sheets had no rows and were left out", "$n شیت بەتاڵ بوون و لابران", "$n شیت ڤالا بوون و هاتنە لابرن", "تم تجاهل $n ورقة فارغة")
 }

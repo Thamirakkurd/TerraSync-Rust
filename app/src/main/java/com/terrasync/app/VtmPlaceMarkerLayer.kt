@@ -50,6 +50,8 @@ class VtmPlaceMarkerLayer(
     /** Shown places, nearest first (the list order), with the name each one shows. */
     private var places: List<Pair<PlacesIndex.Place, String>> = emptyList()
     private var lastKey = ""
+    /** Which places got a marker in the last [update] (a marker covered by a nearer one is left out). */
+    private var shown = BooleanArray(0)
     private val point = Point()
     private val bitmaps = HashMap<String, Bitmap>()
 
@@ -90,22 +92,36 @@ class VtmPlaceMarkerLayer(
         val dark = isDarkTheme()
         val placed = ArrayList<FloatArray>()
         val withName = BooleanArray(places.size)
-        // Every circle is kept clear first, then names are added where they fit.
         val circleR = CIRCLE_DP * density / 2f
         val circles = places.map { (p, _) ->
             vp.toScreenPoint(VtmGeoPoint(p.lat, p.lng), false, point)
             floatArrayOf(point.x.toFloat(), point.y.toFloat())
         }
-        circles.forEach { (x, y) -> placed.add(floatArrayOf(x - circleR, y - circleR, x + circleR, y + circleR)) }
+        // Places come nearest first: a marker that would mostly cover a nearer one is left out
+        // (zoom in to see it). The kept circles are kept clear, then names go where they fit.
+        val showCircle = BooleanArray(places.size)
+        val ownRect = IntArray(places.size) { -1 }
+        val minGap = circleR * 1.5f
+        circles.forEachIndexed { i, (x, y) ->
+            val covered = (0 until i).any { k ->
+                showCircle[k] && (circles[k][0] - x).let { it * it } + (circles[k][1] - y).let { it * it } < minGap * minGap
+            }
+            if (!covered) {
+                showCircle[i] = true
+                ownRect[i] = placed.size
+                placed.add(floatArrayOf(x - circleR, y - circleR, x + circleR, y + circleR))
+            }
+        }
+        shown = showCircle
         places.forEachIndexed { i, (_, name) ->
-            if (name.isBlank()) return@forEachIndexed
+            if (name.isBlank() || !showCircle[i]) return@forEachIndexed
             val (x, y) = circles[i]
             val w = textPaint.measureText(name).coerceAtMost(MAX_TEXT_DP * density) + HALO_DP * 2 * density
             val h = textPaint.fontMetrics.let { it.descent - it.ascent }
             val rect = floatArrayOf(x + circleR + GAP_DP * density, y - h / 2f, x + circleR + GAP_DP * density + w, y + h / 2f)
             val hits = placed.withIndex().any { (k, r) ->
                 // A place's own circle sits next to its name, so it does not count.
-                k != i && r[0] < rect[2] && rect[0] < r[2] && r[1] < rect[3] && rect[1] < r[3]
+                k != ownRect[i] && r[0] < rect[2] && rect[0] < r[2] && r[1] < rect[3] && rect[1] < r[3]
             }
             if (!hits) {
                 placed.add(rect)
@@ -114,13 +130,16 @@ class VtmPlaceMarkerLayer(
         }
         val key = buildString {
             append(dark)
-            places.forEachIndexed { i, (p, name) -> append('|').append(p.key).append(':').append(if (withName[i]) name else "") }
+            places.forEachIndexed { i, (p, name) ->
+                if (showCircle[i]) append('|').append(p.key).append(':').append(if (withName[i]) name else "")
+            }
         }
         if (key == lastKey) return
         lastKey = key
         val items = ArrayList<MarkerInterface>(places.size)
         // Farthest first, so the nearest places are drawn on top.
         for (i in places.indices.reversed()) {
+            if (!showCircle[i]) continue
             val (p, name) = places[i]
             val shown = if (withName[i]) name else ""
             val bmp = bitmaps.getOrPut("${p.key}|$shown|$dark") { markerBitmap(p.category, shown, dark) }
@@ -141,7 +160,9 @@ class VtmPlaceMarkerLayer(
         val reach = HIT_DP * density
         var best: PlacesIndex.Place? = null
         var bestD = Float.MAX_VALUE
-        for ((p, _) in places) {
+        for ((i, pair) in places.withIndex()) {
+            if (i < shown.size && !shown[i]) continue
+            val p = pair.first
             vp.toScreenPoint(VtmGeoPoint(p.lat, p.lng), false, point)
             val dx = point.x.toFloat() - x
             val dy = point.y.toFloat() - y

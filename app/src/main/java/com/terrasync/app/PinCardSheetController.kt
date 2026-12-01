@@ -84,7 +84,12 @@ class PinCardSheetController(
         clearSheetStickyHeader()
         sheetContent.removeAllViews()
 
-        val stackedPins = findExactStackedPins(pin)
+        // Keep the order the stack was opened in (the tapped pin first), so the counter reads 1/N, 2/N, ...
+        val stackedPins = findExactStackedPins(pin).let { found ->
+            val order = viewModel.selectedStackedPinIds
+            val byId = found.associateBy { it.id }
+            if (found.size > 1 && order.size == found.size && order.all { it in byId }) order.mapNotNull { byId[it] } else found
+        }
         if (stackedPins.size > 1) {
             val currentIdx = stackedPins.indexOfFirst { it.id == pin.id }.coerceAtLeast(0)
             val stackRow = LinearLayout(activity).apply {
@@ -358,7 +363,7 @@ class PinCardSheetController(
                 ctx = activity,
                 palette = p,
                 title = pin.name,
-                subtitle = coordsText,
+                subtitle = CoordinateText.display(pin.lat, pin.lng),
                 actions = actions
             )
         }

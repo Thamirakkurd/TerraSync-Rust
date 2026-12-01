@@ -255,7 +255,7 @@ object DevicePrefs {
         prefs(ctx).edit().putStringSet(KEY_VISIBLE_STATUSES, statuses.toSet()).apply()
     }
 
-    fun isShowBookmarkTitles(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_SHOW_BOOKMARK_TITLES, false)
+    fun isShowBookmarkTitles(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_SHOW_BOOKMARK_TITLES, true)
     fun setShowBookmarkTitles(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_SHOW_BOOKMARK_TITLES, v).apply()
 
     fun getMapStyleMode(ctx: Context): MapStyleMode {

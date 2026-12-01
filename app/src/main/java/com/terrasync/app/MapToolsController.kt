@@ -501,7 +501,8 @@ class MapToolsController(
     }
 
     fun selectPinAndOpenCard(pin: PinItem, zoomIfFar: Boolean = false) {
-        val stacked = findExactStackedPins(pin)
+        // The tapped pin is 1 of N; "Next" then goes through the others.
+        val stacked = findExactStackedPins(pin).let { all -> listOf(pin) + all.filter { it.id != pin.id } }
         viewModel.selectPin(pin.id, stacked.map { it.id })
         viewModel.selectedMarkerGeoPoint = GeoPoint(pin.lat, pin.lng)
         getBackend()?.syncOverlays()
@@ -739,7 +740,7 @@ class MapToolsController(
         zoomTo: Double? = null
     ) {
         val cleanExplicit = explicitTitle?.trim().orEmpty()
-        val initialTitle = cleanExplicit.ifBlank { "Selected Location" }
+        val initialTitle = cleanExplicit.ifBlank { AppStrings.selectedLocation(activity) }
         viewModel.selectTappedLocation(latLng.latitude, latLng.longitude, initialTitle, fallbackSub)
         getBackend()?.setSelectedCoordinate(latLng.latitude, latLng.longitude)
         getBackend()?.syncOverlays()
@@ -773,10 +774,7 @@ class MapToolsController(
                         viewModel.tappedLocation = TappedLocationState(bestTitle, bestSub, latLng.latitude, latLng.longitude)
                         val unit = getSpeedUnit()
                         val distShort = gpsController.currentLocation?.let {
-                            AppStrings.distanceAway(
-                                activity,
-                                formatDistanceShort(RoutingEngine.haversineMeters(it.latitude, it.longitude, latLng.latitude, latLng.longitude), unit)
-                            )
+                            formatDistanceShort(RoutingEngine.haversineMeters(it.latitude, it.longitude, latLng.latitude, latLng.longitude), unit)
                         } ?: ""
                         onReverseGeocodeResult(latLng, bestTitle, bestSub, distShort)
                     }

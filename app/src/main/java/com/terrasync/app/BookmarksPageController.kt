@@ -132,7 +132,7 @@ class BookmarksPageController(
                     ctx = activity,
                     palette = p,
                     title = AppStrings.foldersTitle(activity),
-                    subtitle = "${snapNow.layers.size} ${AppStrings.foldersWord(activity)} • ${snapNow.pins.size} ${AppStrings.pinsWord(activity)}",
+                    subtitle = "${AppStrings.foldersCount(activity, snapNow.layers.size)} • ${AppStrings.pinsCount(activity, snapNow.pins.size)}",
                     actions = listOf(
                         SheetActionItem(
                             title = AppStrings.importSheetOrKmlTitle(activity),
@@ -240,7 +240,7 @@ class BookmarksPageController(
             gravity = Gravity.CENTER_VERTICAL
         }
         val btnCombineSelected = MaterialButton(activity).apply {
-            text = "Combine Selected"
+            text = AppStrings.combineSelected(activity)
             textSize = 12.5f
             setTypeface(null, Typeface.BOLD)
             isAllCaps = false
@@ -260,7 +260,7 @@ class BookmarksPageController(
             UiAnimations.attachSnappyPress(this)
             setOnClickListener {
                 if (selectedFolderIds.size < 2) {
-                    AppToast.show(activity, "Select at least 2 folders to combine")
+                    AppToast.show(activity, AppStrings.selectTwoFolders(activity))
                     return@setOnClickListener
                 }
                 folderActions.showCombineFoldersDialog(selectedFolderIds.toSet()) {
@@ -272,7 +272,7 @@ class BookmarksPageController(
             }
         }
         val btnDeleteSelected = MaterialButton(activity).apply {
-            text = "Delete Selected"
+            text = AppStrings.deleteSelected(activity)
             textSize = 12.5f
             setTypeface(null, Typeface.BOLD)
             isAllCaps = false
@@ -313,10 +313,10 @@ class BookmarksPageController(
             selectionContainer.visibility = if (showBar) View.VISIBLE else View.GONE
             if (showBar) {
                 tvSelectionCount.text = "$count selected"
-                btnSelectAllFolders.text = if (totalFolders > 0 && count >= totalFolders) "Clear" else "Select All"
-                btnCombineSelected.text = "Combine ($count)"
+                btnSelectAllFolders.text = if (totalFolders > 0 && count >= totalFolders) AppStrings.clearBtn(activity) else AppStrings.selectAll(activity)
+                btnCombineSelected.text = AppStrings.combineCount(activity, count)
                 btnCombineSelected.alpha = if (count >= 2) 1f else 0.5f
-                btnDeleteSelected.text = "Delete ($count)"
+                btnDeleteSelected.text = AppStrings.deleteCount(activity, count)
             }
         }
 
@@ -429,7 +429,7 @@ class BookmarksPageController(
             setTypeface(null, Typeface.BOLD)
         })
         val tvTotalBookmarksCount = TextView(activity).apply {
-            text = "${viewModel.folderSnapshot.pins.size} pins"
+            text = AppStrings.pinsCount(activity, viewModel.folderSnapshot.pins.size)
             textSize = 12.5f
             setTextColor(txtSub)
             DesignSystem.applyTabularNumerals(this)
@@ -487,7 +487,7 @@ class BookmarksPageController(
             val pinsByLayerSnap = snap.pinsByLayerId
             val tracksByLayerSnap = snap.tracksByLayerId
             val folderNameById = layersSnap.associate { it.id to it.name }
-            tvTotalBookmarksCount.text = "${pinsSnap.size} pins"
+            tvTotalBookmarksCount.text = AppStrings.pinsCount(activity, pinsSnap.size)
             val trimmed = query.trim()
             selectedFolderIds.retainAll(snap.layerById.keys)
             if (selectedFolderIds.isEmpty()) isSelectionMode = false
@@ -502,9 +502,9 @@ class BookmarksPageController(
                 AppExecutors.uiQueryExecutor.execute {
                     val matches = searchController.searchPinsUnified(ver, pinsSnap, folderNameById, tokens, hasDigits, loc, unit)
                     val rows = ArrayList<SearchRowItem>(matches.size + 2).apply {
-                        add(SearchRowItem.Header("${matches.size} match${if (matches.size == 1) "" else "es"} across all folders"))
+                        add(SearchRowItem.Header(AppStrings.matchesAcrossFolders(activity, matches.size)))
                         if (matches.isEmpty()) {
-                            add(SearchRowItem.WebStatus("No pins matched \"$trimmed\".", showRetry = false))
+                            add(SearchRowItem.WebStatus(AppStrings.noPinsMatched(activity, trimmed), showRetry = false))
                         } else {
                             matches.forEachIndexed { idx, (entry, dist) ->
                                 add(
@@ -537,7 +537,7 @@ class BookmarksPageController(
             val bookmarkedPins = pinsSnap.filter { it.id in bookmarkedIds }
 
             body.addView(TextView(activity).apply {
-                text = "${layersSnap.size} folder${if (layersSnap.size == 1) "" else "s"}"
+                text = AppStrings.foldersCount(activity, layersSnap.size)
                 textSize = 12.5f
                 letterSpacing = 0.04f
                 setTextColor(txtSub)
@@ -549,13 +549,13 @@ class BookmarksPageController(
             if (layersSnap.isEmpty() && bookmarkedPins.isEmpty()) {
                 val emptyCard = DesignSystem.createGroupedCard(activity, p, radiusDp = 16f, paddingHDp = 16, paddingVDp = 18)
                 emptyCard.addView(TextView(activity).apply {
-                    text = "No folders yet"
+                    text = AppStrings.noFoldersYet(activity)
                     textSize = 16f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(txtPrimary)
                 })
                 emptyCard.addView(TextView(activity).apply {
-                    text = "Import a KML / KMZ field map from your phone or join a live team folder using a 6-character share code."
+                    text = AppStrings.noFoldersHelp(activity)
                     textSize = 13.5f
                     setLineSpacing(dp(2).toFloat(), 1.08f)
                     setTextColor(txtSub)
@@ -567,7 +567,7 @@ class BookmarksPageController(
                     gravity = Gravity.CENTER_VERTICAL
                 }
                 emptyBtnRow.addView(MaterialButton(activity).apply {
-                    text = "Import KML/KMZ"
+                    text = AppStrings.importKmlKmz(activity)
                     textSize = 13f
                     isAllCaps = false
                     setSingleLine(true)
@@ -590,7 +590,7 @@ class BookmarksPageController(
                     }
                 })
                 emptyBtnRow.addView(MaterialButton(activity).apply {
-                    text = "Join by Code"
+                    text = AppStrings.joinByCode(activity)
                     textSize = 13f
                     isAllCaps = false
                     setSingleLine(true)
@@ -655,7 +655,7 @@ class BookmarksPageController(
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 }
                 col.addView(TextView(activity).apply {
-                    text = "Starred"
+                    text = AppStrings.starred(activity)
                     textSize = 15.5f
                     setTextColor(txtPrimary)
                     setTypeface(null, Typeface.BOLD)
@@ -829,8 +829,8 @@ class BookmarksPageController(
                 }
                 infoCol.addView(titleRow)
                 infoCol.addView(TextView(activity).apply {
-                    val trackStr = if (layerTracks.isNotEmpty()) " • ${layerTracks.size} ${AppStrings.tracksWord(activity)}" else ""
-                    val sb = SpannableStringBuilder("${layerPins.size} ${AppStrings.pinsWord(activity)}$trackStr   ")
+                    val trackStr = if (layerTracks.isNotEmpty()) " • ${AppStrings.tracksCount(activity, layerTracks.size)}" else ""
+                    val sb = SpannableStringBuilder("${AppStrings.pinsCount(activity, layerPins.size)}$trackStr   ")
                     fun appendColoredStat(token: String, color: Int) {
                         val start = sb.length
                         sb.append(token)
@@ -888,7 +888,7 @@ class BookmarksPageController(
                             ctx = activity,
                             palette = p,
                             title = layer.name,
-                            subtitle = "${layerPins.size} ${AppStrings.pinsWord(activity)}",
+                            subtitle = AppStrings.pinsCount(activity, layerPins.size),
                             actions = emptyList(),
                             headerContent = { listCol, dismissSheet ->
                                 fun tileRippleBg(fill: Int, stroke: Int, radiusDp: Float): RippleDrawable {
@@ -1115,7 +1115,7 @@ class BookmarksPageController(
                                 listCol.addView(row1)
 
                                 // 3. Supervisor Tools section (distinct icons, compact 50dp tiles)
-                                addSectionLabel("SUPERVISOR TOOLS", topDp = 12)
+                                addSectionLabel(AppStrings.supervisorToolsLabel(activity), topDp = 12)
                                 val rowSup1 = LinearLayout(activity).apply {
                                     orientation = LinearLayout.HORIZONTAL
                                     layoutParams = LinearLayout.LayoutParams(
@@ -1184,7 +1184,7 @@ class BookmarksPageController(
                                 listCol.addView(rowSup3)
 
                                 // 4. Export section
-                                addSectionLabel("EXPORT", topDp = 12)
+                                addSectionLabel(AppStrings.exportLabel(activity), topDp = 12)
                                 val exportRow = LinearLayout(activity).apply {
                                     orientation = LinearLayout.HORIZONTAL
                                     layoutParams = LinearLayout.LayoutParams(
@@ -1207,7 +1207,7 @@ class BookmarksPageController(
                                 listCol.addView(exportRow)
 
                                 // 5. Folder Management grouped card (Pin/Protect + Rename + Leave)
-                                addSectionLabel("FOLDER", topDp = 12)
+                                addSectionLabel(AppStrings.folderLabel(activity), topDp = 12)
                                 val manageCard = LinearLayout(activity).apply {
                                     orientation = LinearLayout.VERTICAL
                                     background = DesignSystem.buildOpaqueDrawable(

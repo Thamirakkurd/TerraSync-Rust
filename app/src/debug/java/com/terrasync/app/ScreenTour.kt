@@ -204,6 +204,13 @@ internal class ScreenTour(private val activity: MainActivity) {
                     clickId(R.id.btnTabSettings)
                     later(700) { activity.pushSubPage({ activity.popSubPage { activity.buildSettingsPage() } }) { activity.buildAboutPage() } }
                 }
+                "import_pick" -> {
+                    // A workbook with two sheets of visits (and a summary sheet), as if picked from Files.
+                    val file = java.io.File(activity.cacheDir, "SRs_Field_Visits.xlsx")
+                    activity.assets.open("tour/visits.xlsx").use { input -> file.outputStream().use { input.copyTo(it) } }
+                    activity.folderActionsController.handleImportUri(android.net.Uri.fromFile(file))
+                    settleMs = 3500
+                }
                 "lasso" -> { cameraOnSample(14.6); clickId(R.id.btnLasso); settleMs = 3000 }
                 "ruler" -> { cameraOnSample(14.6); clickId(R.id.btnRuler); settleMs = 3000 }
                 else -> log("unknown step $step")

@@ -47,7 +47,83 @@ object PlaceCategoryUi {
         "suburb" to arrayOf("District", "گەڕەک", "تاخ", "حي"),
         "neighbourhood" to arrayOf("Neighbourhood", "گەڕەک", "تاخ", "حي"),
         "quarter" to arrayOf("Neighbourhood", "گەڕەک", "تاخ", "حي"),
-        "building" to arrayOf("Building", "بینا", "ئاڤاهی", "مبنى")
+        "building" to arrayOf("Building", "بینا", "ئاڤاهی", "مبنى"),
+        // The most common other kinds on the Kurdistan map (counted from the places file).
+        "house" to arrayOf("House", "خانوو", "خانی", "منزل"),
+        "apartments" to arrayOf("Apartments", "شوقە", "شوقە", "شقق"),
+        "apartment" to arrayOf("Apartments", "شوقە", "شوقە", "شقق"),
+        "residential" to arrayOf("Residential", "نیشتەجێبوون", "ئاکنجیبوون", "سكني"),
+        "terrace" to arrayOf("Houses", "خانووەکان", "خانی", "منازل"),
+        "locality" to arrayOf("Place", "شوێن", "جه", "موقع"),
+        "company" to arrayOf("Company", "کۆمپانیا", "کۆمپانی", "شركة"),
+        "government" to arrayOf("Government office", "فەرمانگەی حکومی", "فەرمانگەها حکومی", "دائرة حكومية"),
+        "mobile_phone" to arrayOf("Phone shop", "دوکانی مۆبایل", "دوکانا مۆبایلان", "محل هواتف"),
+        "attraction" to arrayOf("Attraction", "شوێنی گەشتیاری", "جهێ گەشتیاری", "معلم سياحي"),
+        "car_repair" to arrayOf("Car repair", "چاککردنەوەی ئۆتۆمبێل", "چێکرنا ترومبێلان", "تصليح سيارات"),
+        "clothes" to arrayOf("Clothes shop", "جلوبەرگ", "جلوبەرگ", "ملابس"),
+        "viewpoint" to arrayOf("Viewpoint", "شوێنی دیمەن", "جهێ دیمەنی", "إطلالة"),
+        "hairdresser" to arrayOf("Barber", "سەرتاش", "سەرتراش", "حلاق"),
+        "animal_breeding" to arrayOf("Animal farm", "کێڵگەی ئاژەڵ", "کێلگەها حەیوانان", "مزرعة حيوانات"),
+        "bureau_de_change" to arrayOf("Money exchange", "ئاڵوگۆڕی پارە", "گوهۆرینا پارێ", "صيرفة"),
+        "telecommunication" to arrayOf("Telecom", "پەیوەندییەکان", "پەیوەندی", "اتصالات"),
+        "car" to arrayOf("Car dealer", "فرۆشگای ئۆتۆمبێل", "فرۆشگەها ترومبێلان", "معرض سيارات"),
+        "electronics" to arrayOf("Electronics", "ئەلیکترۆنیات", "ئەلکترۆنیات", "إلكترونيات"),
+        "doctors" to arrayOf("Doctor", "پزیشک", "نۆژدار", "طبيب"),
+        "dentist" to arrayOf("Dentist", "پزیشکی ددان", "نۆژدارێ ددانان", "طبيب أسنان"),
+        "estate_agent" to arrayOf("Real estate", "خانووبەرە", "خانی و زەڤی", "عقارات"),
+        "place_of_worship" to arrayOf("Place of worship", "پەرستگا", "پەرستگەه", "دار عبادة"),
+        "mosque" to arrayOf("Mosque", "مزگەوت", "مزگەفت", "مسجد"),
+        "church" to arrayOf("Church", "کڵێسا", "کەنیسە", "كنيسة"),
+        "artwork" to arrayOf("Artwork", "کاری هونەری", "کارێ هونەری", "عمل فني"),
+        "beauty" to arrayOf("Beauty salon", "ئارایشتگا", "ئارایشتگەه", "صالون تجميل"),
+        "furniture" to arrayOf("Furniture", "کەلوپەلی ناوماڵ", "کەلوپەلێن مالێ", "أثاث"),
+        "confectionery" to arrayOf("Sweets", "شیرینی", "شرینی", "حلويات"),
+        "pitch" to arrayOf("Sports field", "یاریگا", "یاریگەه", "ملعب"),
+        "stadium" to arrayOf("Stadium", "یاریگا", "یاریگەه", "ملعب"),
+        "marketplace" to arrayOf("Market", "بازاڕ", "بازار", "سوق"),
+        "fitness_centre" to arrayOf("Gym", "هۆڵی وەرزش", "هۆلا وەرزشێ", "نادي رياضي"),
+        "motel" to arrayOf("Motel", "مۆتێل", "مۆتێل", "موتيل"),
+        "hostel" to arrayOf("Hostel", "هۆستێل", "هۆستێل", "نزل"),
+        "guest_house" to arrayOf("Guest house", "میوانخانە", "میڤانخانە", "دار ضيافة"),
+        "sports" to arrayOf("Sports shop", "کەلوپەلی وەرزشی", "کەلوپەلێن وەرزشی", "مستلزمات رياضية"),
+        "community_centre" to arrayOf("Community centre", "سەنتەری کۆمەڵایەتی", "سەنتەرێ جڤاکی", "مركز مجتمعي"),
+        "computer" to arrayOf("Computer shop", "کۆمپیوتەر", "کۆمپیوتەر", "حاسبات"),
+        "car_parts" to arrayOf("Car parts", "پارچەی ئۆتۆمبێل", "پارچێن ترومبێلان", "قطع غيار"),
+        "department_store" to arrayOf("Department store", "فرۆشگای گەورە", "فرۆشگەها مەزن", "متجر كبير"),
+        "variety_store" to arrayOf("Variety store", "دوکانی گشتی", "دوکانا گشتی", "متجر منوعات"),
+        "car_wash" to arrayOf("Car wash", "شوشتنی ئۆتۆمبێل", "شویشتنا ترومبێلان", "غسيل سيارات"),
+        "bus_station" to arrayOf("Bus station", "وێستگەی پاس", "وێستگەها پاسان", "محطة حافلات"),
+        "atm" to arrayOf("ATM", "ئەی تی ئێم", "ئەی تی ئێم", "صراف آلي"),
+        "travel_agency" to arrayOf("Travel agency", "گەشت و گوزار", "گەشت و گوزار", "وكالة سفر"),
+        "ngo" to arrayOf("NGO", "ڕێکخراو", "ڕێکخراو", "منظمة"),
+        "archaeological_site" to arrayOf("Archaeological site", "شوێنەوار", "جهێ کەڤنار", "موقع أثري"),
+        "cosmetics" to arrayOf("Cosmetics", "کەلوپەلی جوانکاری", "کەلوپەلێن جوانکاریێ", "مستحضرات تجميل"),
+        "hardware" to arrayOf("Hardware store", "کەلوپەلی بیناسازی", "کەلوپەلێن ئاڤاکرنێ", "عدد وأدوات"),
+        "butcher" to arrayOf("Butcher", "قەساب", "قەساب", "قصاب"),
+        "stationery" to arrayOf("Stationery", "قرتاسیە", "قرتاسیە", "قرطاسية"),
+        "caravan_site" to arrayOf("Camp site", "کەمپ", "کەمپ", "مخيم"),
+        "camp_site" to arrayOf("Camp site", "کەمپ", "کەمپ", "مخيم"),
+        "library" to arrayOf("Library", "کتێبخانە", "پەرتووکخانە", "مكتبة"),
+        "ticket" to arrayOf("Tickets", "بلیت", "بلیت", "تذاكر"),
+        "ice_cream" to arrayOf("Ice cream", "بەستەنی", "بەستەنی", "آيس كريم"),
+        "educational_institution" to arrayOf("Education centre", "پەیمانگای فێرکاری", "پەیمانگەها فێرکرنێ", "مؤسسة تعليمية"),
+        "tailor" to arrayOf("Tailor", "بەرگدروو", "خەیات", "خياط"),
+        "post_office" to arrayOf("Post office", "پۆستە", "پۆستە", "مكتب بريد"),
+        "garden" to arrayOf("Garden", "باخچە", "باخچە", "حديقة"),
+        "parking" to arrayOf("Parking", "پارکینگ", "پارکینگ", "موقف سيارات"),
+        "castle" to arrayOf("Castle", "قەڵا", "کەلهـ", "قلعة"),
+        "photo" to arrayOf("Photo studio", "ستۆدیۆی وێنە", "ستۆدیۆیا وێنان", "استوديو تصوير"),
+        "commercial" to arrayOf("Commercial", "بازرگانی", "بازرگانی", "تجاري"),
+        "greengrocer" to arrayOf("Greengrocer", "سەوزەفرۆش", "سەوزەفرۆش", "خضروات"),
+        "car_rental" to arrayOf("Car rental", "بەکرێدانی ئۆتۆمبێل", "ب کرێدانا ترومبێلان", "تأجير سيارات"),
+        "monument" to arrayOf("Monument", "پەیکەر", "پەیکەر", "نصب تذكاري"),
+        "copyshop" to arrayOf("Copy shop", "چاپخانە", "چاپخانە", "استنساخ"),
+        "political_party" to arrayOf("Party office", "بارەگای حزب", "بنکەها پارتی", "مقر حزب"),
+        "fire_station" to arrayOf("Fire station", "بنکەی ئاگرکوژێنەوە", "بنکەها ئاگرڤەمراندنێ", "دفاع مدني"),
+        "hospital" to arrayOf("Hospital", "نەخۆشخانە", "نەخۆشخانە", "مستشفى"),
+        "pharmacy" to arrayOf("Pharmacy", "دەرمانخانە", "دەرمانخانە", "صيدلية"),
+        "wine" to arrayOf("Liquor shop", "مەیفرۆش", "مەیفرۆش", "مشروبات"),
+        "alcohol" to arrayOf("Liquor shop", "مەیفرۆش", "مەیفرۆش", "مشروبات")
     )
 
     /** What a place is, in the app language: "Village", "Café", "Fuel station", ... */
@@ -108,9 +184,10 @@ class PlaceSearchController(
         category = cat
         val center = getMapBackend()?.getCenterLatLng()
         val gps = getCurrentLocation()
-        // Around the map's centre (what the person is looking at), else where they are.
-        val lat = center?.first ?: gps?.latitude ?: return
-        val lng = center?.second ?: gps?.longitude ?: return
+        // Nearest to where the person is (the map centre only when there is no GPS); the list is
+        // sorted and shows distances from that same point.
+        val lat = gps?.latitude ?: center?.first ?: return
+        val lng = gps?.longitude ?: center?.second ?: return
         AppExecutors.uiQueryExecutor.execute {
             val places = PlacesIndex.load(store.placesFiles())
             val found = PlacesIndex.nearest(places, cat, lat, lng)
@@ -227,15 +304,13 @@ class PlaceSearchController(
         if (results.isEmpty()) {
             addEmptyState(p)
         } else {
-            val gps = getCurrentLocation()
             val unit = DevicePrefs.getSpeedUnit(activity)
             val card = CardKit.detailsCard(activity, p)
             results.forEachIndexed { i, found ->
                 if (i > 0) card.addView(DesignSystem.createHairlineDivider(activity, p, insetStartDp = 14, insetEndDp = 14))
                 val place = found.place
                 val name = names.getOrNull(i).orEmpty()
-                val metres = gps?.let { PlacesIndex.metres(it.latitude, it.longitude, place.lat, place.lng) } ?: found.metres
-                card.addView(resultRow(p, place, name, formatDistanceShort(metres, unit)))
+                card.addView(resultRow(p, place, name, formatDistanceShort(found.metres, unit)))
             }
             sheetContent.addView(card)
         }

@@ -283,10 +283,19 @@ class VtmBackend(
         })
 
         vtmMap.events.bind(object : VtmMap.UpdateListener {
+            /** Zoom last reported to the screen (scale bar, labels). */
+            private var reportedScale = Double.NaN
+
             override fun onMapEvent(e: Event, mapPosition: MapPosition) {
                 // UPDATE_EVENT fires on every redraw (each GPS tick, each pin change); only react
-                // when the camera actually moved.
-                if (isDestroyed || e !== VtmMap.POSITION_EVENT) return
+                // when the camera actually moved. A camera set before the map had its size (the
+                // saved camera at start) moves it without a POSITION_EVENT: the first redraw at a
+                // new zoom counts as a move too, so the scale bar is right from the start.
+                if (isDestroyed) return
+                val moved = e === VtmMap.POSITION_EVENT ||
+                    (e === VtmMap.UPDATE_EVENT && mapPosition.scale != reportedScale)
+                if (!moved) return
+                reportedScale = mapPosition.scale
                 pinLayer?.onBearingChanged(mapPosition.bearing)
                 pinLayer?.onZoomChanged(mapPosition.scale, mapPosition.latitude)
                 pinLabels?.onCameraMoved(mapPosition.scale)

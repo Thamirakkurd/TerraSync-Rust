@@ -47,7 +47,7 @@ internal fun MainActivity.showWorkingHoursDialog(onSaved: () -> Unit) {
         setPadding(dp(22), dp(8), dp(22), dp(4))
     }
     box.addView(TextView(this).apply {
-        text = "Submissions made outside this shift window are automatically flagged as After Hours."
+        text = AppStrings.workHoursExplain(this@showWorkingHoursDialog)
         textSize = 13f
         setLineSpacing(dp(2).toFloat(), 1.05f)
         setTextColor(p.textSecondary)
@@ -57,7 +57,7 @@ internal fun MainActivity.showWorkingHoursDialog(onSaved: () -> Unit) {
     var chosenStartMin = curStart
     var chosenEndMin = curEnd
 
-    fun makeTimePickerRow(label: String, initialMin: Int, onPicked: (Int) -> Unit): LinearLayout {
+    fun makeTimePickerRow(label: String, isStart: Boolean, initialMin: Int, onPicked: (Int) -> Unit): LinearLayout {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -82,7 +82,7 @@ internal fun MainActivity.showWorkingHoursDialog(onSaved: () -> Unit) {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40))
             UiAnimations.attachSnappyPress(this)
             setOnClickListener {
-                val cur = if (label.startsWith("Start")) chosenStartMin else chosenEndMin
+                val cur = if (isStart) chosenStartMin else chosenEndMin
                 val pickerTheme = if (p.isDark) {
                     android.R.style.Theme_Material_Dialog_Alert
                 } else {
@@ -106,8 +106,8 @@ internal fun MainActivity.showWorkingHoursDialog(onSaved: () -> Unit) {
         return row
     }
 
-    box.addView(makeTimePickerRow("Start Time", curStart) { chosenStartMin = it })
-    box.addView(makeTimePickerRow("End Time", curEnd) { chosenEndMin = it })
+    box.addView(makeTimePickerRow(AppStrings.startTime(this), true, curStart) { chosenStartMin = it })
+    box.addView(makeTimePickerRow(AppStrings.endTime(this), false, curEnd) { chosenEndMin = it })
 
     var dialogRef: AlertDialog? = null
     val presetsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -119,7 +119,7 @@ internal fun MainActivity.showWorkingHoursDialog(onSaved: () -> Unit) {
         setPadding(0, dp(10), 0, dp(6))
     }
     presetHeader.addView(TextView(this).apply {
-        text = "Quick presets (tap to apply, hold to delete):"
+        text = AppStrings.quickPresets(this@showWorkingHoursDialog)
         textSize = 11.5f
         setTypeface(null, Typeface.BOLD)
         setTextColor(p.textSecondary)
@@ -134,12 +134,12 @@ internal fun MainActivity.showWorkingHoursDialog(onSaved: () -> Unit) {
         UiAnimations.applyRowRipple(this@showWorkingHoursDialog, this, p.isDark)
         setOnClickListener {
             if (chosenStartMin == chosenEndMin) {
-                AppToast.show(this@showWorkingHoursDialog, "Start and End times cannot be identical")
+                AppToast.show(this@showWorkingHoursDialog, AppStrings.startEndSame(this@showWorkingHoursDialog))
             } else {
                 DevicePrefs.addWorkHourPreset(this@showWorkingHoursDialog, chosenStartMin, chosenEndMin)
                 renderPresets()
-                val lbl = "${PinEditHistoryAudit.formatMinutes(chosenStartMin)}–${PinEditHistoryAudit.formatMinutes(chosenEndMin)}"
-                AppToast.show(this@showWorkingHoursDialog, "Saved preset $lbl")
+                val lbl = PinEditHistoryAudit.formatWindow(chosenStartMin, chosenEndMin)
+                AppToast.show(this@showWorkingHoursDialog, AppStrings.savedPreset(this@showWorkingHoursDialog, lbl))
             }
         }
     })
@@ -155,7 +155,7 @@ internal fun MainActivity.showWorkingHoursDialog(onSaved: () -> Unit) {
                 if (rowIdx > 0) setPadding(0, dp(6), 0, 0)
             }
             rowItems.forEachIndexed { colIdx, (sMin, eMin) ->
-                val lbl = "${PinEditHistoryAudit.formatMinutes(sMin)}–${PinEditHistoryAudit.formatMinutes(eMin)}"
+                val lbl = PinEditHistoryAudit.formatWindow(sMin, eMin)
                 row.addView(MaterialButton(this).apply {
                     text = lbl
                     textSize = 11.5f
@@ -178,17 +178,17 @@ internal fun MainActivity.showWorkingHoursDialog(onSaved: () -> Unit) {
                         chosenEndMin = eMin
                         DevicePrefs.setWorkStartMinutes(this@showWorkingHoursDialog, sMin)
                         DevicePrefs.setWorkEndMinutes(this@showWorkingHoursDialog, eMin)
-                        AppToast.show(this@showWorkingHoursDialog, "Working hours set to $lbl")
+                        AppToast.show(this@showWorkingHoursDialog, AppStrings.workHoursSet(this@showWorkingHoursDialog, lbl))
                         onSaved()
                         dialogRef?.dismiss()
                     }
                     setOnLongClickListener { UiAnimations.hapticLongPress(it);
                         if (presets.size <= 1) {
-                            AppToast.show(this@showWorkingHoursDialog, "Keep at least 1 preset")
+                            AppToast.show(this@showWorkingHoursDialog, AppStrings.keepOnePreset(this@showWorkingHoursDialog))
                         } else {
                             DevicePrefs.removeWorkHourPreset(this@showWorkingHoursDialog, sMin, eMin)
                             renderPresets()
-                            AppToast.show(this@showWorkingHoursDialog, "Removed preset $lbl")
+                            AppToast.show(this@showWorkingHoursDialog, AppStrings.removedPreset(this@showWorkingHoursDialog, lbl))
                         }
                         true
                     }
@@ -205,7 +205,7 @@ internal fun MainActivity.showWorkingHoursDialog(onSaved: () -> Unit) {
         }
         if (presets != DevicePrefs.DEFAULT_WORK_HOUR_PRESETS) {
             presetsBox.addView(TextView(this).apply {
-                text = "Reset Presets"
+                text = AppStrings.resetPresets(this@showWorkingHoursDialog)
                 textSize = 12f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(p.red)
@@ -214,7 +214,7 @@ internal fun MainActivity.showWorkingHoursDialog(onSaved: () -> Unit) {
                 setOnClickListener {
                     DevicePrefs.resetWorkHourPresets(this@showWorkingHoursDialog)
                     renderPresets()
-                    AppToast.show(this@showWorkingHoursDialog, "Default presets restored")
+                    AppToast.show(this@showWorkingHoursDialog, AppStrings.presetsRestored(this@showWorkingHoursDialog))
                 }
             })
         }
@@ -223,13 +223,13 @@ internal fun MainActivity.showWorkingHoursDialog(onSaved: () -> Unit) {
     box.addView(presetsBox)
 
     dialogRef = showThemedDialog(
-        themedDialogBuilder("Working Hours Window")
+        themedDialogBuilder(AppStrings.workHoursTitle(this))
             .setView(box)
-            .setPositiveButton("Save") { _, _ ->
+            .setPositiveButton(AppStrings.saveShort(this)) { _, _ ->
                 DevicePrefs.setWorkStartMinutes(this, chosenStartMin)
                 DevicePrefs.setWorkEndMinutes(this, chosenEndMin)
-                val win = "${PinEditHistoryAudit.formatMinutes(chosenStartMin)}–${PinEditHistoryAudit.formatMinutes(chosenEndMin)}"
-                AppToast.show(this, "Working hours set to $win")
+                val win = PinEditHistoryAudit.formatWindow(chosenStartMin, chosenEndMin)
+                AppToast.show(this, AppStrings.workHoursSet(this, win))
                 onSaved()
             }
             .setNegativeButton(AppStrings.cancel(this), null)
@@ -304,7 +304,7 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem, onlyPinId: Stri
             safeStartActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, txt)
-            }, "Share Edit History Audit"))
+            }, AppStrings.shareEditHistory(this@buildEditHistoryPage)))
         }
     }
     headerActions.addView(btnShareAudit)
@@ -502,7 +502,7 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem, onlyPinId: Stri
                         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                     }
                     val tvAfterBadge = TextView(ctx).apply {
-                        text = "AFTER HOURS"
+                        text = AppStrings.afterHoursBadge(ctx)
                         textSize = 9.5f
                         setTypeface(null, Typeface.BOLD)
                         setTextColor(Color.WHITE)
@@ -613,9 +613,17 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem, onlyPinId: Stri
                     vh.railTop.setBackgroundColor(if (!item.isFirstInDay) p.borderSubtle else Color.TRANSPARENT)
                     vh.railBot.setBackgroundColor(if (!item.isLastInDay) p.borderSubtle else Color.TRANSPARENT)
                     vh.dotBg.setColor(dotColor)
-                    vh.tvPinTitle.text = DesignSystem.isolateBidi(entry.pin.name)
+                    val action = AppStrings.historyAction(ctx, entry.actionStatus, entry.actionSummary)
+                    val who = AppStrings.operatorName(ctx, entry.operatorShort)
                     vh.tvAfterBadge.visibility = if (entry.isOutsideWorkHours) View.VISIBLE else View.GONE
-                    vh.tvAction.text = DesignSystem.joinBidi(entry.operatorShort, entry.actionSummary)
+                    if (onlyPinId != null) {
+                        // One pin's history: its name is already in the page title.
+                        vh.tvPinTitle.text = DesignSystem.isolateBidi(action)
+                        vh.tvAction.text = DesignSystem.isolateBidi(who)
+                    } else {
+                        vh.tvPinTitle.text = DesignSystem.isolateBidi(entry.pin.name)
+                        vh.tvAction.text = DesignSystem.joinBidi(who, action)
+                    }
                     vh.tvAction.setTextColor(
                         when {
                             entry.actionStatus == "issue" -> DesignSystem.statusColor(p, PinStatus.ISSUE)
@@ -690,7 +698,7 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem, onlyPinId: Stri
         val mySeq = ++auditSeq
         val workStart = DevicePrefs.getWorkStartMinutes(this)
         val workEnd = DevicePrefs.getWorkEndMinutes(this)
-        val windowStr = "${PinEditHistoryAudit.formatMinutes(workStart)} – ${PinEditHistoryAudit.formatMinutes(workEnd)}"
+        val windowStr = PinEditHistoryAudit.formatWindow(workStart, workEnd)
         val layerPinsSnap = pinsByLayerId[layer.id].orEmpty().filter { onlyPinId == null || it.id == onlyPinId }
         val allPinsSnap = pins.toList()
         val aliasesSnap = buildLocalDeviceAliasMap()
@@ -722,15 +730,20 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem, onlyPinId: Stri
             val rows = ArrayList<HistoryRowItem>(filtered.size + groupedByDate.size + 1)
             if (filtered.isEmpty()) {
                 val emptyMsg = when {
-                    allEntries.isEmpty() -> "No edits recorded yet in this folder. Whenever team members update a pin, each timestamped submission appears here."
-                    curTimeFilter == "after_hours" -> "✓ Great — zero submissions were made outside working hours ($windowStr)."
-                    else -> "No matching submissions for this filter."
+                    allEntries.isEmpty() -> AppStrings.noEditsYet(this@buildEditHistoryPage)
+                    curTimeFilter == "after_hours" -> AppStrings.noAfterHoursEdits(this@buildEditHistoryPage, windowStr)
+                    else -> AppStrings.noEditsMatch(this@buildEditHistoryPage)
                 }
                 rows.add(HistoryRowItem.EmptyState(emptyMsg))
             } else {
                 groupedByDate.forEach { (dateLabel, dayEntries) ->
                     val dayLate = dayEntries.count { it.isOutsideWorkHours }
-                    val headerTxt = if (dayLate > 0) "$dateLabel  •  $dayLate after hours" else "$dateLabel  •  ${dayEntries.size} edit${if (dayEntries.size == 1) "" else "s"}"
+                    val headerTxt = DesignSystem.joinBidi(
+                        dateLabel,
+                        if (dayLate > 0) AppStrings.afterHoursCount(this@buildEditHistoryPage, dayLate)
+                        else AppStrings.editsCount(this@buildEditHistoryPage, dayEntries.size),
+                        sep = "  •  "
+                    )
                     rows.add(HistoryRowItem.DateHeader(headerTxt))
                     dayEntries.forEachIndexed { idx, entry ->
                         rows.add(HistoryRowItem.EntryRow(entry, isFirstInDay = idx == 0, isLastInDay = idx == dayEntries.lastIndex))
@@ -765,7 +778,7 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem, onlyPinId: Stri
                     }
                 })
                 folderRow.addView(TextView(this).apply {
-                    text = if (isLocal) "LOCAL" else if (isOwner) "CLOUD OWNER" else "CLOUD"
+                    text = if (isLocal) AppStrings.localBadge(this@buildEditHistoryPage) else if (isOwner) AppStrings.cloudOwnerBadge(this@buildEditHistoryPage) else AppStrings.cloudBadge(this@buildEditHistoryPage)
                     textSize = 10f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(if (isLocal) p.accentPrimary else p.green)

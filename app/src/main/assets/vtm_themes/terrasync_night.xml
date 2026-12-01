@@ -1020,7 +1020,7 @@
                 <symbol src="assets:ts_symbols/poi/night/shopping/supermarket.svg" />
             </m>
             <m zoom-min="17">
-                <symbol src="assets:symbols/dot_magenta.svg" />
+                <symbol src="assets:ts_symbols/poi/night/shopping/shop.svg" />
             </m>
             <m select="when-matched" zoom-min="17">
                 <text priority="9" use="shop" />
@@ -1061,7 +1061,6 @@
         </m>
         <m k="building|building:part" zoom-min="17">
             <text priority="9" use="caption-small-blue" />
-            <symbol src="assets:symbols/dot_blue_dark.svg" />
         </m>
     </m>
     <m e="node" select="first">
@@ -1089,7 +1088,7 @@
         </m>
         <m k="highway">
             <m v="bus_stop" zoom-min="17">
-                <symbol src="assets:symbols/dot_blue.svg" />
+                <symbol src="assets:ts_symbols/poi/night/transport/bus_station.svg" />
             </m>
             <m v="traffic_signals" zoom-min="17">
                 <symbol src="assets:ts_symbols/poi/night/transport/traffic_lights.svg" />

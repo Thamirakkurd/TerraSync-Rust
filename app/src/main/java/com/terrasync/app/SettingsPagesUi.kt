@@ -163,7 +163,7 @@ internal fun MainActivity.buildSettingsPage(): View {
         isLiveConnected -> AppStrings.aboutCloudLive(this)
         else -> AppStrings.aboutOfflineCache(this)
     }
-    val syncSummary = "$syncPrefix • $localCount ${AppStrings.localWord(this)}, $cloudCount ${AppStrings.cloudWord(this)} • ${pins.size} ${AppStrings.pinsWord(this)}"
+    val syncSummary = "$syncPrefix • $localCount ${AppStrings.localWord(this)}, $cloudCount ${AppStrings.cloudWord(this)} • ${AppStrings.pinsCount(this, pins.size)}"
 
     val downloadedMaps = regionMaps.installed.size
     val offlineSummary = if (downloadedMaps > 0) {
@@ -749,7 +749,7 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                     isLiveConnected -> AppStrings.cloudLiveConnected(this@buildSettingsSubPage)
                     else -> AppStrings.offlineCacheActive(this@buildSettingsSubPage)
                 }
-                text = "$statusStr • $localCount ${AppStrings.localWord(this@buildSettingsSubPage)} • $cloudCount ${AppStrings.cloudWord(this@buildSettingsSubPage)} (${pins.size} ${AppStrings.pinsWord(this@buildSettingsSubPage)})"
+                text = "$statusStr • $localCount ${AppStrings.localWord(this@buildSettingsSubPage)} • $cloudCount ${AppStrings.cloudWord(this@buildSettingsSubPage)} (${AppStrings.pinsCount(this@buildSettingsSubPage, pins.size)})"
                 textSize = 12f
                 setTextColor(
                     when {
@@ -838,9 +838,11 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 setTextColor(txtPrimary)
             })
             val tvWorkWindow = TextView(this).apply {
-                val s = PinEditHistoryAudit.formatMinutes(DevicePrefs.getWorkStartMinutes(this@buildSettingsSubPage))
-                val e = PinEditHistoryAudit.formatMinutes(DevicePrefs.getWorkEndMinutes(this@buildSettingsSubPage))
-                text = "$s – $e • ${AppStrings.afterHoursFlag(this@buildSettingsSubPage)}"
+                val win = PinEditHistoryAudit.formatWindow(
+                    DevicePrefs.getWorkStartMinutes(this@buildSettingsSubPage),
+                    DevicePrefs.getWorkEndMinutes(this@buildSettingsSubPage)
+                )
+                text = "$win • ${AppStrings.afterHoursFlag(this@buildSettingsSubPage)}"
                 textSize = 12f
                 setTextColor(txtSub)
                 DesignSystem.applyTabularNumerals(this)
@@ -863,9 +865,11 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 UiAnimations.attachSnappyPress(this)
                 setOnClickListener {
                     showWorkingHoursDialog {
-                        val s = PinEditHistoryAudit.formatMinutes(DevicePrefs.getWorkStartMinutes(this@buildSettingsSubPage))
-                        val e = PinEditHistoryAudit.formatMinutes(DevicePrefs.getWorkEndMinutes(this@buildSettingsSubPage))
-                        tvWorkWindow.text = "$s – $e • ${AppStrings.afterHoursFlag(this@buildSettingsSubPage)}"
+                        val win = PinEditHistoryAudit.formatWindow(
+                            DevicePrefs.getWorkStartMinutes(this@buildSettingsSubPage),
+                            DevicePrefs.getWorkEndMinutes(this@buildSettingsSubPage)
+                        )
+                        tvWorkWindow.text = "$win • ${AppStrings.afterHoursFlag(this@buildSettingsSubPage)}"
                     }
                 }
             })

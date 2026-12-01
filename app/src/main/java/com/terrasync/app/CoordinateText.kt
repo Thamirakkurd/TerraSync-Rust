@@ -26,6 +26,12 @@ object CoordinateText {
     fun format(lat: Double, lng: Double): String =
         "${"%.6f".format(Locale.US, lat)}, ${"%.6f".format(Locale.US, lng)}"
 
+    /**
+     * [format] for showing on screen: wrapped in an invisible left-to-right isolate, so a
+     * Kurdish or Arabic screen still shows "lat, lng" and not "lng ,lat". Not for copying.
+     */
+    fun display(lat: Double, lng: Double): String = "\u2066" + format(lat, lng) + "\u2069"
+
     private const val NUM = """-?\d{1,3}(?:\.\d+)?"""
 
     private val LAT_LABEL = Regex("""(?i)(?:\blatitude|\blat|خط العرض)\s*[:=]?\s*($NUM)""")
@@ -138,7 +144,11 @@ object CoordinateText {
     }
 
     private fun cleanName(raw: String?): String? {
+        // "📍 T-104 - Ankawa:" -> "T-104 - Ankawa" (emoji, bullets and colons around the name go).
         val s = raw?.trim().orEmpty()
+            .trimStart { !it.isLetterOrDigit() }
+            .trimEnd { !it.isLetterOrDigit() && it != ')' }
+            .trim()
         if (s.isEmpty() || s.length > 80) return null
         if (URL_LIKE.containsMatchIn(s)) return null
         if (LAT_LABEL.containsMatchIn(s) || LNG_LABEL.containsMatchIn(s)) return null

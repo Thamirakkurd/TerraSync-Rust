@@ -97,7 +97,7 @@ class PinsListController(
         }
         if (layer != null) {
             topActions.addView(MaterialButton(activity).apply {
-                text = "History"
+                text = AppStrings.historyBtn(activity)
                 textSize = 12f
                 isAllCaps = false
                 insetTop = 0
@@ -171,7 +171,7 @@ class PinsListController(
             setPadding(0, dp(4), 0, dp(8))
         }
         val btnSelectMode = MaterialButton(activity).apply {
-            text = "Select"
+            text = AppStrings.selectBtn(activity)
             textSize = 12f
             isAllCaps = false
             insetTop = 0
@@ -200,7 +200,7 @@ class PinsListController(
         controlsRow.addView(btnSort)
 
         val filterBtns = mutableMapOf<String, MaterialButton>()
-        listOf("all" to "All", "pending" to AppStrings.pending(activity), "done" to AppStrings.done(activity), "issue" to AppStrings.issue(activity)).forEach { (k, lbl) ->
+        listOf("all" to AppStrings.all(activity), "pending" to AppStrings.pending(activity), "done" to AppStrings.done(activity), "issue" to AppStrings.issue(activity)).forEach { (k, lbl) ->
             val b = MaterialButton(activity).apply {
                 text = lbl
                 textSize = 12f
@@ -232,7 +232,7 @@ class PinsListController(
             setPadding(0, 0, 0, dp(10))
         }
         val btnAutoDuplicates = MaterialButton(activity).apply {
-            text = "Auto: Duplicates"
+            text = AppStrings.autoDuplicates(activity)
             textSize = 12f
             isAllCaps = false
             insetTop = 0
@@ -247,7 +247,7 @@ class PinsListController(
             UiAnimations.attachSnappyPress(this)
         }
         val btnAutoSameCoords = MaterialButton(activity).apply {
-            text = "Auto: Same Coords"
+            text = AppStrings.autoSameSpot(activity)
             textSize = 12f
             isAllCaps = false
             insetTop = 0
@@ -262,7 +262,7 @@ class PinsListController(
             UiAnimations.attachSnappyPress(this)
         }
         val btnSelectAll = MaterialButton(activity).apply {
-            text = "All"
+            text = AppStrings.all(activity)
             textSize = 12f
             isAllCaps = false
             insetTop = 0
@@ -276,7 +276,7 @@ class PinsListController(
             UiAnimations.attachSnappyPress(this)
         }
         val btnClearSel = MaterialButton(activity).apply {
-            text = "Clear"
+            text = AppStrings.clearBtn(activity)
             textSize = 12f
             isAllCaps = false
             insetTop = 0
@@ -354,10 +354,10 @@ class PinsListController(
                 UiAnimations.attachSnappyPress(this)
             }
         }
-        val btnSelZoom = makeSelActionBtn("Zoom", p.chipSurface, txtPrimary, 0.85f, 6)
-        val btnSelExport = makeSelActionBtn("Export", p.accent, Color.WHITE, 0.95f, 6)
-        val btnSelStatus = makeSelActionBtn("Status", p.green, Color.WHITE, 0.95f, if (canDeletePins) 6 else 0)
-        val btnSelDelete = makeSelActionBtn("Delete", p.red, Color.WHITE, 0.95f, 0).apply {
+        val btnSelZoom = makeSelActionBtn(AppStrings.zoom(activity), p.chipSurface, txtPrimary, 0.85f, 6)
+        val btnSelExport = makeSelActionBtn(AppStrings.exportBtn(activity), p.accent, Color.WHITE, 0.95f, 6)
+        val btnSelStatus = makeSelActionBtn(AppStrings.statusBtn(activity), p.green, Color.WHITE, 0.95f, if (canDeletePins) 6 else 0)
+        val btnSelDelete = makeSelActionBtn(AppStrings.deleteBtn(activity), p.red, Color.WHITE, 0.95f, 0).apply {
             visibility = if (canDeletePins) View.VISIBLE else View.GONE
         }
         selBtnRow.addView(btnSelZoom)
@@ -380,8 +380,8 @@ class PinsListController(
         lateinit var rebuildSubmittedRows: () -> Unit
 
         fun syncAutoSelectButtons() {
-            btnAutoDuplicates.text = "Duplicates (${cachedDupExtras.size})"
-            btnAutoSameCoords.text = "Same Coords (${cachedSameCoordExtras.size})"
+            btnAutoDuplicates.text = AppStrings.duplicatesCount(activity, cachedDupExtras.size)
+            btnAutoSameCoords.text = AppStrings.sameSpotCount(activity, cachedSameCoordExtras.size)
             DesignSystem.styleSegmentedButton(
                 btnAutoDuplicates,
                 selectionMode && cachedDupExtras.isNotEmpty() && selectedPinIds.containsAll(cachedDupExtras) && selectedPinIds.size == cachedDupExtras.size,
@@ -400,7 +400,7 @@ class PinsListController(
             val liveIds = currentSourcePins().mapTo(HashSet()) { it.id }
             selectedPinIds.retainAll(liveIds)
             val cnt = selectedPinIds.size
-            btnSelectMode.text = if (selectionMode) "Done" else "Select"
+            btnSelectMode.text = if (selectionMode) AppStrings.doneBtn(activity) else AppStrings.selectBtn(activity)
             DesignSystem.styleSegmentedButton(btnSelectMode, selectionMode, p, p.accent)
             if (selectionMode) {
                 UiAnimations.fadeShow(autoSelectScroll, 160L)
@@ -411,7 +411,7 @@ class PinsListController(
                 selectionDivider.visibility = View.GONE
                 UiAnimations.hideSlideBottom(selectionBar, 140L)
             }
-            tvSelSummary.text = if (cnt == 0) "Tap pins or use Auto-Select above" else "$cnt pin${if (cnt == 1) "" else "s"} selected"
+            tvSelSummary.text = if (cnt == 0) AppStrings.tapPinsOrAutoSelect(activity) else AppStrings.pinsSelected(activity, cnt)
             val hasAny = cnt > 0
             listOf(btnSelZoom, btnSelExport, btnSelStatus, btnSelDelete).forEach { b ->
                 b.isEnabled = hasAny
@@ -540,7 +540,7 @@ class PinsListController(
             override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
                 when (val item = getItem(position)) {
                     is PinListRowItem.MessageRow -> (holder as MsgVH).tv.text = item.text
-                    is PinListRowItem.ShareCodeRow -> (holder as MsgVH).tv.text = "Share Code: ${item.shareCode}"
+                    is PinListRowItem.ShareCodeRow -> (holder as MsgVH).tv.text = AppStrings.shareCodeLabel(activity, item.shareCode)
                     is PinListRowItem.PinRow -> {
                         val vh = holder as PinVH
                         val pin = item.pin
@@ -573,17 +573,17 @@ class PinsListController(
                         }
                         vh.tvTitle.text = DesignSystem.isolateBidi(pin.name)
                         if (item.sameCount >= 2) {
-                            vh.tvGpsBadge.text = "${item.sameCount}× GPS"
+                            vh.tvGpsBadge.text = "\u2066${item.sameCount}× GPS\u2069"
                             vh.tvGpsBadge.visibility = View.VISIBLE
                         } else {
                             vh.tvGpsBadge.visibility = View.GONE
                         }
                         val st = PinStatus.fromRaw(pin.status)
                         val cleanNote = DailyReportGenerator.flattenSingleLine(pin.issueReason)
-                        val subParts = mutableListOf(st.label)
+                        val subParts = mutableListOf(AppStrings.statusWord(activity, st))
                         if (st == PinStatus.ISSUE && cleanNote.isNotBlank()) subParts += "⚠ $cleanNote"
                         else if (st == PinStatus.DONE && cleanNote.isNotBlank()) subParts += "✓ $cleanNote"
-                        if (pin.isEdited && pin.editedBy.isNotBlank()) subParts += "Edited by ${pin.editedBy}"
+                        if (pin.isEdited && pin.editedBy.isNotBlank()) subParts += AppStrings.editedBy(activity, DevicePrefs.stampDisplayName(pin.editedBy))
                         vh.tvSub.text = DesignSystem.joinBidi(*subParts.toTypedArray())
                         vh.tvSub.setTextColor(
                             when {
@@ -653,7 +653,7 @@ class PinsListController(
 
         fun renderPinRows() {
             val mySeq = ++renderSeq
-            btnSort.text = if (sortNearest) "Nearest ↓" else "A–Z ↓"
+            btnSort.text = if (sortNearest) AppStrings.sortNearest(activity) else AppStrings.sortAz(activity)
             filterBtns.forEach { (k, b) ->
                 val active = k == filterKey
                 DesignSystem.styleSegmentedButton(b, active, p)
@@ -732,9 +732,9 @@ class PinsListController(
                 selectedPinIds.addAll(extras)
                 renderPinRows()
                 val msg = if (extras.isEmpty()) {
-                    "No duplicate pins found in this folder"
+                    AppStrings.noDuplicates(activity)
                 } else {
-                    "Auto-selected ${extras.size} duplicate cop${if (extras.size == 1) "y" else "ies"} (kept 1 primary per group)"
+                    AppStrings.autoSelectedDuplicates(activity, extras.size)
                 }
                 AppToast.show(activity, msg)
             }
@@ -769,9 +769,9 @@ class PinsListController(
                 selectedPinIds.addAll(extras)
                 renderPinRows()
                 val msg = if (extras.isEmpty()) {
-                    "No pins share the same spot"
+                    AppStrings.noSameSpot(activity)
                 } else {
-                    "Selected ${extras.size} extra pin${if (extras.size == 1) "" else "s"} at the same spot (1 kept per spot)"
+                    AppStrings.selectedSameSpot(activity, extras.size)
                 }
                 AppToast.show(activity, msg)
             }
@@ -829,25 +829,25 @@ class PinsListController(
                 selectedPinIds.clear()
                 selectionMode = false
                 renderPinRows()
-                AppToast.show(activity, "Updated ${chosen.size} pin${if (chosen.size == 1) "" else "s"}")
+                AppToast.show(activity, AppStrings.updatedPins(activity, chosen.size))
             }
             val stamp = DevicePrefs.getDeviceStamp(activity)
             DesignSystem.showActionBottomSheet(
                 ctx = activity,
                 palette = p,
-                title = "Update ${chosen.size} Selected",
-                subtitle = "Set the status of the selected pins",
+                title = AppStrings.updateSelected(activity, chosen.size),
+                subtitle = AppStrings.setStatusSelected(activity),
                 actions = listOf(
-                    SheetActionItem("Mark Pending", R.drawable.ic_location_pin_glyph, tintOverride = DesignSystem.statusColor(p, PinStatus.PENDING)) {
+                    SheetActionItem(AppStrings.markPending(activity), R.drawable.ic_location_pin_glyph, tintOverride = DesignSystem.statusColor(p, PinStatus.PENDING)) {
                         applyBulk { repository.savePinsStatusBatch(chosen, "pending", stamp, "", notifySyncError) }
                     },
-                    SheetActionItem("Mark Done", R.drawable.ic_check, tintOverride = p.green) {
+                    SheetActionItem(AppStrings.markDone(activity), R.drawable.ic_check, tintOverride = p.green) {
                         applyBulk { repository.savePinsStatusBatch(chosen, "done", stamp, "", notifySyncError) }
                     },
-                    SheetActionItem("Mark Issue", R.drawable.ic_info, tintOverride = DesignSystem.statusColor(p, PinStatus.ISSUE)) {
+                    SheetActionItem(AppStrings.markIssue(activity), R.drawable.ic_info, tintOverride = DesignSystem.statusColor(p, PinStatus.ISSUE)) {
                         applyBulk { repository.savePinsStatusBatch(chosen, "issue", stamp, "Flagged in bulk", notifySyncError) }
                     },
-                    SheetActionItem("Mark Sent (This Phone)", R.drawable.ic_cloud_sync, tintOverride = p.accentPrimary) {
+                    SheetActionItem(AppStrings.markSentThisPhone(activity), R.drawable.ic_cloud_sync, tintOverride = p.accentPrimary) {
                         applyBulk {
                             DevicePrefs.addLocalSentPinIds(activity, chosen.map { it.id })
                             updateSentToggleUi()
@@ -863,25 +863,25 @@ class PinsListController(
                 .filter { it.id in selectedPinIds }
                 .filter { pin -> repository.isLayerOwner(layerMap[pin.layerId]) }
             if (chosen.isEmpty()) {
-                AppToast.show(activity, "Only the folder owner can delete cloud pins")
+                AppToast.show(activity, AppStrings.onlyOwnerDeletes(activity))
                 return@setOnClickListener
             }
             val scopeMsg = if (layer != null && !LocalFolderStore.isLocalLayerId(layer.id)) {
-                "Delete ${chosen.size} pin${if (chosen.size == 1) "" else "s"} from this cloud folder for the whole team?"
+                AppStrings.deletePinsCloudQ(activity, chosen.size)
             } else {
-                "Delete ${chosen.size} pin${if (chosen.size == 1) "" else "s"} from this phone?"
+                AppStrings.deletePinsLocalQ(activity, chosen.size)
             }
             showThemedDialog(
-                themedDialogBuilder("Delete ${chosen.size} pin${if (chosen.size == 1) "" else "s"}?")
+                themedDialogBuilder(AppStrings.deletePinsTitle(activity, chosen.size))
                     .setMessage(scopeMsg)
-                    .setPositiveButton("Delete") { _, _ ->
+                    .setPositiveButton(AppStrings.deleteBtn(activity)) { _, _ ->
                         repository.deletePins(chosen, notifySyncError)
                         selectedPinIds.clear()
                         selectionMode = false
                         renderPinRows()
-                        AppToast.show(activity, "Deleted ${chosen.size} pin${if (chosen.size == 1) "" else "s"}")
+                        AppToast.show(activity, AppStrings.deletedPins(activity, chosen.size))
                     }
-                    .setNegativeButton("Cancel", null)
+                    .setNegativeButton(AppStrings.cancel(activity), null)
                     .create(),
                 true
             )

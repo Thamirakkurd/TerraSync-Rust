@@ -47,7 +47,13 @@ object CardKit {
                 setTypeface(null, Typeface.BOLD)
                 isAllCaps = false
                 setSingleLine(true)
-                ellipsize = TextUtils.TruncateAt.END
+                // Longer words (Kurdish "هاوبەشکردن") get a slightly smaller size instead of "…".
+                val sp = ctx.resources.displayMetrics.scaledDensity
+                androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithPresetSizes(
+                    this,
+                    floatArrayOf(10.5f, 11.5f, 12.5f, 13.5f).map { (it * sp).toInt() }.toIntArray(),
+                    android.util.TypedValue.COMPLEX_UNIT_PX
+                )
                 insetTop = 0
                 insetBottom = 0
                 minWidth = 0

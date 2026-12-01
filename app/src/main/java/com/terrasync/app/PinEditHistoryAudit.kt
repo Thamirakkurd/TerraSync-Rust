@@ -56,6 +56,13 @@ object PinEditHistoryAudit {
     }
 
     /**
+     * "08:00 – 17:00" for the screen, kept in that order on Kurdish and Arabic screens (an
+     * invisible left-to-right isolate; without it they show "17:00 – 08:00").
+     */
+    fun formatWindow(startMin: Int, endMin: Int): String =
+        "\u2066${formatMinutes(startMin)} – ${formatMinutes(endMin)}\u2069"
+
+    /**
      * Returns true if [minuteOfDay] is outside the configured [startMin]..[endMin] window.
      * Supports both standard daytime shifts (08:00–17:00) and overnight shifts (22:00–06:00).
      */
@@ -161,12 +168,13 @@ object PinEditHistoryAudit {
                         )
                     )
                 }
-            } else if (pin.isEdited || PinStatus.fromRaw(pin.status) != PinStatus.PENDING || pin.issueReason.isNotBlank()) {
-                val ts = when {
-                    pin.editedAt > 0L -> pin.editedAt
-                    pin.updatedAt > 0L -> pin.updatedAt
-                    else -> 0L
-                }
+            } else if (pin.editedAt > 0L &&
+                (pin.isEdited || PinStatus.fromRaw(pin.status) != PinStatus.PENDING || pin.issueReason.isNotBlank())
+            ) {
+                // No history lines: one entry from the pin's own edit time. A pin that arrived
+                // already Done/Issue in an imported file (no edit time) has no edit to show; its
+                // import time is not an edit (and must not count as after hours).
+                val ts = pin.editedAt
                 val dateGroup: String
                 val clockTime: String
                 val fullTime: String

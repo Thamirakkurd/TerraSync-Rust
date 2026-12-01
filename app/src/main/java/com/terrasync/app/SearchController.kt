@@ -73,7 +73,6 @@ class BookmarkSearchAdapter(
     private val ensurePinVisibleOnMap: (PinItem) -> Unit,
     private val selectPinAndOpenCard: (PinItem, Boolean) -> Unit,
     private val selectCoordinateOnMap: (LatLng, String?, String, Double?) -> Unit,
-    private val onQuickFilter: ((String) -> Unit)? = null,
     private val onRetryWebSearch: (() -> Unit)? = null
 ) : ListAdapter<SearchRowItem, RecyclerView.ViewHolder>(
     object : DiffUtil.ItemCallback<SearchRowItem>() {
@@ -122,34 +121,6 @@ class BookmarkSearchAdapter(
                     setLineSpacing(dp(2).toFloat(), 1.05f)
                     setTextColor(palette.textBody)
                 })
-                val chipRow = LinearLayout(ctx).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    setPadding(0, dp(10), 0, 0)
-                }
-                fun makeChip(label: String, actionKey: String, accent: Int, marginEndDp: Int): MaterialButton = MaterialButton(ctx).apply {
-                    text = label
-                    textSize = 12f
-                    isAllCaps = false
-                    setSingleLine(true)
-                    ellipsize = TextUtils.TruncateAt.END
-                    insetTop = 0
-                    insetBottom = 0
-                    minWidth = 0
-                    minimumWidth = 0
-                    minHeight = 0
-                    minimumHeight = 0
-                    setPadding(dp(10), 0, dp(10), 0)
-                    cornerRadius = dp(12)
-                    DesignSystem.styleSegmentedButton(this, false, palette, accent, onTonalCard = true)
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply {
-                        if (marginEndDp > 0) marginEnd = dp(marginEndDp)
-                    }
-                    UiAnimations.attachSnappyPress(this)
-                    setOnClickListener { onQuickFilter?.invoke(actionKey) }
-                }
-                chipRow.addView(makeChip(AppStrings.pending(ctx), "pending", DesignSystem.statusColor(palette, PinStatus.PENDING), 6))
-                chipRow.addView(makeChip(AppStrings.issue(ctx), "issue", DesignSystem.statusColor(palette, PinStatus.ISSUE), 0))
-                card.addView(chipRow)
                 SimpleVH(card)
             }
             1 -> {
@@ -355,7 +326,7 @@ class BookmarkSearchAdapter(
             is SearchRowItem.CoordJump -> {
                 val v = (holder as SimpleVH).view
                 v.findViewWithTag<TextView>("coordTitle")?.text = item.name ?: AppStrings.coordinatesWord(ctx)
-                v.findViewWithTag<TextView>("coordValue")?.text = CoordinateText.format(item.lat, item.lng)
+                v.findViewWithTag<TextView>("coordValue")?.text = CoordinateText.display(item.lat, item.lng)
                 v.findViewWithTag<View>("coordGo")?.setOnClickListener {
                     closeFullPage()
                     selectCoordinateOnMap(LatLng(item.lat, item.lng), item.name ?: AppStrings.coordinatesWord(ctx), "", 16.5)
@@ -402,12 +373,11 @@ class BookmarkSearchAdapter(
 }
 
 /**
- * Owns version-cached pin search indexing, background token/coordinate filtering,
- * Nominatim map-place lookup, nearest-pending jump, and full-screen Search page construction.
+ * The Search tab (places on the downloaded maps, coordinates, online map search) and the pin
+ * search used by the Folders page.
  */
 class SearchController(
     private val activity: AppCompatActivity,
-    private val viewModel: MapViewModel,
     private val gpsController: GpsLocationController,
     private val dp: (Int) -> Int,
     private val currentPalette: () -> ThemePalette,
@@ -417,7 +387,6 @@ class SearchController(
     private val makePageFrame: (String, () -> Unit, View?, Boolean) -> Pair<LinearLayout, LinearLayout>,
     private val closeFullPage: () -> Unit,
     private val setActivePageCleanup: ((() -> Unit)?) -> Unit,
-    private val launchLocationPermission: () -> Unit,
     private val ensurePinVisibleOnMap: (PinItem) -> Unit,
     private val selectPinAndOpenCard: (PinItem, Boolean) -> Unit,
     private val selectCoordinateOnMap: (LatLng, String?, String, Double?) -> Unit,
@@ -492,7 +461,6 @@ class SearchController(
 
     fun createSearchAdapter(
         palette: ThemePalette,
-        onQuickFilter: ((String) -> Unit)? = null,
         onRetryWebSearch: (() -> Unit)? = null
     ): BookmarkSearchAdapter = BookmarkSearchAdapter(
         ctx = activity,
@@ -502,54 +470,8 @@ class SearchController(
         ensurePinVisibleOnMap = ensurePinVisibleOnMap,
         selectPinAndOpenCard = selectPinAndOpenCard,
         selectCoordinateOnMap = selectCoordinateOnMap,
-        onQuickFilter = onQuickFilter,
         onRetryWebSearch = onRetryWebSearch
     )
-
-    fun jumpToNearestPendingPin() {
-        if (!gpsController.hasLocationPermission()) {
-            launchLocationPermission()
-            return
-        }
-        if (!gpsController.ensureLocationServiceOn()) return
-        val loc = gpsController.currentLocation
-        if (loc == null) {
-            AppToast.show(activity, "Waiting for GPS fix first")
-            return
-        }
-        val snap = viewModel.folderSnapshot
-        val pinsSnap = snap.pins
-        val hidden = DevicePrefs.getHiddenLayerIds(activity)
-        val sentIds = if (viewModel.hideSentPins) DevicePrefs.getLocalSentPinIds(activity) else emptySet()
-        val teamFilter = viewModel.selectedTeamFilter
-        val excludedIds = if (teamFilter.isBlank()) {
-            sentIds
-        } else {
-            val ex = HashSet<String>(sentIds.size + pinsSnap.size / 2)
-            ex.addAll(sentIds)
-            for (p in pinsSnap) {
-                if (!p.matchesTeamFilter(teamFilter)) ex.add(p.id)
-            }
-            ex
-        }
-        val nativeHit = RustCoreBridge.findNearestPin(
-            version = snap.dataVersion,
-            pins = pinsSnap,
-            statusMask = 1 shl 2,
-            hiddenLayerIds = hidden,
-            sentIds = excludedIds,
-            lat = loc.latitude,
-            lng = loc.longitude
-        )
-        val nearest = nativeHit?.first?.let { pinsSnap.getOrNull(it) }
-        if (nearest == null) {
-            val msg = if (teamFilter.isNotBlank()) "No pending pins for ${if (teamFilter == TEAM_FILTER_UNASSIGNED) "Unassigned" else teamFilter}!" else if (viewModel.hideSentPins) "No unsent pending pins in visible folders!" else "No pending pins in visible folders!"
-            AppToast.show(activity, msg)
-            return
-        }
-        closeFullPage()
-        selectPinAndOpenCard(nearest, true)
-    }
 
     fun buildSearchPage(): View {
         val p = currentPalette()
@@ -586,6 +508,8 @@ class SearchController(
             setBackgroundColor(Color.TRANSPARENT)
             setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_SEARCH
+            // "36.2, 44.0" has no letters: without this, a Kurdish/Arabic screen shows it as "44.0 ,36.2".
+            textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
         }
         val btnClearQuery = ImageButton(activity).apply {
@@ -598,7 +522,7 @@ class SearchController(
             setOnClickListener { etQuery.setText("") }
         }
         val btnPasteJump = TextView(activity).apply {
-            text = "Paste"
+            text = AppStrings.paste(activity)
             textSize = 12f
             setTypeface(null, Typeface.BOLD)
             setTextColor(p.accentPrimary)
@@ -624,7 +548,7 @@ class SearchController(
                     clip.getItemAt(0).coerceToText(activity)?.toString()?.trim().orEmpty()
                 } else ""
                 if (raw.isBlank()) {
-                    AppToast.show(activity, "Clipboard is empty")
+                    AppToast.show(activity, AppStrings.clipboardEmpty(activity))
                     return@setOnClickListener
                 }
                 // Only the coordinates go into the box; the card under it has "Go to coordinates".
@@ -710,28 +634,10 @@ class SearchController(
             insetBottom = 0
             cornerRadius = dp(22)
             DesignSystem.applyPrimaryCtaButton(this, p)
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1.05f).apply { marginEnd = dp(8) }
-            UiAnimations.attachSnappyPress(this)
-        }
-        val btnNearest = MaterialButton(activity).apply {
-            text = AppStrings.nearestPending(activity)
-            textSize = 13.5f
-            isAllCaps = false
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            minWidth = 0
-            minimumWidth = 0
-            setPadding(dp(12), 0, dp(12), 0)
-            insetTop = 0
-            insetBottom = 0
-            DesignSystem.applySecondaryTonalButton(this, p)
-            cornerRadius = dp(22)
             layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
             UiAnimations.attachSnappyPress(this)
-            setOnClickListener { jumpToNearestPendingPin() }
         }
         btnRow.addView(btnWebSearch)
-        btnRow.addView(btnNearest)
         body.addView(btnRow)
 
         var latestWebItems: List<SearchRowItem> = emptyList()
@@ -748,14 +654,6 @@ class SearchController(
         }
         searchAdapter = createSearchAdapter(
             palette = p,
-            onQuickFilter = { key ->
-                if (key == "nearest") {
-                    jumpToNearestPendingPin()
-                } else {
-                    etQuery.setText(key)
-                    etQuery.setSelection(key.length)
-                }
-            },
             onRetryWebSearch = { triggerWebSearchRef() }
         )
         searchRecycler.adapter = searchAdapter
@@ -783,16 +681,11 @@ class SearchController(
                 return
             }
 
-            val snap = viewModel.folderSnapshot
-            val ver = snap.dataVersion
-            val pinsSnapshot = snap.pins
-            val folderNameById = snap.layers.associate { it.id to it.name }
-            val tokens = trimmed.lowercase(Locale.ROOT).split(Regex("\\s+")).filter { it.isNotEmpty() }
-            val hasDigits = trimmed.any { it.isDigit() }
             val loc = gpsController.currentLocation
             val unit = getCachedSpeedUnit()
-            // Places of the downloaded maps, nearest to what the map shows (else to the person).
-            val placesRef = getMapCenter() ?: loc?.let { LatLng(it.latitude, it.longitude) }
+            // Places of the downloaded maps, nearest to you (to the map centre when there is no GPS);
+            // the distance shown is from the same point.
+            val placesRef = loc?.let { LatLng(it.latitude, it.longitude) } ?: getMapCenter()
             AppExecutors.uiQueryExecutor.execute {
                 val asciiCoords = buildString(trimmed.length) {
                     for (ch in trimmed) append(when (ch) {
@@ -809,27 +702,12 @@ class SearchController(
                     if (lat in -90.0..90.0 && lng in -180.0..180.0) lat to lng else null
                 } else null
 
-                val matches = searchPinsUnified(ver, pinsSnapshot, folderNameById, tokens, hasDigits, loc, unit)
-                val nextLocal = ArrayList<SearchRowItem>(matches.size + 3)
+                val nextLocal = ArrayList<SearchRowItem>(24)
                 if (parsedCoord != null) {
                     val pasted = lastPastedCoord?.takeIf {
                         it.formatted == CoordinateText.format(parsedCoord.first, parsedCoord.second)
                     }
                     nextLocal.add(SearchRowItem.CoordJump(parsedCoord.first, parsedCoord.second, pasted?.name))
-                }
-                if (matches.isNotEmpty()) {
-                    nextLocal.add(SearchRowItem.Header(AppStrings.bookmarksCount(activity, matches.size)))
-                    matches.forEachIndexed { idx, (entry, dist) ->
-                        nextLocal.add(
-                            SearchRowItem.BookmarkMatch(
-                                entry = entry,
-                                distText = dist,
-                                showFolderInSub = true,
-                                isFirst = idx == 0,
-                                isLast = idx == matches.lastIndex
-                            )
-                        )
-                    }
                 }
                 // Offline search by name: shops, cafés, schools, villages, ... on the downloaded maps.
                 val placeHits = if (parsedCoord != null) emptyList() else runCatching {
@@ -844,7 +722,7 @@ class SearchController(
                     placeHits.forEachIndexed { idx, hit ->
                         val p = hit.place
                         val label = PlaceCategoryUi.typeLabel(activity, p)
-                        val metres = loc?.let { PlacesIndex.metres(it.latitude, it.longitude, p.lat, p.lng) }
+                        val metres = placesRef?.let { PlacesIndex.metres(it.latitude, it.longitude, p.lat, p.lng) }
                         val sub = if (metres != null) "$label · ${formatDistanceShort(metres, unit)}" else label
                         nextLocal.add(
                             SearchRowItem.WebPlace(
@@ -856,8 +734,8 @@ class SearchController(
                         )
                     }
                 }
-                if (matches.isEmpty() && placeHits.isEmpty() && parsedCoord == null && latestWebItems.isEmpty()) {
-                    nextLocal.add(SearchRowItem.WebStatus(AppStrings.noBookmarksMatchFilter(activity), showRetry = false))
+                if (placeHits.isEmpty() && parsedCoord == null && latestWebItems.isEmpty()) {
+                    nextLocal.add(SearchRowItem.WebStatus(AppStrings.noPlacesMatch(activity), showRetry = false))
                 }
 
                 AppExecutors.postMain {

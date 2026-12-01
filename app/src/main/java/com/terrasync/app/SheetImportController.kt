@@ -32,6 +32,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import com.google.android.material.button.MaterialButton
 import org.json.JSONArray
+import androidx.core.widget.doAfterTextChanged
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 import java.io.BufferedReader
@@ -145,47 +146,83 @@ class SheetImportController(
             AppExecutors.postMain {
                 if (activity.isFinishing || activity.isDestroyed) return@postMain
                 if (sheets.size > 1) {
-                    showThemedDialog(
-                        themedDialogBuilder("Select Sheet (${sheets.size})")
-                            .setItems(sheets.toTypedArray()) { _, which ->
-                                loadSheetAndShowMapper(wb, which)
+                    // Tick one or more sheets; each becomes its own folder (or KML file).
+                    val checked = BooleanArray(sheets.size)
+                    var chooseDialog: AlertDialog? = null
+                    chooseDialog = showThemedDialog(
+                        themedDialogBuilder(AppStrings.selectSheetsTitle(activity, sheets.size))
+                            .setMultiChoiceItems(sheets.toTypedArray(), checked) { _, which, isChecked ->
+                                checked[which] = isChecked
+                                chooseDialog?.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = checked.any { it }
                             }
-                            .setNegativeButton("Cancel") { _, _ -> tempFile.delete() }
+                            .setPositiveButton(AppStrings.continueBtn(activity)) { _, _ ->
+                                val picked = checked.indices.filter { checked[it] }
+                                if (picked.isEmpty()) tempFile.delete() else loadSheetsAndShowMapper(wb, picked)
+                            }
+                            .setNegativeButton(AppStrings.cancel(activity)) { _, _ -> tempFile.delete() }
                             .setOnCancelListener { tempFile.delete() }
                             .create(),
                         false
                     )
+                    chooseDialog?.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = false
                 } else {
-                    loadSheetAndShowMapper(wb, 0)
+                    loadSheetsAndShowMapper(wb, listOf(0))
                 }
             }
         }
     }
 
-    private fun loadSheetAndShowMapper(wb: WorkbookSummary, sheetIdx: Int) {
-        AppToast.show(activity, "Loading \"${wb.sheetNames[sheetIdx]}\"...")
+    private fun loadSheetsAndShowMapper(wb: WorkbookSummary, sheetIdxs: List<Int>) {
+        val label = if (sheetIdxs.size == 1) "\"${wb.sheetNames[sheetIdxs[0]]}\"" else AppStrings.sheetsCount(activity, sheetIdxs.size)
+        AppToast.show(activity, AppStrings.loadingSheet(activity, label))
         AppExecutors.batchIoExecutor.execute {
-            val table = runCatching {
-                if (wb.isXlsx) readXlsxSheet(wb.tempFile, sheetIdx, wb.sheetNames[sheetIdx])
-                else readCsvSheet(wb.tempFile, wb.sheetNames[sheetIdx])
-            }.getOrNull()
+            val tables = sheetIdxs.mapNotNull { idx ->
+                runCatching {
+                    if (wb.isXlsx) readXlsxSheet(wb.tempFile, idx, wb.sheetNames[idx])
+                    else readCsvSheet(wb.tempFile, wb.sheetNames[idx])
+                }.getOrNull()?.takeIf { it.headers.isNotEmpty() && it.rows.isNotEmpty() }
+            }
             wb.tempFile.delete()
 
             AppExecutors.postMain {
                 if (activity.isFinishing || activity.isDestroyed) return@postMain
-                if (table == null || table.headers.isEmpty() || table.rows.isEmpty()) {
-                    AppToast.show(activity, "Sheet has no data rows", long = true)
+                if (tables.isEmpty()) {
+                    AppToast.show(activity, AppStrings.sheetNoRows(activity), long = true)
                     return@postMain
                 }
-                showColumnMapperDialog(wb.displayName, table)
+                if (tables.size < sheetIdxs.size) {
+                    AppToast.show(activity, AppStrings.someSheetsEmpty(activity, sheetIdxs.size - tables.size), long = true)
+                }
+                showColumnMapperDialog(tables)
             }
         }
     }
 
-    private fun showColumnMapperDialog(baseName: String, table: SheetTable) {
+    /** [table]'s rows in the column order of [headers] (columns matched by name; missing ones are empty). */
+    private fun rowsInColumnsOf(table: SheetTable, headers: List<String>): List<List<String>> {
+        val own = table.headers.map { it.trim().lowercase(Locale.ROOT) }
+        val map = headers.map { h -> own.indexOf(h.trim().lowercase(Locale.ROOT)) }
+        return table.rows.map { r -> map.map { idx -> if (idx >= 0) r.getOrElse(idx) { "" } else "" } }
+    }
+
+    /**
+     * Column setup for one or more sheets. The first sheet's columns are set up; the other sheets
+     * use the same columns (matched by name). Each sheet becomes its own folder (or KML file),
+     * named in the name box (the sheet name to start with).
+     */
+    private fun showColumnMapperDialog(tables: List<SheetTable>) {
         val p = currentPalette()
         val night = p.isDark
+        val table = tables.first()
         val headers = table.headers
+        val multi = tables.size > 1
+        val sheetRows: List<List<List<String>>> = tables.map { t -> if (t === table) t.rows else rowsInColumnsOf(t, headers) }
+        val allRows: List<List<String>> = sheetRows.flatten()
+        // Name boxes (one per sheet): the folder / KML file name.
+        val nameBoxes = ArrayList<EditText>(tables.size)
+        var nameTypedByUser = false
+        var settingNameFromFilter = false
+        fun sheetTitle(i: Int): String = nameBoxes.getOrNull(i)?.text?.toString()?.trim()?.ifBlank { null } ?: tables[i].sheetName
 
         var latCol = guessCol(headers, listOf("lat", "latitude", "y", "northing", "geo_lat"))
         var lngCol = guessCol(headers, listOf("lng", "lon", "long", "longitude", "x", "easting", "geo_lng"))
@@ -258,7 +295,7 @@ class SheetImportController(
             setPadding(dp(20), 0, dp(16), dp(6))
         }
         headerRow.addView(TextView(activity).apply {
-            text = "Import Sheet • ${table.sheetName}"
+            text = if (multi) AppStrings.importSheetsTitle(activity, tables.size) else "Import Sheet • ${table.sheetName}"
             textSize = 19f
             setTypeface(null, Typeface.BOLD)
             setTextColor(p.textPrimary)
@@ -316,6 +353,24 @@ class SheetImportController(
         val body = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), 0, dp(18), dp(12))
+        }
+
+        // Name of what gets made: the folder (Import to App) or the KML file (Export .KML).
+        body.addView(TextView(activity).apply {
+            text = if (multi) AppStrings.folderNamesPerSheet(activity) else AppStrings.folderFileName(activity)
+            textSize = 11f
+            letterSpacing = 0.06f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(p.textSecondary)
+            setPadding(dp(2), dp(2), 0, dp(6))
+        })
+        tables.forEach { t ->
+            val box = DesignSystem.createThemedEditText(activity, p, t.sheetName, initialText = t.sheetName).apply {
+                (layoutParams as? LinearLayout.LayoutParams)?.bottomMargin = dp(8)
+                doAfterTextChanged { if (!settingNameFromFilter) nameTypedByUser = true }
+            }
+            nameBoxes.add(box)
+            body.addView(box)
         }
 
         // Mini pin preview card
@@ -545,8 +600,8 @@ class SheetImportController(
             var firstTitle = ""
             var firstCoords = ""
             var firstMeta = ""
-            for (i in table.rows.indices) {
-                val r = table.rows[i]
+            for (i in allRows.indices) {
+                val r = allRows[i]
                 if (!rowMatchesFilter(r)) continue
                 matched++
                 val ll = extractLatLng(r)
@@ -568,7 +623,18 @@ class SheetImportController(
             }
             val skipped = matched - valid
             tvPillValid.text = "$valid valid"
-            tvPillRows.text = "$matched/${table.rows.size} rows"
+            tvPillRows.text = "$matched/${allRows.size} rows"
+            // One filter value picked: the folder takes its name (until a name is typed).
+            if (!multi && !nameTypedByUser) {
+                val auto = if (filterCol >= 0 && filterSelectedValues.size == 1) filterSelectedValues.first() else table.sheetName
+                nameBoxes.firstOrNull()?.let { box ->
+                    if (box.text.toString() != auto) {
+                        settingNameFromFilter = true
+                        box.setText(auto)
+                        settingNameFromFilter = false
+                    }
+                }
+            }
             if (skipped > 0) {
                 tvPillSkipped.visibility = View.VISIBLE
                 tvPillSkipped.text = "$skipped skipped"
@@ -771,7 +837,7 @@ class SheetImportController(
                         }
                         val col = w - 1
                         val valueCounts = LinkedHashMap<String, Int>()
-                        for (r in table.rows) {
+                        for (r in allRows) {
                             val v = r.getOrElse(col) { "" }.trim()
                             if (v.isNotEmpty()) valueCounts[v] = (valueCounts[v] ?: 0) + 1
                         }
@@ -1028,12 +1094,13 @@ class SheetImportController(
         dedupCard.addView(swDedup)
         body.addView(dedupCard)
 
-        fun buildGroupedPinSets(baseTitle: String): List<Pair<String, List<PinItem>>> {
+        fun buildGroupedPinSets(baseTitle: String, rows: List<List<String>>): List<Pair<String, List<PinItem>>> {
+            // With several sheets, sub-folders carry the sheet's name ("2nd visits - Zone A").
             val now = System.currentTimeMillis()
             val buckets = LinkedHashMap<String, ArrayList<PinItem>>()
             val seenCoordKeys = HashSet<Long>()
-            for (i in table.rows.indices) {
-                val r = table.rows[i]
+            for (i in rows.indices) {
+                val r = rows[i]
                 if (!rowMatchesFilter(r)) continue
                 val ll = extractLatLng(r) ?: continue
                 val name = buildPinName(r, i)
@@ -1047,7 +1114,7 @@ class SheetImportController(
                 val status = if (statusCol >= 0) parseStatusCell(r.getOrElse(statusCol) { "" }) else PinStatus.PENDING.key
                 val bucketTitle = when {
                     groupByCol < 0 -> baseTitle
-                    grpVal.isNotEmpty() -> grpVal
+                    grpVal.isNotEmpty() -> if (multi) "$baseTitle - $grpVal" else grpVal
                     else -> "$baseTitle (Other)"
                 }
                 buckets.getOrPut(bucketTitle) { ArrayList() }.add(
@@ -1111,52 +1178,56 @@ class SheetImportController(
             layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(10) }
             UiAnimations.attachSnappyPress(this, 0.97f)
             setOnClickListener {
-                val title = if (filterCol >= 0 && filterSelectedValues.size == 1) {
-                    "$baseName - ${filterSelectedValues.first()}"
-                } else baseName
-                val pins = buildGroupedPinSets(title).flatMap { it.second }
-                if (pins.isEmpty()) {
+                // Pins of each sheet, under the name in its name box.
+                val perSheet = tables.indices.map { i ->
+                    sheetTitle(i) to buildGroupedPinSets(sheetTitle(i), sheetRows[i]).flatMap { it.second }
+                }.filter { it.second.isNotEmpty() }
+                val total = perSheet.sumOf { it.second.size }
+                if (total == 0) {
                     AppToast.show(activity, "No valid pins to export")
                     return@setOnClickListener
                 }
                 sheetDialog.dismiss()
-                if (!dispatchEnabled || dispatchTeamNames.isEmpty()) {
-                    exportPinsAsKml(title, pins)
+                val dispatch = dispatchEnabled && dispatchTeamNames.isNotEmpty()
+                if (perSheet.size == 1 && !dispatch) {
+                    exportPinsAsKml(perSheet[0].first, perSheet[0].second)
                     return@setOnClickListener
                 }
                 val teamsCopy = dispatchTeamNames.toList()
-                val teamCount = minOf(teamsCopy.size, pins.size)
-                val activeTeams = teamsCopy.take(teamCount)
-                AppToast.show(activity, "Splitting ${pins.size} pins across $teamCount team(s)...")
+                if (dispatch) AppToast.show(activity, "Splitting $total pins across ${teamsCopy.size} team(s)...")
                 AppExecutors.batchIoExecutor.execute {
-                    val assign = if (teamCount <= 1) {
-                        IntArray(pins.size) { 0 }
-                    } else {
-                        RustCoreBridge.splitPinsIntoTeams(pins, teamCount)
-                            ?: IntArray(pins.size) { i -> i % teamCount }
-                    }
-                    val buckets = Array(teamCount) { ArrayList<PinItem>() }
-                    for (i in pins.indices) {
-                        val t = assign.getOrElse(i) { 0 }.coerceIn(0, teamCount - 1)
-                        buckets[t].add(pins[i].copy(assignedTeam = activeTeams[t]))
-                    }
-                    if (teamCount <= 1) {
-                        AppExecutors.postMain {
-                            if (activity.isFinishing || activity.isDestroyed) return@postMain
-                            exportPinsAsKml("$title - ${activeTeams[0]}", buckets[0])
+                    // One KML per sheet (and per team when teams are on), all in one ZIP.
+                    val entries = ArrayList<Pair<String, List<PinItem>>>()
+                    val teamTotals = LinkedHashMap<String, Int>()
+                    for ((title, pins) in perSheet) {
+                        if (!dispatch) {
+                            entries += title to pins
+                            continue
                         }
-                    } else {
-                        val summaryLines = (0 until teamCount)
-                            .filter { buckets[it].isNotEmpty() }
-                            .map { "${activeTeams[it]}: ${buckets[it].size} pins" }
-                        val zipFile = writeTeamZipFile(title, activeTeams, buckets)
+                        val split = splitAcrossTeams(pins, teamsCopy)
+                        for ((team, grp) in split) {
+                            if (grp.isEmpty()) continue
+                            entries += "$title - $team" to grp
+                            teamTotals[team] = (teamTotals[team] ?: 0) + grp.size
+                        }
+                    }
+                    if (entries.size == 1) {
                         AppExecutors.postMain {
                             if (activity.isFinishing || activity.isDestroyed) return@postMain
-                            if (zipFile != null) {
-                                shareTeamZipFile(title, pins.size, summaryLines, zipFile)
-                            } else {
-                                AppToast.show(activity, "Could not build the team files")
-                            }
+                            exportPinsAsKml(entries[0].first, entries[0].second)
+                        }
+                        return@execute
+                    }
+                    val zipBase = if (perSheet.size == 1) perSheet[0].first else nameOfZip(tables)
+                    val summaryLines = if (dispatch) teamTotals.map { (t, n) -> "$t: $n pins" }
+                        else entries.map { (t, ps) -> "$t: ${ps.size} pins" }
+                    val zipFile = writeKmlZipFile(zipBase, entries)
+                    AppExecutors.postMain {
+                        if (activity.isFinishing || activity.isDestroyed) return@postMain
+                        if (zipFile != null) {
+                            shareTeamZipFile(zipBase, total, summaryLines, zipFile)
+                        } else {
+                            AppToast.show(activity, "Could not build the KML files")
                         }
                     }
                 }
@@ -1180,87 +1251,60 @@ class SheetImportController(
             layoutParams = LinearLayout.LayoutParams(0, dp(46), 1.25f)
             UiAnimations.attachSnappyPress(this, 0.97f)
             setOnClickListener {
-                val title = if (filterCol >= 0 && filterSelectedValues.size == 1) {
-                    filterSelectedValues.first()
-                } else baseName
-                val groups = buildGroupedPinSets(title)
-                if (groups.isEmpty()) {
+                // Each sheet is its own folder (its sub-groups too), named from its name box.
+                val perSheet = tables.indices.map { i ->
+                    sheetTitle(i) to buildGroupedPinSets(sheetTitle(i), sheetRows[i])
+                }.filter { (_, groups) -> groups.isNotEmpty() }
+                if (perSheet.isEmpty()) {
                     AppToast.show(activity, "No valid pins to import")
                     return@setOnClickListener
                 }
                 sheetDialog.dismiss()
+                fun batchOf(title: String, pins: List<PinItem>): Pair<ParsedKml, String> {
+                    val localId = LocalFolderStore.newLocalLayerId()
+                    return ParsedKml(pins = pins.map { it.copy(layerId = localId) }, tracks = emptyList(), documentName = title) to title
+                }
                 if (!dispatchEnabled || dispatchTeamNames.isEmpty()) {
-                    val batches = groups.map { (gTitle, gPins) ->
-                        val localId = LocalFolderStore.newLocalLayerId()
-                        ParsedKml(
-                            pins = gPins.map { it.copy(layerId = localId) },
-                            tracks = emptyList(),
-                            documentName = gTitle
-                        ) to gTitle
-                    }
-                    onImportParsedKml(batches)
+                    onImportParsedKml(perSheet.flatMap { (_, groups) -> groups.map { (gTitle, gPins) -> batchOf(gTitle, gPins) } })
                     return@setOnClickListener
                 }
                 val teamsCopy = dispatchTeamNames.toList()
                 val splitFoldersCopy = dispatchSplitFolders
                 val exportZipCopy = dispatchExportZip
-                val allPins = groups.flatMap { it.second }
-                val teamCount = minOf(teamsCopy.size, allPins.size)
-                val activeTeams = teamsCopy.take(teamCount)
-                AppToast.show(activity, "Dispatching ${allPins.size} pins across $teamCount team(s)...")
+                val total = perSheet.sumOf { (_, groups) -> groups.sumOf { it.second.size } }
+                AppToast.show(activity, "Dispatching $total pins across ${teamsCopy.size} team(s)...")
                 AppExecutors.batchIoExecutor.execute {
-                    val assign = if (teamCount <= 1) {
-                        IntArray(allPins.size) { 0 }
-                    } else {
-                        RustCoreBridge.splitPinsIntoTeams(allPins, teamCount)
-                            ?: IntArray(allPins.size) { i -> i % teamCount }
-                    }
-                    val teamByPinId = HashMap<String, String>(allPins.size * 2)
-                    val buckets = Array(teamCount) { ArrayList<PinItem>() }
-                    for (i in allPins.indices) {
-                        val t = assign.getOrElse(i) { 0 }.coerceIn(0, teamCount - 1)
-                        val label = activeTeams[t]
-                        teamByPinId[allPins[i].id] = label
-                        buckets[t].add(allPins[i].copy(assignedTeam = label))
-                    }
-                    val batches = if (splitFoldersCopy) {
-                        (0 until teamCount).mapNotNull { t ->
-                            val grp = buckets[t]
-                            if (grp.isEmpty()) null else {
-                                val gTitle = "$title - ${activeTeams[t]}"
-                                val localId = LocalFolderStore.newLocalLayerId()
-                                ParsedKml(
-                                    pins = grp.map { it.copy(layerId = localId) },
-                                    tracks = emptyList(),
-                                    documentName = gTitle
-                                ) to gTitle
+                    val batches = ArrayList<Pair<ParsedKml, String>>()
+                    val zipEntries = ArrayList<Pair<String, List<PinItem>>>()
+                    val teamTotals = LinkedHashMap<String, Int>()
+                    for ((title, groups) in perSheet) {
+                        val allPins = groups.flatMap { it.second }
+                        val split = splitAcrossTeams(allPins, teamsCopy)
+                        val teamByPinId = HashMap<String, String>(allPins.size * 2)
+                        for ((team, grp) in split) {
+                            for (pin in grp) teamByPinId[pin.id] = team
+                            if (grp.isNotEmpty()) {
+                                teamTotals[team] = (teamTotals[team] ?: 0) + grp.size
+                                zipEntries += "$title - $team" to grp
                             }
                         }
-                    } else {
-                        groups.map { (gTitle, gPins) ->
-                            val localId = LocalFolderStore.newLocalLayerId()
-                            ParsedKml(
-                                pins = gPins.map {
-                                    it.copy(
-                                        layerId = localId,
-                                        assignedTeam = teamByPinId[it.id] ?: it.assignedTeam
-                                    )
-                                },
-                                tracks = emptyList(),
-                                documentName = gTitle
-                            ) to gTitle
+                        if (splitFoldersCopy) {
+                            for ((team, grp) in split) if (grp.isNotEmpty()) batches += batchOf("$title - $team", grp)
+                        } else {
+                            for ((gTitle, gPins) in groups) {
+                                batches += batchOf(gTitle, gPins.map { it.copy(assignedTeam = teamByPinId[it.id] ?: it.assignedTeam) })
+                            }
                         }
                     }
-                    val summaryLines = (0 until teamCount)
-                        .filter { buckets[it].isNotEmpty() }
-                        .map { "${activeTeams[it]}: ${buckets[it].size} pins" }
-                    val zipFile = if (exportZipCopy) writeTeamZipFile(title, activeTeams, buckets) else null
+                    val summaryLines = teamTotals.map { (t, n) -> "$t: $n pins" }
+                    val zipBase = if (perSheet.size == 1) perSheet[0].first else nameOfZip(tables)
+                    val zipFile = if (exportZipCopy) writeKmlZipFile(zipBase, zipEntries) else null
                     AppExecutors.postMain {
                         if (activity.isFinishing || activity.isDestroyed) return@postMain
                         onImportParsedKml(batches)
-                        AppToast.show(activity, "Dispatched ${allPins.size} pins → ${summaryLines.joinToString(" • ")}", long = true)
+                        AppToast.show(activity, "Dispatched $total pins → ${summaryLines.joinToString(" • ")}", long = true)
                         if (zipFile != null) {
-                            shareTeamZipFile(title, allPins.size, summaryLines, zipFile)
+                            shareTeamZipFile(zipBase, total, summaryLines, zipFile)
                         }
                     }
                 }
@@ -1290,23 +1334,44 @@ class SheetImportController(
         sheetDialog.show()
     }
 
-    private fun writeTeamZipFile(
-        scopeTitle: String,
-        activeTeams: List<String>,
-        buckets: Array<ArrayList<PinItem>>
-    ): File? = try {
+    /** Splits [pins] across [teams] (nearby pins stay together; Rust core). Team name to its pins, in team order. */
+    private fun splitAcrossTeams(pins: List<PinItem>, teams: List<String>): List<Pair<String, List<PinItem>>> {
+        val teamCount = minOf(teams.size, pins.size).coerceAtLeast(1)
+        val active = teams.take(teamCount)
+        val assign = if (teamCount <= 1) {
+            IntArray(pins.size) { 0 }
+        } else {
+            RustCoreBridge.splitPinsIntoTeams(pins, teamCount) ?: IntArray(pins.size) { i -> i % teamCount }
+        }
+        val buckets = Array(teamCount) { ArrayList<PinItem>() }
+        for (i in pins.indices) {
+            val t = assign.getOrElse(i) { 0 }.coerceIn(0, teamCount - 1)
+            buckets[t].add(pins[i].copy(assignedTeam = active[t]))
+        }
+        return active.indices.map { active[it] to buckets[it] }
+    }
+
+    /** ZIP name when several sheets go out together: the sheet names, shortened. */
+    private fun nameOfZip(tables: List<SheetTable>): String =
+        tables.joinToString(" + ") { it.sheetName }.take(40).ifBlank { "Sheets" }
+
+    /** One KML file per entry (named after it) in one ZIP; null if it could not be written. */
+    private fun writeKmlZipFile(zipBase: String, entries: List<Pair<String, List<PinItem>>>): File? = try {
         val outDir = File(activity.cacheDir, "exports").apply { mkdirs() }
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-        val cleanBase = scopeTitle.replace(Regex("""[^\w\u0600-\u06FF-]+"""), "_").take(32).ifBlank { "SheetTeamSplit" }
-        val zf = File(outDir, "${cleanBase}_${activeTeams.size}Teams_$stamp.zip")
+        val unsafe = Regex("""[^\w\u0600-\u06FF-]+""")
+        val cleanBase = zipBase.replace(unsafe, "_").take(40).ifBlank { "TerraSync" }
+        val zf = File(outDir, "${cleanBase}_$stamp.zip")
+        val usedNames = HashSet<String>()
         ZipOutputStream(BufferedOutputStream(FileOutputStream(zf), 32 * 1024)).use { zos ->
-            for (t in activeTeams.indices) {
-                val grp = buckets[t]
-                if (grp.isEmpty()) continue
-                val tName = activeTeams[t]
-                val safeTeam = tName.replace(Regex("""[^\w\u0600-\u06FF-]+"""), "_").take(24).ifBlank { "Team${t + 1}" }
-                val kmlXml = KmlCsvExporter.buildKmlXml("$scopeTitle - $tName", grp, emptyList())
-                zos.putNextEntry(ZipEntry("${cleanBase}_${safeTeam}_${grp.size}pins.kml"))
+            for ((name, pins) in entries) {
+                if (pins.isEmpty()) continue
+                val safe = name.replace(unsafe, "_").take(60).ifBlank { "Pins" }
+                var fileName = "${safe}_${pins.size}pins.kml"
+                var n = 2
+                while (!usedNames.add(fileName)) fileName = "${safe}_${pins.size}pins_${n++}.kml"
+                val kmlXml = KmlCsvExporter.buildKmlXml(name, pins, emptyList())
+                zos.putNextEntry(ZipEntry(fileName))
                 zos.write(kmlXml.toByteArray(Charsets.UTF_8))
                 zos.closeEntry()
             }

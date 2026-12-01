@@ -123,10 +123,11 @@ internal fun MainActivity.showDailyWhatsAppReportDialog(
     val layerPinsSnapshot = layerPins.toList()
     val isLocal = LocalFolderStore.isLocalLayerId(layer.id)
     val isLayerLive = !isLocal && repo.isLayerLive(layer.id)
+    val reportText = AppStrings.reportText(this)
     val resolvedBadge = syncBadgeOverride ?: when {
-        isLocal -> "Local"
-        isLayerLive -> "Live Cloud"
-        else -> "Offline Cache"
+        isLocal -> reportText.local
+        isLayerLive -> reportText.liveCloud
+        else -> AppStrings.offlineCache(this)
     }
 
     val sentIds = if (hideSentPins) DevicePrefs.getLocalSentPinIds(this) else emptySet()
@@ -169,7 +170,7 @@ internal fun MainActivity.showDailyWhatsAppReportDialog(
         visibility = if (mapFilterHidesSome) View.VISIBLE else View.GONE
     }
     val btnScopeFull = MaterialButton(this).apply {
-        text = "All Folder Pins (${layerPinsSnapshot.size})"
+        text = AppStrings.allFolderPins(this@showDailyWhatsAppReportDialog, layerPinsSnapshot.size)
         textSize = 12f
         isAllCaps = false
         insetTop = 0
@@ -179,7 +180,7 @@ internal fun MainActivity.showDailyWhatsAppReportDialog(
         UiAnimations.attachSnappyPress(this)
     }
     val btnScopeVisible = MaterialButton(this).apply {
-        text = "Map Filtered (${mapFilteredPins.size})"
+        text = AppStrings.mapFiltered(this@showDailyWhatsAppReportDialog, mapFilteredPins.size)
         textSize = 12f
         isAllCaps = false
         insetTop = 0
@@ -305,7 +306,7 @@ internal fun MainActivity.showDailyWhatsAppReportDialog(
         )
     }
     val tvReport = TextView(this).apply {
-        text = "Generating report..."
+        text = AppStrings.generatingReport(this@showDailyWhatsAppReportDialog)
         textSize = 13.5f
         setTextColor(p.textBody)
         setTextIsSelectable(true)
@@ -335,12 +336,12 @@ internal fun MainActivity.showDailyWhatsAppReportDialog(
             DesignSystem.styleSegmentedButton(btnScopeFull, !useMapFiltered, p)
             DesignSystem.styleSegmentedButton(btnScopeVisible, useMapFiltered, p)
             tvScopeBanner.text = if (useMapFiltered) {
-                "Matching active map filters (${mapFilteredPins.size} of ${layerPinsSnapshot.size} pins visible on map)."
+                AppStrings.scopeFiltered(this@showDailyWhatsAppReportDialog, mapFilteredPins.size, layerPinsSnapshot.size)
             } else {
-                "Showing full folder scope (${layerPinsSnapshot.size} pins). Active map filters hide ${layerPinsSnapshot.size - mapFilteredPins.size} pins on map."
+                AppStrings.scopeFull(this@showDailyWhatsAppReportDialog, layerPinsSnapshot.size, layerPinsSnapshot.size - mapFilteredPins.size)
             }
         }
-        val titleForScope = if (useMapFiltered) "${layer.name} (Filtered)" else layer.name
+        val titleForScope = if (useMapFiltered) "${layer.name} (${AppStrings.filteredWord(this@showDailyWhatsAppReportDialog)})" else layer.name
         val pinsForRun = activeScopedPins
         RoutingEngine.ioExecutor.execute {
             val report = DailyReportGenerator.buildReport(
@@ -351,7 +352,8 @@ internal fun MainActivity.showDailyWhatsAppReportDialog(
                 workEndMin = workEnd,
                 syncBadgeOverride = resolvedBadge,
                 configuredDeviceAliases = aliases,
-                allKnownPinsForDeviceMap = allPinsSnapshot
+                allKnownPinsForDeviceMap = allPinsSnapshot,
+                words = reportText
             )
             runOnUiThread {
                 if (isFinishing || isDestroyed || mySeq != genSeq) return@runOnUiThread
@@ -362,7 +364,7 @@ internal fun MainActivity.showDailyWhatsAppReportDialog(
                 val visited = report.doneCount + report.issueCount
                 val total = report.totalPins
                 val pct = if (total > 0) ((visited * 100.0) / total).roundToInt() else 0
-                tvProgressPct.text = "$pct% ($visited / $total)"
+                tvProgressPct.text = "\u2066$pct% ($visited / $total)\u2069"
                 chipDone.text = "✓ ${report.doneCount} $doneLbl"
                 chipIssue.text = "⚠ ${report.issueCount} $issueLbl"
                 chipPending.text = "○ ${report.pendingCount} $pendingLbl"
@@ -480,7 +482,7 @@ internal fun MainActivity.showDailyWhatsAppReportDialog(
                 putExtra(Intent.EXTRA_TEXT, textToShare)
             }
             reportDialog?.dismiss()
-            safeStartActivity(Intent.createChooser(share, "Share Daily Report"))
+            safeStartActivity(Intent.createChooser(share, AppStrings.shareDailyReport(this@showDailyWhatsAppReportDialog)))
         }
     }
     ctaRow.addView(btnCopy)

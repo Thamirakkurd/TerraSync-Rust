@@ -138,7 +138,7 @@ class NavigationController(
     fun setRouteOrigin(lat: Double, lng: Double, label: String) {
         val resolved = label.ifBlank { "${"%.5f".format(Locale.US, lat)}, ${"%.5f".format(Locale.US, lng)}" }
         viewModel.setRouteOrigin(lat, lng, resolved)
-        tvRouteFromText.text = "From: $resolved"
+        tvRouteFromText.text = AppStrings.routeFromLabel(activity, resolved)
         UiAnimations.showSlideTop(routeFromBanner)
         hideInScreenSheet()
         // The "From:" banner already says what to do next.
@@ -178,20 +178,20 @@ class NavigationController(
             if (loc == null || gpsController.locationAgeMs(loc) > 120_000L) {
                 pendingRouteReq = PendingRouteReq(destLat, destLng, destTitle, modeOverride, System.currentTimeMillis())
                 gpsController.syncGpsPollingProfile()
-                AppToast.show(activity, "Acquiring fresh GPS fix — route will build automatically...")
+                AppToast.show(activity, AppStrings.waitingGpsForRoute(activity))
                 return
             }
             pendingRouteReq = null
             startLat = loc.latitude
             startLng = loc.longitude
-            startLabel = "My Location"
+            startLabel = AppStrings.myLocation(activity)
             if (loc.hasBearing() && loc.speed > 1.5f) startBearing = loc.bearing
         }
 
         viewModel.travelMode = modeOverride
         DevicePrefs.setTravelMode(activity, modeOverride)
         val reqId = ++routeRequestSeq
-        AppToast.show(activity, "Building ${modeOverride.label.lowercase()} route...")
+        AppToast.show(activity, AppStrings.buildingRoute(activity))
 
         RoutingEngine.fetchRoute(
             startLat, startLng, destLat, destLng, modeOverride, startBearing,
@@ -202,7 +202,7 @@ class NavigationController(
                 // The route card is about to show; don't leave the progress toast over its buttons.
                 AppToast.hideNow()
                 if (route == null) {
-                    AppToast.show(activity, err ?: "Route failed", long = true)
+                    AppToast.show(activity, err ?: AppStrings.routeFailed(activity), long = true)
                     return@postMain
                 }
                 // Start and destination (almost) the same: no "1 min · 0 m" route.
@@ -305,7 +305,7 @@ class NavigationController(
         val engTextColor = if (isOfflineRoute) p.amber else p.accentPrimary
         val engBgColor = if (isOfflineRoute) p.amberSoft else p.accentPrimarySoft
         metaRow.addView(TextView(activity).apply {
-            text = if (isOfflineRoute) "● Offline Roads" else "● Online"
+            text = "● " + if (isOfflineRoute) AppStrings.offlineRoads(activity) else AppStrings.onlineWord(activity)
             textSize = 11f
             setTextColor(engTextColor)
             setTypeface(null, android.graphics.Typeface.BOLD)
@@ -357,7 +357,7 @@ class NavigationController(
             val fgColor = if (active) p.onActionDark else p.textPrimary
             val bgColor = if (active) p.actionDark else p.surfaceTonal
             modeRow.addView(MaterialButton(activity).apply {
-                text = mode.label
+                text = AppStrings.travelModeOptionLabel(activity, mode.id, mode.label)
                 textSize = 13f
                 setTypeface(null, if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
                 isAllCaps = false
@@ -406,7 +406,7 @@ class NavigationController(
             }
         }
         btnRow.addView(MaterialButton(activity).apply {
-            text = if (viewModel.routeOrigin != null) "Navigate from GPS" else "Start Navigation"
+            text = if (viewModel.routeOrigin != null) AppStrings.navigateFromGps(activity) else AppStrings.startNavigation(activity)
             textSize = 14f
             isAllCaps = false
             setSingleLine(true)
@@ -433,7 +433,7 @@ class NavigationController(
             }
         })
         btnRow.addView(MaterialButton(activity).apply {
-            text = "External"
+            text = AppStrings.external(activity)
             textSize = 14f
             isAllCaps = false
             setSingleLine(true)
@@ -501,7 +501,7 @@ class NavigationController(
         gpsController.startLiveGpsUpdates(forceRestart = true)
         val loc = gpsController.currentLocation
         if (loc == null) {
-            AppToast.show(activity, "Waiting for GPS fix before starting navigation...")
+            AppToast.show(activity, AppStrings.waitingGpsForNav(activity))
             return
         }
         viewModel.startNavigation(route, destLat, destLng, destTitle)
@@ -537,7 +537,7 @@ class NavigationController(
         if (directToDest < 28.0) {
             val title = viewModel.activeNavDestTitle
             speakPrompt("You have arrived at $title")
-            AppToast.show(activity, "Arrived at $title", long = true)
+            AppToast.show(activity, AppStrings.arrivedAt(activity, title), long = true)
             stopNavigation()
             return
         }
@@ -572,12 +572,12 @@ class NavigationController(
         }
 
         val unit = getCachedSpeedUnit()
-        val nextInstr = if (isRerouting) "Recalculating route..." else step.instruction
+        val nextInstr = if (isRerouting) AppStrings.recalculatingRoute(activity) else step.instruction
         UiAnimations.animateCrossfadeText(tvNavArrow, step.arrow, slideDp = 4f)
-        tvNavStepDist.text = if (isRerouting) "Rerouting" else formatDistanceShort(distToStep, unit)
+        tvNavStepDist.text = if (isRerouting) AppStrings.rerouting(activity) else formatDistanceShort(distToStep, unit)
         UiAnimations.animateCrossfadeText(tvNavInstruction, formatNavInstructionBidi(nextInstr), slideDp = 4f)
         tvNavEta.text = formatEtaDuration(etaSec)
-        val modeTag = if (route.engineLabel.contains("Offline", ignoreCase = true)) "Offline" else "Online"
+        val modeTag = if (route.engineLabel.contains("Offline", ignoreCase = true)) AppStrings.offlineWord(activity) else AppStrings.onlineWord(activity)
         tvNavMeta.text = "${formatDistanceShort(remainingRoadMeters, unit)} • $modeTag"
         val navNotifTitle = if (isRerouting) "Rerouting..." else "${step.arrow} ${formatDistanceShort(distToStep, unit)} • $nextInstr"
         val navNotifBody = "${formatEtaDuration(etaSec)} (${formatDistanceShort(remainingRoadMeters, unit)}) • ${viewModel.activeNavDestTitle.ifBlank { modeTag }}"
@@ -600,8 +600,8 @@ class NavigationController(
         if (prog.offRouteMeters > rerouteThreshold && !isRerouting && now - lastRerouteTime > 7000L) {
             isRerouting = true
             lastRerouteTime = now
-            tvNavStepDist.text = "Rerouting"
-            tvNavInstruction.text = "Recalculating route..."
+            tvNavStepDist.text = AppStrings.rerouting(activity)
+            tvNavInstruction.text = AppStrings.recalculatingRoute(activity)
             speakPrompt("Recalculating route")
             val heading = if (loc.hasBearing() && loc.speed > 1.5f) loc.bearing else null
             val navReqId = ++routeRequestSeq

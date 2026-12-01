@@ -176,7 +176,7 @@ class MainActivity : AppCompatActivity() {
     internal lateinit var placeSearch: PlaceSearchController
     /** Screen tour for the emulator screenshots (debug builds only; does nothing in release). */
     private val screenTour by lazy { ScreenTour(this) }
-    private lateinit var folderActionsController: FolderActionsController
+    internal lateinit var folderActionsController: FolderActionsController
     private lateinit var bookmarksPageController: BookmarksPageController
     private lateinit var pinsListController: PinsListController
 
@@ -765,7 +765,6 @@ class MainActivity : AppCompatActivity() {
 
         searchController = SearchController(
             activity = this,
-            viewModel = viewModel,
             gpsController = gpsController,
             dp = ::dp,
             currentPalette = ::currentPalette,
@@ -775,9 +774,6 @@ class MainActivity : AppCompatActivity() {
             makePageFrame = { title, onBack, rightAction, scrollable -> makePageFrame(title, onBack, rightAction, scrollable) },
             closeFullPage = ::closeFullPage,
             setActivePageCleanup = { cleanup -> activePageCleanup = cleanup },
-            launchLocationPermission = {
-                locPermLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-            },
             ensurePinVisibleOnMap = ::ensurePinVisibleOnMap,
             selectPinAndOpenCard = { pin, zoomIfFar -> selectPinAndOpenCard(pin, zoomIfFar) },
             selectCoordinateOnMap = { latLng, explicitTitle, fallbackSub, zoomTo ->

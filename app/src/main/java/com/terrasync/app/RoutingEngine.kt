@@ -528,7 +528,13 @@ object RoutingEngine {
                     val name = obj.optString("name", "").trim()
                     val display = obj.optString("display_name", "").trim()
                     val parts = display.split(",").map { it.trim() }.filter { it.isNotBlank() }
-                    val title = name.ifBlank { parts.firstOrNull() ?: "Selected Location" }
+                    // A building number ("217-44") is not a place name: use the street or area.
+                    fun hasLetters(t: String) = t.any { it.isLetter() }
+                    val fallback = appContext?.let { AppStrings.selectedLocation(it) } ?: "Selected Location"
+                    val title = when {
+                        name.isNotBlank() && hasLetters(name) -> name
+                        else -> parts.firstOrNull { hasLetters(it) } ?: name.ifBlank { parts.firstOrNull() ?: fallback }
+                    }
                     val sub = parts.filterNot { it.equals(title, ignoreCase = true) }.take(3).joinToString(", ")
                     PlaceResult(title, sub, lat, lng).also { res ->
                         synchronized(reverseCache) {

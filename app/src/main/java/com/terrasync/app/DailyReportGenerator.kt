@@ -202,7 +202,8 @@ object DailyReportGenerator {
         workEndMin: Int? = null,
         syncBadgeOverride: String? = null,
         configuredDeviceAliases: Map<String, String> = emptyMap(),
-        allKnownPinsForDeviceMap: List<PinItem> = pins
+        allKnownPinsForDeviceMap: List<PinItem> = pins,
+        words: ReportText = ReportText.ENGLISH
     ): DailyFieldReport {
         val uniquePins = deduplicatePins(pins)
         val dupSkipped = (pins.size - uniquePins.size).coerceAtLeast(0)
@@ -225,7 +226,8 @@ object DailyReportGenerator {
             workEndMin = workEndMin,
             syncBadgeOverride = syncBadgeOverride,
             configuredDeviceAliases = configuredDeviceAliases,
-            allKnownPinsForDeviceMap = allKnownPinsForDeviceMap
+            allKnownPinsForDeviceMap = allKnownPinsForDeviceMap,
+            words = words
         )
         return DailyFieldReport(
             whatsappText = text,
@@ -244,7 +246,8 @@ object DailyReportGenerator {
         workEndMin: Int? = null,
         syncBadgeOverride: String? = null,
         configuredDeviceAliases: Map<String, String> = emptyMap(),
-        allKnownPinsForDeviceMap: List<PinItem> = pins
+        allKnownPinsForDeviceMap: List<PinItem> = pins,
+        words: ReportText = ReportText.ENGLISH
     ): String {
         val uniquePins = deduplicatePins(pins)
         val dupSkipped = (pins.size - uniquePins.size).coerceAtLeast(0)
@@ -257,7 +260,8 @@ object DailyReportGenerator {
             workEndMin = workEndMin,
             syncBadgeOverride = syncBadgeOverride,
             configuredDeviceAliases = configuredDeviceAliases,
-            allKnownPinsForDeviceMap = allKnownPinsForDeviceMap
+            allKnownPinsForDeviceMap = allKnownPinsForDeviceMap,
+            words = words
         )
     }
 
@@ -270,23 +274,23 @@ object DailyReportGenerator {
         workEndMin: Int? = null,
         syncBadgeOverride: String? = null,
         configuredDeviceAliases: Map<String, String> = emptyMap(),
-        allKnownPinsForDeviceMap: List<PinItem> = uniquePins
+        allKnownPinsForDeviceMap: List<PinItem> = uniquePins,
+        words: ReportText = ReportText.ENGLISH
     ): String {
         val now = TimeFormatters.reportTimestamp(System.currentTimeMillis())
-        val syncBadge = syncBadgeOverride ?: if (isCloudLive) "Live Cloud" else "Local"
+        val syncBadge = syncBadgeOverride ?: if (isCloudLive) words.liveCloud else words.local
+        val title = words.reportWords.getOrNull(0)?.ifBlank { null } ?: ReportText.ENGLISH.reportWords[0]
         if (uniquePins.isEmpty()) {
             return buildString {
-                appendLine("*${flattenSingleLine(folderName)} — Daily Field Report*")
+                appendLine("*${flattenSingleLine(folderName)} — $title*")
                 appendLine("_${now} • ${syncBadge}_")
                 appendLine()
-                appendLine("No pins in this scope.")
+                appendLine(words.reportWords.getOrNull(1)?.ifBlank { null } ?: ReportText.ENGLISH.reportWords[1])
             }.trim()
         }
         val outsideLine = if (workStartMin != null && workEndMin != null) {
             val lateCount = PinEditHistoryAudit.countOutsideWorkingHours(uniquePins, workStartMin, workEndMin)
-            val window = "${PinEditHistoryAudit.formatMinutes(workStartMin)}–${PinEditHistoryAudit.formatMinutes(workEndMin)}"
-            val editWord = if (lateCount == 1) "edit" else "edits"
-            "• ⏰ Outside Working Hours ($window): *$lateCount* $editWord"
+            words.outsideHours(PinEditHistoryAudit.formatWindow(workStartMin, workEndMin), lateCount)
         } else ""
         val knownForMap = if (allKnownPinsForDeviceMap.size >= uniquePins.size) allKnownPinsForDeviceMap else uniquePins
         // The Rust core writes the report.
@@ -298,12 +302,13 @@ object DailyReportGenerator {
             outsideWorkLine = outsideLine,
             configuredDeviceAliases = configuredDeviceAliases,
             knownPinsForDeviceMap = knownForMap,
-            uniquePins = uniquePins
+            uniquePins = uniquePins,
+            words = words.reportWords
         ) ?: buildString {
-            appendLine("*${flattenSingleLine(folderName)} — Daily Field Report*")
+            appendLine("*${flattenSingleLine(folderName)} — $title*")
             appendLine("_${now} • ${syncBadge}_")
             appendLine()
-            appendLine("The report could not be built. Please try again.")
+            appendLine(words.failed)
         }.trim()
     }
 
@@ -333,5 +338,35 @@ object DailyReportGenerator {
         val clean = flattenSingleLine(text)
         if (clean.length <= maxLen) return clean
         return clean.take((maxLen - 1).coerceAtLeast(1)).trimEnd() + "…"
+    }
+}
+
+/**
+ * The words of the daily report in the app's language (AppStrings.reportText builds them; tests
+ * and callers without a screen use English). [reportWords] go to the Rust report in the order
+ * its ReportWords reads them.
+ */
+data class ReportText(
+    val reportWords: List<String>,
+    val local: String,
+    val liveCloud: String,
+    val failed: String,
+    val outsideHours: (window: String, count: Int) -> String
+) {
+    companion object {
+        val ENGLISH = ReportText(
+            reportWords = listOf(
+                "Daily Field Report", "No pins in this scope.", "Summary", "Total Pins",
+                "{n} duplicate skipped", "{n} duplicates skipped", "Visited Progress", "Done / Resolved",
+                "Done", "Issue", "Pending", "{u} untouched, {t} touched",
+                "Done Breakdown", "Issue Breakdown", "Per-Team Activity", "{n} worked",
+                "Field Notes / Rework", "+{n} more note", "+{n} more notes", "Completed",
+                "Other Issue", "Rework ({s})", "Reverted after Done"
+            ),
+            local = "Local",
+            liveCloud = "Live Cloud",
+            failed = "The report could not be built. Please try again.",
+            outsideHours = { window, n -> "• ⏰ Outside Working Hours ($window): *$n* ${if (n == 1) "edit" else "edits"}" }
+        )
     }
 }

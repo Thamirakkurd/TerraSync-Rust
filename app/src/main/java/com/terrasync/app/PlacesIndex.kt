@@ -135,10 +135,13 @@ object PlacesIndex {
             val key = p.searchKey
             if (key.isEmpty() || words.any { !key.contains(it) }) continue
             val names = key.split(" | ")
+            // Exact names first, then towns/villages/neighbourhoods before shops and the rest.
+            val town = p.category == Category.PLACE
             val rank = when {
-                names.any { it.startsWith(q) } -> 0
-                names.any { n -> n.split(' ').any { it.startsWith(words[0]) } } -> 1
-                else -> 2
+                names.any { it == q } -> 0
+                names.any { it.startsWith(q) } -> if (town) 1 else 2
+                names.any { n -> n.split(' ').any { it.startsWith(words[0]) } } -> if (town) 3 else 4
+                else -> 5
             }
             val m = if (lat != null && lng != null) metres(lat, lng, p.lat, p.lng) else 0.0
             hits += Hit(p, rank, m)

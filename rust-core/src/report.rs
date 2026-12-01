@@ -97,13 +97,6 @@ fn parse_status_code(raw: &str) -> u8 {
 }
 
 #[inline]
-fn status_label(code: u8) -> &'static str {
-    match code {
-        0 => "Done",
-        1 => "Issue",
-        _ => "Pending",
-    }
-}
 
 /// Parity with DailyReportGenerator.deduplicatePins.
 /// Input wire: [u32 count] followed by count * ([str id][str name][f64 lat][f64 lng][u8 status_code][u8 worked][i64 edited_at][i64 updated_at])
@@ -651,14 +644,119 @@ fn resolve_operator(
     if norm.is_empty() { None } else { Some((team_group_key(&norm), norm)) }
 }
 
-#[inline]
-fn plural(count: usize, singular: &str, plural_form: &str) -> String {
-    format!("{} {}", count, if count == 1 { singular } else { plural_form })
+/// Report words in the app's language. The app sends them first, after the marker "TSLB"
+/// ([u32 count] then the strings in this order); without them the report is in English.
+/// "{n}", "{u}", "{t}" and "{s}" are filled in.
+struct ReportWords {
+    title: String,
+    no_pins: String,
+    summary: String,
+    total_pins: String,
+    dup_one: String,
+    dup_many: String,
+    visited: String,
+    done_resolved: String,
+    done: String,
+    issue: String,
+    pending: String,
+    untouched_touched: String,
+    done_breakdown: String,
+    issue_breakdown: String,
+    per_team: String,
+    worked: String,
+    field_notes: String,
+    more_one: String,
+    more_many: String,
+    completed: String,
+    other_issue: String,
+    rework: String,
+    reverted: String,
+}
+
+impl ReportWords {
+    fn english() -> Self {
+        let w = |s: &str| s.to_string();
+        Self {
+            title: w("Daily Field Report"),
+            no_pins: w("No pins in this scope."),
+            summary: w("Summary"),
+            total_pins: w("Total Pins"),
+            dup_one: w("{n} duplicate skipped"),
+            dup_many: w("{n} duplicates skipped"),
+            visited: w("Visited Progress"),
+            done_resolved: w("Done / Resolved"),
+            done: w("Done"),
+            issue: w("Issue"),
+            pending: w("Pending"),
+            untouched_touched: w("{u} untouched, {t} touched"),
+            done_breakdown: w("Done Breakdown"),
+            issue_breakdown: w("Issue Breakdown"),
+            per_team: w("Per-Team Activity"),
+            worked: w("{n} worked"),
+            field_notes: w("Field Notes / Rework"),
+            more_one: w("+{n} more note"),
+            more_many: w("+{n} more notes"),
+            completed: w("Completed"),
+            other_issue: w("Other Issue"),
+            rework: w("Rework ({s})"),
+            reverted: w("Reverted after Done"),
+        }
+    }
+
+    /// Reads the words block when the payload starts with "TSLB"; English otherwise.
+    fn read(r: &mut BinReader) -> Option<Self> {
+        let mut words = Self::english();
+        if r.buf.get(r.pos..r.pos + 4) != Some(b"TSLB".as_slice()) {
+            return Some(words);
+        }
+        r.pos += 4;
+        let n = r.read_u32()? as usize;
+        let mut list: Vec<String> = Vec::with_capacity(n);
+        for _ in 0..n {
+            list.push(r.read_str()?.to_string());
+        }
+        let slots: [&mut String; 23] = [
+            &mut words.title, &mut words.no_pins, &mut words.summary, &mut words.total_pins,
+            &mut words.dup_one, &mut words.dup_many, &mut words.visited, &mut words.done_resolved,
+            &mut words.done, &mut words.issue, &mut words.pending, &mut words.untouched_touched,
+            &mut words.done_breakdown, &mut words.issue_breakdown, &mut words.per_team, &mut words.worked,
+            &mut words.field_notes, &mut words.more_one, &mut words.more_many, &mut words.completed,
+            &mut words.other_issue, &mut words.rework, &mut words.reverted,
+        ];
+        for (slot, value) in slots.into_iter().zip(list) {
+            if !value.trim().is_empty() {
+                *slot = value;
+            }
+        }
+        Some(words)
+    }
+
+    fn status(&self, code: u8) -> &str {
+        match code {
+            0 => &self.done,
+            1 => &self.issue,
+            _ => &self.pending,
+        }
+    }
+
+    /// Bucket names are kept in English inside; only the report shows them translated.
+    fn bucket<'a>(&'a self, bucket: &'a str) -> &'a str {
+        match bucket {
+            "Completed" => &self.completed,
+            "Other Issue" => &self.other_issue,
+            _ => bucket,
+        }
+    }
+}
+
+fn fill_n(template: &str, n: usize) -> String {
+    template.replace("{n}", &n.to_string())
 }
 
 /// Full Daily Field Report generator in Rust (parity with DailyReportGenerator.generateFromUnique).
 pub fn build_daily_report(payload: &[u8]) -> Option<Vec<u8>> {
     let mut r = BinReader::new(payload);
+    let words = ReportWords::read(&mut r)?;
     let folder_name = r.read_str()?;
     let now_str = r.read_str()?;
     let sync_badge = r.read_str()?;
@@ -723,10 +821,12 @@ pub fn build_daily_report(payload: &[u8]) -> Option<Vec<u8>> {
     let unique_count = r.read_u32()? as usize;
     if unique_count == 0 {
         let txt = format!(
-            "*{} — Daily Field Report*\n_{} • {}_\n\nNo pins in this scope.",
+            "*{} — {}*\n_{} • {}_\n\n{}",
             flatten_single_line(folder_name),
+            words.title,
             now_str,
-            sync_badge
+            sync_badge,
+            words.no_pins
         );
         return Some(txt.into_bytes());
     }
@@ -810,24 +910,22 @@ pub fn build_daily_report(payload: &[u8]) -> Option<Vec<u8>> {
                 Some((_, lbl)) => format!("[{lbl}] "),
                 None => String::new(),
             };
-            let status_part = if is_rework && status_code == 2 {
-                "Rework (Pending)".to_string()
-            } else if is_rework {
-                format!("Rework ({})", status_label(status_code))
+            let status_part = if is_rework {
+                words.rework.replace("{s}", words.status(status_code))
             } else if category != OTHER_CUSTOM_NOTE_BUCKET
                 && category != "Completed"
                 && category != "Other Issue"
                 && !category.trim().is_empty()
             {
-                format!("{} ({})", status_label(status_code), category)
+                format!("{} ({})", words.status(status_code), category)
             } else {
-                status_label(status_code).to_string()
+                words.status(status_code).to_string()
             };
             let short_pin = format_compact_pin_label(name);
             let note_body = if !custom_note.trim().is_empty() {
                 truncate_clean(&custom_note, 100)
             } else {
-                "Reverted after Done".to_string()
+                words.reverted.clone()
             };
             field_notes.push(flatten_single_line(&format!("{team_prefix}{status_part} • {short_pin}: {note_body}")));
         }
@@ -840,27 +938,34 @@ pub fn build_daily_report(payload: &[u8]) -> Option<Vec<u8>> {
     let pct_done = ((done_count as f64 * 100.0) / total as f64).round() as usize;
 
     let mut out = String::with_capacity(2048);
-    let _ = writeln!(out, "*{} — Daily Field Report*", flatten_single_line(folder_name));
+    // Numbers like "50%" and "11 / 22" stay in that order in Kurdish/Arabic text (LTR isolate).
+    let ltr = |s: String| format!("\u{2066}{s}\u{2069}");
+    let _ = writeln!(out, "*{} — {}*", flatten_single_line(folder_name), words.title);
     let _ = writeln!(out, "_{} • {}_", now_str, sync_badge);
     out.push('\n');
-    let _ = writeln!(out, "*Summary*");
+    let _ = writeln!(out, "*{}*", words.summary);
     if dup_skipped > 0 {
-        let _ = writeln!(out, "• Total Pins: *{total}* ({} deduplicated)", plural(dup_skipped, "duplicate", "duplicates"));
+        let dup = fill_n(if dup_skipped == 1 { &words.dup_one } else { &words.dup_many }, dup_skipped);
+        let _ = writeln!(out, "• {}: *{total}* ({dup})", words.total_pins);
     } else {
-        let _ = writeln!(out, "• Total Pins: *{total}*");
+        let _ = writeln!(out, "• {}: *{total}*", words.total_pins);
     }
-    let _ = writeln!(out, "• Visited Progress: *{pct_visited}%* ({visited_count} / {total})");
-    let _ = writeln!(out, "• Done / Resolved: *{pct_done}%* ({done_count} / {total})");
-    let _ = writeln!(out, "• ✓ Done: *{done_count}*");
-    let _ = writeln!(out, "• ⚠ Issue: *{issue_count}*");
-    let _ = writeln!(out, "• ⏳ Pending: *{pending_total}* ({pending_untouched} untouched, {pending_touched} touched)");
+    let _ = writeln!(out, "• {}: *{}* {}", words.visited, ltr(format!("{pct_visited}%")), ltr(format!("({visited_count} / {total})")));
+    let _ = writeln!(out, "• {}: *{}* {}", words.done_resolved, ltr(format!("{pct_done}%")), ltr(format!("({done_count} / {total})")));
+    let _ = writeln!(out, "• ✓ {}: *{done_count}*", words.done);
+    let _ = writeln!(out, "• ⚠ {}: *{issue_count}*", words.issue);
+    let touched = words
+        .untouched_touched
+        .replace("{u}", &pending_untouched.to_string())
+        .replace("{t}", &pending_touched.to_string());
+    let _ = writeln!(out, "• ⏳ {}: *{pending_total}* ({touched})", words.pending);
     if !outside_work_line.is_empty() {
         let _ = writeln!(out, "{outside_work_line}");
     }
 
     if done_count > 0 {
         out.push('\n');
-        let _ = writeln!(out, "*✓ Done Breakdown ({done_count})*");
+        let _ = writeln!(out, "*✓ {} ({done_count})*", words.done_breakdown);
         let mut entries: Vec<(String, usize)> = done_reasons.into_iter().collect();
         entries.sort_by(|a, b| {
             (a.0 == OTHER_CUSTOM_NOTE_BUCKET)
@@ -869,13 +974,13 @@ pub fn build_daily_report(payload: &[u8]) -> Option<Vec<u8>> {
                 .then_with(|| a.0.cmp(&b.0))
         });
         for (reason, cnt) in entries {
-            let _ = writeln!(out, "• {}: *{cnt}*", flatten_single_line(&reason));
+            let _ = writeln!(out, "• {}: *{cnt}*", flatten_single_line(words.bucket(&reason)));
         }
     }
 
     if issue_count > 0 {
         out.push('\n');
-        let _ = writeln!(out, "*⚠ Issue Breakdown ({issue_count})*");
+        let _ = writeln!(out, "*⚠ {} ({issue_count})*", words.issue_breakdown);
         let mut entries: Vec<(String, usize)> = issue_reasons.into_iter().collect();
         entries.sort_by(|a, b| {
             (a.0 == OTHER_CUSTOM_NOTE_BUCKET)
@@ -884,13 +989,13 @@ pub fn build_daily_report(payload: &[u8]) -> Option<Vec<u8>> {
                 .then_with(|| a.0.cmp(&b.0))
         });
         for (reason, cnt) in entries {
-            let _ = writeln!(out, "• {}: *{cnt}*", flatten_single_line(&reason));
+            let _ = writeln!(out, "• {}: *{cnt}*", flatten_single_line(words.bucket(&reason)));
         }
     }
 
     if !team_map.is_empty() {
         out.push('\n');
-        let _ = writeln!(out, "*Per-Team Activity*");
+        let _ = writeln!(out, "*{}*", words.per_team);
         let mut teams: Vec<TeamStats> = team_map.into_values().collect();
         teams.sort_by(|a, b| {
             (a.display_name == UNMAPPED_DEVICE_LABEL)
@@ -902,22 +1007,22 @@ pub fn build_daily_report(payload: &[u8]) -> Option<Vec<u8>> {
             let exact = t.done + t.issue + t.pending_touched;
             if exact == 0 { continue; }
             let mut parts: Vec<String> = Vec::with_capacity(3);
-            if t.done > 0 { parts.push(format!("{} Done", t.done)); }
-            if t.issue > 0 { parts.push(format!("{} Issue", t.issue)); }
-            if t.pending_touched > 0 { parts.push(format!("{} Pending", t.pending_touched)); }
-            let _ = writeln!(out, "• *{}*: {exact} worked ({})", t.display_name, parts.join(" • "));
+            if t.done > 0 { parts.push(format!("{} {}", t.done, words.done)); }
+            if t.issue > 0 { parts.push(format!("{} {}", t.issue, words.issue)); }
+            if t.pending_touched > 0 { parts.push(format!("{} {}", t.pending_touched, words.pending)); }
+            let _ = writeln!(out, "• *{}*: {} ({})", t.display_name, fill_n(&words.worked, exact), parts.join(" • "));
         }
     }
 
     if !field_notes.is_empty() {
         out.push('\n');
-        let _ = writeln!(out, "*Field Notes / Rework ({})*", field_notes.len());
+        let _ = writeln!(out, "*{} ({})*", words.field_notes, field_notes.len());
         for note in field_notes.iter().take(20) {
             let _ = writeln!(out, "• {note}");
         }
         if field_notes.len() > 20 {
             let more = field_notes.len() - 20;
-            let _ = writeln!(out, "• _+{}_", plural(more, "more note", "more notes"));
+            let _ = writeln!(out, "• _{}_", fill_n(if more == 1 { &words.more_one } else { &words.more_many }, more));
         }
     }
 
@@ -988,12 +1093,44 @@ mod tests {
         put_str(&mut r_buf, "");
 
         let txt = String::from_utf8(build_daily_report(&r_buf).unwrap()).unwrap();
-        assert!(txt.contains("Total Pins: *2* (1 duplicate deduplicated)"));
+        assert!(txt.contains("Total Pins: *2* (1 duplicate skipped)"));
         assert!(txt.contains("Meter Linked: *1*"));
         assert!(txt.contains("Need Electricity: *1*"));
         assert!(txt.contains("*Team 3*: 2 worked (1 Done • 1 Issue)"));
         assert!(txt.contains("pole broken"));
     }
+    #[test]
+    fn report_uses_the_words_sent_by_the_app() {
+        let mut buf = Vec::new();
+        buf.extend_from_slice(b"TSLB");
+        let words = ["ڕاپۆرتی ڕۆژانە", "", "پوختە", "کۆی نیشانەکان"];
+        buf.extend_from_slice(&(words.len() as u32).to_le_bytes());
+        for w in words {
+            put_str(&mut buf, w);
+        }
+        put_str(&mut buf, "Duhok 5");
+        put_str(&mut buf, "01 Dec 2026");
+        put_str(&mut buf, "Local");
+        buf.extend_from_slice(&0u32.to_le_bytes()); // dup_skipped
+        put_str(&mut buf, "");
+        buf.extend_from_slice(&0u32.to_le_bytes()); // aliases
+        buf.extend_from_slice(&0u32.to_le_bytes()); // known pins
+        buf.extend_from_slice(&1u32.to_le_bytes()); // 1 pin
+        put_str(&mut buf, "MTR-09");
+        buf.push(2u8);
+        put_str(&mut buf, "");
+        buf.push(0u8);
+        put_str(&mut buf, "");
+        put_str(&mut buf, "");
+        let txt = String::from_utf8(build_daily_report(&buf).unwrap()).unwrap();
+        assert!(txt.starts_with("*Duhok 5 — ڕاپۆرتی ڕۆژانە*"));
+        assert!(txt.contains("*پوختە*"));
+        assert!(txt.contains("• کۆی نیشانەکان: *1*"));
+        // Words not sent stay English.
+        assert!(txt.contains("Pending: *1*"));
+        assert!(txt.contains("\u{2066}0%\u{2069}"));
+    }
+
     #[test]
     fn handles_kurdish_and_arabic_utf8_without_panicking() {
         assert!(!is_team_signature_line("گەرەکا سەرهلدان"));

@@ -295,13 +295,13 @@ internal fun MainActivity.showMultiStatusFilterDialog() {
             (layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(8)
         }
         teamCard.addView(TextView(this).apply {
-            text = "Assigned Team"
+            text = AppStrings.assignedTeam(this@showMultiStatusFilterDialog)
             textSize = 15f
             setTypeface(null, Typeface.BOLD)
             setTextColor(p.textPrimary)
         })
         teamCard.addView(TextView(this).apply {
-            text = "Filter map to a single dispatched team"
+            text = AppStrings.assignedTeamSub(this@showMultiStatusFilterDialog)
             textSize = 12f
             setTextColor(p.textSecondary)
             setPadding(0, dp(1), 0, dp(8))
@@ -331,9 +331,9 @@ internal fun MainActivity.showMultiStatusFilterDialog() {
             teamChipViews += teamKey to tv
             chipRow.addView(tv)
         }
-        addTeamChip("", "All Teams")
+        addTeamChip("", AppStrings.allTeams(this@showMultiStatusFilterDialog))
         if (cntUnassigned > 0 || selectedTeamFilter == TEAM_FILTER_UNASSIGNED) {
-            addTeamChip(TEAM_FILTER_UNASSIGNED, "Unassigned ($cntUnassigned)")
+            addTeamChip(TEAM_FILTER_UNASSIGNED, AppStrings.unassignedCount(this@showMultiStatusFilterDialog, cntUnassigned))
         }
         for (teamName in sortedTeams) {
             addTeamChip(teamName, "$teamName (${teamCounts[teamName] ?: 0})")
