@@ -64,14 +64,44 @@ internal class ScreenTour(private val activity: MainActivity) {
         }
         val store = activity.regionMaps
         store.addListener { checkMapReady() }
-        store.refreshCatalog(force = true) { ok ->
+        startMapDownload(1)
+    }
+
+    /** The app may be fetching the map list itself at start: wait for it, then download. */
+    private fun startMapDownload(attempt: Int) {
+        val store = activity.regionMaps
+        store.refreshCatalog(force = attempt == 1) { ok ->
             main.post {
                 val entry = store.catalog.firstOrNull { it.id == MAP_ID }
-                log("catalog ok=$ok kurdistan=${entry != null}")
-                if (entry == null) return@post
-                if (store.isInstalled(MAP_ID) && !store.placesMissing()) checkMapReady() else store.download(entry)
+                log("catalog try=$attempt ok=$ok kurdistan=${entry != null}")
+                when {
+                    entry == null && attempt < 40 -> main.postDelayed({ startMapDownload(attempt + 1) }, 3000)
+                    entry == null -> log("map list not available")
+                    store.isInstalled(MAP_ID) && !store.placesMissing() -> checkMapReady()
+                    else -> {
+                        store.download(entry)
+                        watchDownload(entry, -1)
+                    }
+                }
             }
         }
+    }
+
+    /** Logs the download every 10 % (and any error) so the workflow log shows what happens. */
+    private fun watchDownload(entry: RegionMapStore.Entry, lastTenth: Int) {
+        if (mapReadyLogged) return
+        val store = activity.regionMaps
+        val pr = store.progressOf(entry)
+        var tenth = lastTenth
+        if (pr != null) {
+            if (pr.error != null) {
+                log("download error: ${pr.error}")
+                return
+            }
+            tenth = pr.percent / 10
+            if (tenth != lastTenth) log("download ${pr.percent}% ${pr.status}")
+        }
+        main.postDelayed({ watchDownload(entry, tenth) }, 2000)
     }
 
     private fun checkMapReady() {

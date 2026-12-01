@@ -5,6 +5,9 @@ name: Screen Tour (emulator screenshots)
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   tour:
     runs-on: ubuntu-latest
@@ -65,3 +68,15 @@ jobs:
           name: screen-tour
           path: tour
           retention-days: 14
+      # Also kept as one zip on the "screen-tour" release (latest run only), easy to download.
+      - name: Publish screenshots on the screen-tour release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -d tour ] || exit 0
+          (cd tour && zip -qr ../screen-tour.zip .)
+          gh release view screen-tour >/dev/null 2>&1 || \
+            gh release create screen-tour --prerelease --title "Screen tour" \
+              --notes "Emulator screenshots of every screen (latest run of the Screen Tour workflow)."
+          gh release upload screen-tour screen-tour.zip --clobber

@@ -52,9 +52,10 @@ echo "== setup"
 adb shell am start -W -n "$ACT" --es ts_tour setup
 wait_for "setup_done" 180
 echo "== waiting for the Kurdistan map (download in the app)"
-if ! wait_for "map_ready" 1500; then
+if ! wait_for "map_ready" 900; then
   echo "map not ready; the tour goes on without it"
 fi
+grep "TS_TOUR" "$LOG" | tail -25
 shot "$OUT/setup.png"
 
 id=0
@@ -83,5 +84,7 @@ for ROUND in day_en night_en ku; do
 done
 
 adb logcat -d -v time > "$OUT/logcat_full.txt" 2>&1 || true
+echo "== tour log (steps that failed or found nothing)"
+grep -E "failed|no view|no text|unknown|error|FATAL|AndroidRuntime" "$LOG" | head -60
 kill "$LOGPID" 2> /dev/null || true
 echo "== done: $(find "$OUT" -name '*.png' | wc -l) screenshots"
