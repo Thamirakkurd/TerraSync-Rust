@@ -20,12 +20,13 @@ object MapDownloadConfirm {
         onGo: () -> Unit
     ) {
         val started = (store.progressOf(entry)?.doneBytes ?: 0L) > 0L
-        if (entry.bytes <= BIG_BYTES || started) {
+        val size = store.downloadBytes(entry)
+        if (size <= BIG_BYTES || started) {
             onGo()
             return
         }
         val name = AppStrings.regionName(context, entry.id, entry.name)
-        val builder = themedDialogBuilder(AppStrings.mapBigDownloadTitle(context, name, store.formatSize(entry.bytes)))
+        val builder = themedDialogBuilder(AppStrings.mapBigDownloadTitle(context, name, store.formatSize(size)))
             .setPositiveButton(AppStrings.mapDownloadBtn(context)) { _, _ -> onGo() }
             .setNegativeButton(AppStrings.cancel(context), null)
         if (!isOnWifi(context)) builder.setMessage(AppStrings.mapNotOnWifi(context))

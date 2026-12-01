@@ -599,7 +599,7 @@ object KmlParser {
                                             PinItem(
                                                 id = UUID.randomUUID().toString(),
                                                 layerId = layerId,
-                                                name = ptName,
+                                                name = PinText.cleanName(ptName),
                                                 description = fullDesc,
                                                 lat = lat,
                                                 lng = lng,

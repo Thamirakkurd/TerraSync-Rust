@@ -15,8 +15,9 @@ import org.oscim.layers.marker.MarkerSymbol
 import org.oscim.map.Map as VtmMap
 
 /**
- * Crew members' live positions on the owner's map: a coloured disc with the person's initials
- * (green = updated in the last 3 min, amber = up to 15 min, grey = older or stopped) and a
+ * Crew members' live positions on the owner's map: a coloured disc with the team number from
+ * the name ("Team 212" shows 212; names without a number show their initials) (green =
+ * updated in the last 3 min, amber = up to 15 min, grey = older or stopped) and a
  * "Name · 2m" label under it. Billboard markers, so they stay upright when the map rotates.
  */
 class VtmTeamLayer(
@@ -97,8 +98,13 @@ class VtmTeamLayer(
         c.drawCircle(cx, cy + density, discD / 2f + ring, shadow)
         c.drawCircle(cx, cy, discD / 2f + ring, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
         c.drawCircle(cx, cy, discD / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill })
+        val text = circleText(name)
+        // Three or four digits: smaller text so they fit inside the disc.
+        val maxW = discD * 0.78f
+        val textW = initialsPaint.measureText(text)
+        if (textW > maxW) initialsPaint.textSize *= maxW / textW
         val ifm = initialsPaint.fontMetrics
-        c.drawText(initials(name), cx, cy - (ifm.ascent + ifm.descent) / 2f, initialsPaint)
+        c.drawText(text, cx, cy - (ifm.ascent + ifm.descent) / 2f, initialsPaint)
 
         val baseline = cy + discD / 2f + ring + gap + pad - fm.ascent
         val lx = cx - labelW / 2f + pad
@@ -113,6 +119,22 @@ class VtmTeamLayer(
         ageMin < 60 -> "${ageMin}m"
         ageMin < 48 * 60 -> "${ageMin / 60}h"
         else -> "${ageMin / (24 * 60)}d"
+    }
+
+    /** The first number in the name (up to 4 digits, as written), else the initials. */
+    internal fun circleText(name: String): String {
+        var i = 0
+        while (i < name.length) {
+            if (name[i].isDigit()) {
+                var j = i
+                while (j < name.length && name[j].isDigit()) j++
+                if (j - i <= 4) return name.substring(i, j)
+                i = j
+            } else {
+                i++
+            }
+        }
+        return initials(name)
     }
 
     private fun initials(name: String): String {

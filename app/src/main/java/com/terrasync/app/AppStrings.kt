@@ -221,8 +221,14 @@ object AppStrings {
     fun pause(ctx: Context) = tr(ctx, "Pause", "وەستان", "ڕاگرتن", "إيقاف مؤقت")
     fun resumeDownload(ctx: Context) = tr(ctx, "Resume Download", "بەردەوامبوون", "بەردەوامبوون", "استئناف التنزيل")
     fun delete(ctx: Context) = tr(ctx, "Delete", "سڕینەوە", "ژێبرن", "حذف")
-    fun clearTempCache(ctx: Context) = tr(ctx, "Clear Temporary Map Cache", "سڕینەوەی کاشی کاتی نەخشە", "پاقژکرنا کاشێ بەروەختێ نەخشەی", "مسح ذاكرة الخريطة المؤقتة")
-    fun clearTempCacheSub(ctx: Context) = tr(ctx, "Free cached map tiles from online browsing", "بەتاڵکردنی نەخشە کاتییەکانی ئینتەرنێت", "بەتالکرنا نەخشێن کاتی یێن ئینتەرنێتێ", "تفريغ بلاطات الخريطة المخزنة مؤقتاً")
+    fun clearTempCache(ctx: Context) = tr(ctx, "Temporary files", "فایلە کاتییەکان", "فایلێن دەمکی", "الملفات المؤقتة")
+    fun clearTempCacheSub(ctx: Context) = tr(
+        ctx,
+        "Satellite pictures and hill shading kept from browsing. Tap to clear; they load again when needed.",
+        "وێنەی مانگی دەستکرد و سێبەری چیاکان کە پاشەکەوت کراون. بۆ سڕینەوە دابگرە؛ کاتی پێویست دووبارە بار دەبنەوە.",
+        "وێنێن سەتەلایتێ و سیبەرا چیایان یێن هاتینە پاشەکەفتکرن. بو پاقژکرنێ لێ بدە؛ دەمێ پێدڤی دیسا بار دبن.",
+        "صور الأقمار الصناعية وتظليل التضاريس المحفوظة. انقر للمسح؛ تُحمَّل مجدداً عند الحاجة."
+    )
     fun backupLocalFolders(ctx: Context, count: Int) = tr(
         ctx,
         "Backup Local ($count)",
@@ -511,12 +517,30 @@ object AppStrings {
     fun mapsSectionTitle(ctx: Context) = tr(ctx, "Maps", "نەخشەکان", "نەخشە", "الخرائط")
     fun mapsSectionSub(ctx: Context) = tr(
         ctx,
-        "The map works offline only. Download the regions you work in; new versions come every month and are only downloaded when you agree.",
-        "نەخشە تەنها بێ ئینتەرنێت کار دەکات. ئەو هەرێمانە دابگرە کە تێیدا کار دەکەیت؛ وەشانی نوێ هەموو مانگێک دێت و تەنها بە ڕەزامەندی تۆ دادەگیرێت.",
-        "نەخشە تەنێ بێ ئینتەرنێت کار دکەت. وان دەڤەران داگرە یێن تو تێدا کار دکەی؛ وەشانا نوی هەر هەیڤەکێ دهێت و تەنێ ب ڕازیبوونا تە دهێتە داگرتن.",
-        "تعمل الخريطة دون اتصال فقط. نزّل المناطق التي تعمل فيها؛ تصدر نسخ جديدة كل شهر ولا تُنزَّل إلا بموافقتك."
+        "Each map comes with its roads for navigation. New versions every month, downloaded only when you agree.",
+        "هەر نەخشەیەک ڕێگاکانی بۆ ڕێنمایی لەگەڵدایە. وەشانی نوێ هەموو مانگێک، تەنها بە ڕەزامەندی تۆ دادەگیرێت.",
+        "هەر نەخشەیەک ڕێکێن خۆ بو ڕێنیشاندانێ دگەلدایە. وەشانا نوی هەر هەیڤەکێ، تەنێ ب ڕازیبوونا تە دهێتە داگرتن.",
+        "تأتي كل خريطة مع طرقها للملاحة. نسخ جديدة كل شهر، لا تُنزَّل إلا بموافقتك."
     )
-    fun mapsHereTitle(ctx: Context) = tr(ctx, "Maps for the area on screen", "نەخشەکانی ئەو ناوچەیەی لەسەر شاشەیە", "نەخشێن وێ دەڤەرێ یا لسەر شاشێ", "خرائط المنطقة الظاهرة")
+    fun mapWithRoads(ctx: Context, size: String) = tr(
+        ctx, "Map + roads · $size", "نەخشە + ڕێگاکان · $size", "نەخشە + ڕێک · $size", "خريطة + طرق · $size"
+    )
+    fun oldRoadsName(ctx: Context, name: String) = tr(
+        ctx, "$name roads (old download)", "ڕێگاکانی $name (داگرتنی کۆن)", "ڕێکێن $name (داگرتنا کەڤن)", "طرق $name (تنزيل قديم)"
+    )
+    fun oldRoadsDeleteTitle(ctx: Context) = tr(ctx, "Delete the old roads?", "ڕێگا کۆنەکان بسڕدرێنەوە؟", "ڕێکێن کەڤن ژێببەی؟", "حذف الطرق القديمة؟")
+    fun mapUpdatingStrip(ctx: Context, name: String, pct: Int) = tr(
+        ctx, "Updating $name · $pct%", "نوێکردنەوەی $name · $pct%", "نویکرنا $name · $pct%", "تحديث $name · $pct%"
+    )
+    fun mapDownloadingStrip(ctx: Context, name: String, pct: Int) = tr(
+        ctx, "Downloading $name · $pct%", "داگرتنی $name · $pct%", "داگرتنا $name · $pct%", "تنزيل $name · $pct%"
+    )
+    fun mapUpdatedStrip(ctx: Context, name: String, date: String) = tr(
+        ctx, "$name map updated · $date", "نەخشەی $name نوێکرایەوە · $date", "نەخشەیا $name هاتە نویکرن · $date", "تم تحديث خريطة $name · $date"
+    )
+    fun mapReadyStrip(ctx: Context, name: String) = tr(
+        ctx, "$name map ready", "نەخشەی $name ئامادەیە", "نەخشەیا $name ئامادەیە", "خريطة $name جاهزة"
+    )
     fun mapInstalledOn(ctx: Context, date: String, size: String) = tr(
         ctx, "Downloaded · $date · $size", "داگیراوە · $date · $size", "هاتیە داگرتن · $date · $size", "محمّلة · $date · $size"
     )
@@ -538,15 +562,6 @@ object AppStrings {
         "نەخشە ژ ڤێ دەڤەرێ نامینیت هەتا تو دیسا داگری. نیشان و فۆڵدەرێن تە نائێنە گوهارتن.",
         "تختفي الخريطة من هذه المنطقة حتى تنزّلها مجدداً. لا تتأثر نقاطك ومجلداتك."
     )
-    fun roadsSectionTitle(ctx: Context) = tr(ctx, "Offline roads", "ڕێگاکانی بێ ئینتەرنێت", "ڕێکێن بێ ئینتەرنێت", "الطرق دون اتصال")
-    fun roadsSectionSub(ctx: Context) = tr(
-        ctx,
-        "Road graphs for turn-by-turn routing without internet.",
-        "تۆڕی ڕێگاکان بۆ ڕێنمایی بێ ئینتەرنێت.",
-        "تۆڕا ڕێکان بو ڕێنیشاندانێ بێ ئینتەرنێت.",
-        "شبكات الطرق للتوجيه خطوة بخطوة دون إنترنت."
-    )
-    fun downloadRoadsBtn(ctx: Context) = tr(ctx, "Download Roads", "داگرتنی ڕێگاکان", "داگرتنا ڕێکان", "تنزيل الطرق")
     fun mapsDownloadedSummary(ctx: Context, n: Int) = tr(
         ctx, if (n == 1) "1 map downloaded" else "$n maps downloaded", "$n نەخشە داگیراوە", "$n نەخشە هاتینە داگرتن", "تم تنزيل $n خرائط"
     )
@@ -572,35 +587,6 @@ object AppStrings {
         "يستخدم TerraSync موقعك لعرض الخريطة حيث أنت واقتراح الخريطة المناسبة للتنزيل."
     )
     fun continueBtn(ctx: Context) = tr(ctx, "Continue", "بەردەوامبوون", "بەردەوامبوون", "متابعة")
-
-    // Prepared map test (Settings > Map)
-    fun preparedMapTitle(ctx: Context) = tr(ctx, "Prepared map (test)", "نەخشەی ئامادەکراو (تاقیکردنەوە)", "نەخشەیا ئامادەکری (تاقیکرن)", "خريطة مُجهّزة (تجربة)")
-    fun preparedMapSub(ctx: Context) = tr(
-        ctx,
-        "For the speed test only. Uses a lighter copy of the Kurdistan map (simpler shapes when zoomed out) and draws areas in one pass.",
-        "تەنها بۆ تاقیکردنەوەی خێرایی. کۆپییەکی سووکتری نەخشەی کوردستان بەکاردەهێنێت (شێوەی سادەتر کاتێک نەخشە دوورە) و ناوچەکان بە یەک جار دەکێشێت.",
-        "تەنێ بو تاقیکرنا لەزاتیێ. کۆپیەکا سڤکتر یا نەخشەیا کوردستانێ ب کار دئینیت (شێوەیێن سادەتر دەمێ نەخشە دوورە) و دەڤەران ب ئێک جار دکێشیت.",
-        "لاختبار السرعة فقط. تستخدم نسخة أخف من خريطة كردستان (أشكال أبسط عند التصغير) وترسم المساحات دفعة واحدة."
-    )
-    fun preparedMapNeedsRegion(ctx: Context) = tr(
-        ctx, "Needs the Kurdistan map: download it first.", "پێویستی بە نەخشەی کوردستانە: سەرەتا دایبگرە.",
-        "پێدڤی ب نەخشەیا کوردستانێ هەیە: پێشی داگرە.", "تحتاج خريطة كردستان: نزّلها أولاً."
-    )
-    fun preparedMapWillDownload(ctx: Context, size: String) = tr(
-        ctx, "Turning it on downloads the test map ($size).", "هەڵکردنی نەخشەی تاقیکردنەوە دادەگرێت ($size).",
-        "ڤەکرنا وێ نەخشەیا تاقیکرنێ دادگریت ($size).", "تشغيله ينزّل خريطة الاختبار ($size)."
-    )
-    fun preparedMapDownloading(ctx: Context, pct: Int) = tr(
-        ctx, "Downloading the test map… $pct%", "داگرتنی نەخشەی تاقیکردنەوە… $pct%", "داگرتنا نەخشەیا تاقیکرنێ… $pct%", "جارٍ تنزيل خريطة الاختبار… $pct%"
-    )
-    fun preparedMapReady(ctx: Context, date: String, size: String) = tr(
-        ctx, "Test map ready · $date · $size", "نەخشەی تاقیکردنەوە ئامادەیە · $date · $size",
-        "نەخشەیا تاقیکرنێ ئامادەیە · $date · $size", "خريطة الاختبار جاهزة · $date · $size"
-    )
-    fun preparedMapNoList(ctx: Context) = tr(
-        ctx, "Connect to the internet to get the test map.", "پەیوەندی بە ئینتەرنێتەوە بکە بۆ وەرگرتنی نەخشەی تاقیکردنەوە.",
-        "خۆ ب ئینتەرنێتێ ڤە گرێ بدە دا نەخشەیا تاقیکرنێ وەرگری.", "اتصل بالإنترنت للحصول على خريطة الاختبار."
-    )
 
     // Dispatch Teams Dialog
     fun dispatchTitle(ctx: Context, scope: String) = tr(ctx, "Dispatch Teams • $scope", "دابەشکردنی تیمەکان • $scope", "دابەشکرنا تیمان • $scope", "توزيع الفرق • $scope")

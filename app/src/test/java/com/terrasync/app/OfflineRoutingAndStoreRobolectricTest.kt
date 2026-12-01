@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -618,15 +619,13 @@ class OfflineRoutingAndStoreRobolectricTest {
         val json = """
             {"version":1,"regions":[
               {"id":"kurdistan","name":"Kurdistan","country":"Iraq","url":"https://x/k.map","bytes":3000000,
-               "date":"2026-12-01","sha256":"ab","bbox":[42,34,47,38],
+               "date":"2026-12-01","sha256":"ab","bbox":[42,34,47,38],"version":"202612010930",
+               "roads":{"file":"roads-kurdistan.tsr","url":"https://x/r.tsr","bytes":1000000,"sha256":"cd"},
                "outline":{"type":"MultiPolygon","coordinates":[[[[42,34],[47,34],[47,38],[42,38],[42,34]],
                                                                  [[43,35],[44,35],[44,36],[43,36],[43,35]]]]}},
               {"id":"iraq","name":"Iraq","country":"Iraq","url":"https://x/i.map","bytes":5000000,
                "date":"2026-12-01","bbox":[38,29,49,35],
                "outline":{"type":"Polygon","coordinates":[[[38,29],[49,29],[49,34],[38,34],[38,29]]]}}],
-             "tests":[
-              {"id":"kurdistan-prepared","replaces":"kurdistan","url":"https://x/kp.map","bytes":3500000,"date":"2026-12-01"},
-              {"id":"orphan","replaces":"nowhere","url":"https://x/o.map","bytes":1,"date":"2026-12-01"}],
              "countries":[
               {"id":"world/world","name":"World","url":"https://x/w.map","bytes":3276950,"date":"2016-02-20","bbox":[-180,-90,180,90]},
               {"id":"asia/turkey","name":"Turkey","url":"https://x/t.map","bytes":700000000,"date":"2026-11-02","bbox":[25,35,45,43]},
@@ -636,13 +635,12 @@ class OfflineRoutingAndStoreRobolectricTest {
         val entries = RegionMapStore.parseCatalog(json)
         // The world file is built into the app, never offered as a download.
         assertEquals(listOf("kurdistan", "iraq", "asia/turkey", "asia/syria"), entries.map { it.id })
-        // Test copies take their region's area; one replacing an unknown region is dropped.
-        val tests = RegionMapStore.parseTests(json, entries)
-        assertEquals(listOf("kurdistan-prepared"), tests.map { it.id })
-        assertTrue(tests[0].isTest)
-        assertEquals("kurdistan", tests[0].replaces)
-        assertTrue(tests[0].contains(36.86, 42.99))
-        assertFalse(entries.any { it.isTest })
+        // A region's roads come with it: one download of map + roads.
+        assertEquals("202612010930", entries[0].version)
+        assertEquals("https://x/r.tsr", entries[0].roads?.url)
+        assertEquals(4_000_000L, entries[0].totalBytes)
+        assertNull(entries[1].roads)
+        assertEquals(5_000_000L, entries[1].totalBytes)
         val kurdistan = entries[0]
         assertTrue(kurdistan.isRegion)
         assertEquals("Iraq", kurdistan.country)

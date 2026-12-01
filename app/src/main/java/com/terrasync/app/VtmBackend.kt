@@ -276,6 +276,7 @@ class VtmBackend(
                 if (isDestroyed || e !== VtmMap.POSITION_EVENT) return
                 pinLayer?.onBearingChanged(mapPosition.bearing)
                 pinLayer?.onZoomChanged(mapPosition.scale, mapPosition.latitude)
+                pinLabels?.onCameraMoved(mapPosition.scale)
                 schedulePinLabels()
                 contourLayer?.scheduleUpdate(
                     mapPosition,
@@ -642,9 +643,7 @@ class VtmBackend(
     /** Draws every downloaded map together; remounts when one is added, updated or deleted. */
     private fun mountOfflineMapIfChanged() {
         val vtmMap = vtmMapView?.map() ?: return
-        // Test setting: the prepared copy of a region (when downloaded) and areas drawn in one pass.
-        val prepared = DevicePrefs.isPreparedMapTest(context)
-        val files = regionMaps.mapFilesToDraw(prepared).filter { it.isFile && it.length() > 1024L }
+        val files = regionMaps.installedFiles().filter { it.isFile && it.length() > 1024L }
         // Built-in world overview (land and sea), drawn up to zoom WORLD_MAX_ZOOM.
         val world = regionMaps.worldMapFile()?.takeIf { it.isFile && it.length() > 1024L }
         if (files.isEmpty() && world == null) {
@@ -665,7 +664,7 @@ class VtmBackend(
         }
         val lang = preferredMapLanguage()
         val key = files.joinToString("|") { it.absolutePath + ":" + it.length() + ":" + it.lastModified() } +
-            ":" + (lang ?: "local") + ":" + (world?.absolutePath ?: "-") + ":" + (if (prepared) "mesh" else "poly")
+            ":" + (lang ?: "local") + ":" + (world?.absolutePath ?: "-")
         if (key == activeOfflineMapKey) return
         runCatching {
             val layers = vtmMap.layers()
@@ -684,8 +683,9 @@ class VtmBackend(
                 for (f in files) add(MapFileTileSource().apply { setMapFile(f.absolutePath) })
                 if (lang != null) setPreferredLanguage(lang)
             }
-            // Areas as triangles (one pass) instead of the stencil fill (two passes); new tiles only.
-            VectorTileLoader.USE_MESH_POLY = prepared
+            // Areas as triangles drawn in one pass instead of the stencil fill (two passes):
+            // about twice as fast on the A16 when zoomed out (tested with the prepared map).
+            VectorTileLoader.USE_MESH_POLY = true
             val vec = vtmMap.setBaseMap(ts)
             val bld = BuildingLayer(vtmMap, vec)
             val lbl = LabelLayer(vtmMap, vec)
@@ -920,9 +920,6 @@ class VtmBackend(
         override fun perfMapMode(): String = when {
             getStyleMode() == MapStyleMode.SATELLITE -> "Satellite"
             offlineVectorLayer != null && activeOfflineMapPath.isNullOrEmpty() -> "World overview only (no map downloaded)"
-            offlineVectorLayer != null && activeOfflineMapPath?.contains("/test-") == true ->
-                "Offline map (prepared test copy, areas in one pass)"
-            offlineVectorLayer != null && VectorTileLoader.USE_MESH_POLY -> "Offline map (areas in one pass, no test copy)"
             offlineVectorLayer != null -> "Offline map"
             else -> "No map downloaded"
         }

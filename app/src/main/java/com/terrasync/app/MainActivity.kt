@@ -159,6 +159,7 @@ class MainActivity : AppCompatActivity() {
     internal lateinit var offlineMaps: OfflineMapManager
     internal lateinit var regionMaps: RegionMapStore
     private var mapDownloadCard: MapDownloadCard? = null
+    private var mapUpdateStrip: MapUpdateStrip? = null
     /** First start: the location question is open; its answer continues the first-start steps. */
     private var firstStartAskingLocation = false
     /** First start: move the map to the first location fix (until the user moves the map). */
@@ -1037,6 +1038,13 @@ class MainActivity : AppCompatActivity() {
             showThemedDialog = { dlg, destructive -> showThemedDialog(dlg, destructive) }
         )
         mapDownloadCard?.refresh()
+        mapUpdateStrip = MapUpdateStrip(
+            context = this,
+            topCluster = topCluster,
+            store = regionMaps,
+            isDark = { isDarkMapUi() },
+            cardShowingId = { mapDownloadCard?.shownId() }
+        )
         checkForMapUpdates()
         updateScaleBar()
         mapToolsController.consumePendingSharedPinOnMapReady()
@@ -2035,9 +2043,9 @@ class MainActivity : AppCompatActivity() {
             val updates = regionMaps.updates()
             if (!regionMaps.shouldAskAboutUpdates(updates)) return@refreshCatalog
             val lines = updates.joinToString("\n") { e ->
-                "• " + AppStrings.regionName(this, e.id, e.name) + " · " + MapDates.display(e.date) + " · " + regionMaps.formatSize(e.bytes)
+                "• " + AppStrings.regionName(this, e.id, e.name) + " · " + MapDates.display(e.date) + " · " + regionMaps.formatSize(regionMaps.downloadBytes(e))
             }
-            val total = updates.sumOf { it.bytes }
+            val total = updates.sumOf { regionMaps.downloadBytes(it) }
             val wifiNote = if (total > MapDownloadConfirm.BIG_BYTES && !MapDownloadConfirm.isOnWifi(this)) {
                 "\n\n" + AppStrings.mapNotOnWifi(this)
             } else ""
@@ -2650,6 +2658,8 @@ class MainActivity : AppCompatActivity() {
         regionMaps.setOnInstalledChanged(null)
         mapDownloadCard?.destroy()
         mapDownloadCard = null
+        mapUpdateStrip?.destroy()
+        mapUpdateStrip = null
         if (::searchController.isInitialized) searchController.destroy()
         if (::mapToolsController.isInitialized) mapToolsController.destroy()
         if (::navigationController.isInitialized) navigationController.destroy()

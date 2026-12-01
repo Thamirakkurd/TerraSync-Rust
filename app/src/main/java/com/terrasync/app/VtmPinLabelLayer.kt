@@ -54,6 +54,8 @@ class VtmPinLabelLayer(
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
     private var lastKey = ""
+    /** Zoom the shown labels were placed for. */
+    private var placedZoom = 0.0
     private val point = Point()
 
     private val fillPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -66,6 +68,18 @@ class VtmPinLabelLayer(
         style = Paint.Style.STROKE
         strokeWidth = HALO_DP * density
         strokeJoin = Paint.Join.ROUND
+    }
+
+    /**
+     * Camera moving (main thread). Labels stay the same size on screen while the pins come
+     * together, so zooming out quickly would pile them into a block of text: below their zoom,
+     * or half a zoom step out from where they were placed, they go at once. [update] places
+     * them again when the camera settles.
+     */
+    fun onCameraMoved(scale: Double) {
+        if (lastKey.isEmpty() || scale <= 0.0) return
+        val zoom = ln(scale) / ln(2.0)
+        if (zoom < MIN_ZOOM || zoom < placedZoom - 0.5) clear()
     }
 
     fun clear() {
@@ -164,6 +178,7 @@ class VtmPinLabelLayer(
             }
         }
 
+        placedZoom = zoom
         val key = buildString {
             append(dark)
             for ((p, _) in chosen) append('|').append(p.id).append(':').append(p.name)

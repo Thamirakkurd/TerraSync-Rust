@@ -537,7 +537,7 @@ object RustCoreBridge {
             pins.add(
                 PinItem(
                     id = UUID.randomUUID().toString(), layerId = layerId,
-                    name = readUtf8(buf), description = readUtf8(buf),
+                    name = PinText.cleanName(readUtf8(buf)), description = readUtf8(buf),
                     lat = buf.double, lng = buf.double,
                     status = readUtf8(buf), issueReason = readUtf8(buf),
                     updatedAt = now, isEdited = buf.get().toInt() != 0,

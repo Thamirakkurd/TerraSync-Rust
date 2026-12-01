@@ -67,6 +67,9 @@ class MapDownloadCard(
         handler.postDelayed(refreshRunnable, 250L)
     }
 
+    /** Id of the map the card is showing, or null when hidden. */
+    fun shownId(): String? = if (card?.visibility == View.VISIBLE) shown?.id else null
+
     fun destroy() {
         destroyed = true
         handler.removeCallbacks(refreshRunnable)
@@ -217,7 +220,7 @@ class MapDownloadCard(
         tvKicker.text = if (e.isRegion) AppStrings.regionName(context, (e.country ?: "").lowercase(), e.country ?: "")
         else AppStrings.mapWholeCountry(context)
         tvTitle.text = AppStrings.regionName(context, e.id, e.name)
-        tvSize.text = store.formatSize(e.bytes)
+        tvSize.text = store.formatSize(e.totalBytes)
 
         val pr = store.progressOf(e)
         val downloading = store.isDownloading(e.id)
@@ -230,7 +233,7 @@ class MapDownloadCard(
                 tvStatus.visibility = View.VISIBLE
                 tvStatus.setTextColor(DesignSystem.palette(isDark()).textSecondary)
                 tvStatus.text = if (pct >= 100) AppStrings.mapChecking(context)
-                else AppStrings.mapDownloadingPct(context, pct, store.formatSize(pr?.doneBytes ?: 0), store.formatSize(e.bytes))
+                else AppStrings.mapDownloadingPct(context, pct, store.formatSize(pr?.doneBytes ?: 0), store.formatSize(pr?.totalBytes ?: e.totalBytes))
                 btnMain.text = AppStrings.pause(context)
             }
             pr?.error != null -> {
@@ -259,7 +262,7 @@ class MapDownloadCard(
         val o = other
         if (o != null && !downloading) {
             btnOther.visibility = View.VISIBLE
-            btnOther.text = AppStrings.mapAlsoHere(context, AppStrings.regionName(context, o.id, o.name), store.formatSize(o.bytes))
+            btnOther.text = AppStrings.mapAlsoHere(context, AppStrings.regionName(context, o.id, o.name), store.formatSize(o.totalBytes))
         } else {
             btnOther.visibility = View.GONE
         }

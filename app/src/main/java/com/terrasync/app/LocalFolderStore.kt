@@ -430,7 +430,7 @@ object LocalFolderStore {
                                 pins += PinItem(
                                     id = id,
                                     layerId = layerId,
-                                    name = name,
+                                    name = PinText.cleanName(name),
                                     description = description,
                                     lat = lat,
                                     lng = lng,
@@ -687,7 +687,7 @@ object LocalFolderStore {
         return PinItem(
             id = cur.getString(0),
             layerId = cur.getString(1),
-            name = cur.getString(2).ifBlank { "Pin" },
+            name = PinText.cleanName(cur.getString(2)).ifBlank { "Pin" },
             description = cur.getString(3),
             lat = cur.getDouble(4),
             lng = cur.getDouble(5),

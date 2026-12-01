@@ -592,5 +592,13 @@ class TerraSyncCoreStressTest {
         }
     }
 
-
+    @Test
+    fun pinNamesShowEscapedCharactersAsTheyAre() {
+        assertEquals("MTR-12971 & P", PinText.cleanName("MTR-12971 &amp; P"))
+        assertEquals("A & B", PinText.cleanName("A &amp;amp; B"))
+        assertEquals("<1> \"x\" 'y'", PinText.cleanName("&lt;1&gt; &quot;x&quot; &#39;y&apos;"))
+        assertEquals("هەولێر & A", PinText.cleanName("هەولێر &#x26; A"))
+        assertEquals("Fish & Chips", PinText.cleanName("Fish & Chips"))
+        assertEquals("&unknown; stays", PinText.cleanName("&unknown; stays"))
+    }
 }
