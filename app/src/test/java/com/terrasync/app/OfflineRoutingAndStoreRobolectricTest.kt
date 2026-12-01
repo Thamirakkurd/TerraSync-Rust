@@ -624,13 +624,25 @@ class OfflineRoutingAndStoreRobolectricTest {
               {"id":"iraq","name":"Iraq","country":"Iraq","url":"https://x/i.map","bytes":5000000,
                "date":"2026-12-01","bbox":[38,29,49,35],
                "outline":{"type":"Polygon","coordinates":[[[38,29],[49,29],[49,34],[38,34],[38,29]]]}}],
+             "tests":[
+              {"id":"kurdistan-prepared","replaces":"kurdistan","url":"https://x/kp.map","bytes":3500000,"date":"2026-12-01"},
+              {"id":"orphan","replaces":"nowhere","url":"https://x/o.map","bytes":1,"date":"2026-12-01"}],
              "countries":[
+              {"id":"world/world","name":"World","url":"https://x/w.map","bytes":3276950,"date":"2016-02-20","bbox":[-180,-90,180,90]},
               {"id":"asia/turkey","name":"Turkey","url":"https://x/t.map","bytes":700000000,"date":"2026-11-02","bbox":[25,35,45,43]},
               {"id":"asia/syria","name":"Syria","url":"https://x/s.map","bytes":90000000,"date":"2026-11-02","bbox":[35,32,43,38]},
               {"id":"broken","name":"No box","url":"https://x/b.map"}]}
         """.trimIndent()
         val entries = RegionMapStore.parseCatalog(json)
+        // The world file is built into the app, never offered as a download.
         assertEquals(listOf("kurdistan", "iraq", "asia/turkey", "asia/syria"), entries.map { it.id })
+        // Test copies take their region's area; one replacing an unknown region is dropped.
+        val tests = RegionMapStore.parseTests(json, entries)
+        assertEquals(listOf("kurdistan-prepared"), tests.map { it.id })
+        assertTrue(tests[0].isTest)
+        assertEquals("kurdistan", tests[0].replaces)
+        assertTrue(tests[0].contains(36.86, 42.99))
+        assertFalse(entries.any { it.isTest })
         val kurdistan = entries[0]
         assertTrue(kurdistan.isRegion)
         assertEquals("Iraq", kurdistan.country)

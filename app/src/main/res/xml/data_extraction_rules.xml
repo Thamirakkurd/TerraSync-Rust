@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
+        <exclude domain="file" path="vtm_maps/" />
         <exclude domain="file" path="offline_maps/" />
         <exclude domain="file" path="offline_routes/" />
         <exclude domain="file" path="styles/" />
@@ -10,6 +11,7 @@
         <exclude domain="sharedpref" path="terrasync_prefs_v2.xml" />
     </cloud-backup>
     <device-transfer>
+        <exclude domain="file" path="vtm_maps/" />
         <exclude domain="file" path="offline_maps/" />
         <exclude domain="file" path="offline_routes/" />
         <exclude domain="file" path="styles/" />

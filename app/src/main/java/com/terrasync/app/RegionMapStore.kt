@@ -24,6 +24,11 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * The Iraq file of the old download (vtm_maps/iraq.map) keeps working as a "legacy" map until
  * both new Iraq regions are installed, then it is removed.
+ *
+ * Also here: the world overview built into the app (assets/maps/world.map, the map server's
+ * world file), copied once to no-backup storage because the map reader needs a real file; and
+ * the test copies of a region (maps.json "tests", e.g. the prepared Kurdistan map), installed as
+ * `test-<id>.map` and drawn instead of their region only while the test setting is on.
  */
 class RegionMapStore private constructor(context: Context) {
 
@@ -40,7 +45,10 @@ class RegionMapStore private constructor(context: Context) {
         val bbox: DoubleArray,
         /** Outline rings as [lng0, lat0, lng1, lat1, ...]; empty for country files (box only). */
         val rings: List<DoubleArray>,
-        val isRegion: Boolean
+        val isRegion: Boolean,
+        /** Test copy of the region [replaces] (maps.json "tests"); never offered on the map. */
+        val isTest: Boolean = false,
+        val replaces: String? = null
     ) {
         fun contains(lat: Double, lng: Double): Boolean = RegionMapStore.areaContains(bbox, rings, lat, lng)
         val boxArea: Double get() = (bbox[2] - bbox[0]) * (bbox[3] - bbox[1])
@@ -78,6 +86,16 @@ class RegionMapStore private constructor(context: Context) {
         private const val CATALOG_MAX_AGE_MS = 6L * 60L * 60L * 1000L
         private const val SPARE_BYTES = 64L * 1024L * 1024L
         private const val PREFS = "region_maps"
+        /** The map server's world file is offered by the built-in overview, not as a download. */
+        private const val WORLD_ID = "world/world"
+        private const val WORLD_ASSET = "maps/world.map"
+        /** Name of the copy; a new built-in world file gets a new name (old copies are removed). */
+        private const val WORLD_FILE = "world-v1.map"
+        private const val TEST_PREFIX = "test-"
+        /** The world overview is drawn up to this zoom; downloaded maps from the next one. */
+        const val WORLD_MAX_ZOOM = 7
+        /** The download card shows from this zoom (about a country on screen), not further out. */
+        const val CARD_MIN_ZOOM = 7.0
 
         @Volatile private var instance: RegionMapStore? = null
 
@@ -138,6 +156,7 @@ class RegionMapStore private constructor(context: Context) {
             root.optJSONArray("countries")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val o = arr.optJSONObject(i) ?: continue
+                    if (o.optString("id") == WORLD_ID) continue
                     val bbox = bboxOf(o) ?: continue
                     val url = o.optString("url")
                     if (url.isBlank()) continue
@@ -156,6 +175,37 @@ class RegionMapStore private constructor(context: Context) {
                 }
             }
             return out.filter { it.id.isNotBlank() && it.name.isNotBlank() }
+        }
+
+        /**
+         * maps.json "tests" -> test copies of regions. They take the area of the region they
+         * replace from that region's entry in [regions].
+         */
+        internal fun parseTests(text: String, regions: List<Entry>): List<Entry> {
+            val arr = JSONObject(text).optJSONArray("tests") ?: return emptyList()
+            val out = ArrayList<Entry>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val region = regions.firstOrNull { it.isRegion && it.id == o.optString("replaces") } ?: continue
+                val url = o.optString("url")
+                val id = o.optString("id")
+                if (url.isBlank() || id.isBlank()) continue
+                out += Entry(
+                    id = id,
+                    name = region.name,
+                    country = region.country,
+                    url = url,
+                    bytes = o.optLong("bytes"),
+                    date = o.optString("date"),
+                    sha256 = o.optString("sha256").ifBlank { null },
+                    bbox = region.bbox,
+                    rings = region.rings,
+                    isRegion = true,
+                    isTest = true,
+                    replaces = region.id
+                )
+            }
+            return out
         }
 
         /** GeoJSON (Multi)Polygon coordinates -> flat rings. */
@@ -213,12 +263,50 @@ class RegionMapStore private constructor(context: Context) {
     @Volatile var installed: List<Installed> = emptyList()
         private set
 
+    /** Test copies of regions (maps.json "tests"). */
+    @Volatile var tests: List<Entry> = emptyList()
+        private set
+
+    @Volatile private var worldFile: File? = null
+
     init {
         // Leftovers of the old single Iraq download, which can't be resumed any more.
         File(dir, "$LEGACY_FILE.part").let { ParallelFileDownloader.clearPartialFiles(it) }
         File(dir, "$LEGACY_FILE.tmp").delete()
-        catalog = runCatching { parseCatalog(File(dir, "maps.json").readText()) }.getOrDefault(emptyList())
+        runCatching {
+            val text = File(dir, "maps.json").readText()
+            catalog = parseCatalog(text)
+            tests = parseTests(text, catalog)
+        }
         installed = scanInstalled()
+        prepareWorldMap()
+    }
+
+    // ---- World overview (built in) ----
+
+    /** The built-in world overview, once copied out of the app (null until then, or if missing). */
+    fun worldMapFile(): File? = worldFile
+
+    private fun prepareWorldMap() {
+        val base = appCtx.noBackupFilesDir
+        val dest = File(base, WORLD_FILE)
+        if (dest.isFile && dest.length() > 1024L) {
+            worldFile = dest
+            return
+        }
+        AppExecutors.batchIoExecutor.execute {
+            val ok = runCatching {
+                base.listFiles()?.filter { it.name.startsWith("world-") && it.name != WORLD_FILE }?.forEach { it.delete() }
+                val tmp = File(base, "$WORLD_FILE.tmp")
+                appCtx.assets.open(WORLD_ASSET).use { input -> tmp.outputStream().use { input.copyTo(it, 256 * 1024) } }
+                tmp.renameTo(dest)
+            }.getOrDefault(false)
+            if (ok && dest.isFile) {
+                worldFile = dest
+                // The map may have been mounted without it: mount again.
+                mainHandler.post { installedChanged?.invoke() }
+            }
+        }
     }
 
     fun addListener(l: () -> Unit) { listeners.addIfAbsent(l) }
@@ -234,13 +322,15 @@ class RegionMapStore private constructor(context: Context) {
     // ---- What is installed ----
 
     private fun baseName(entry: Entry): String =
-        (if (entry.isRegion) "region-" else "country-") + entry.id.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        (if (entry.isTest) TEST_PREFIX else if (entry.isRegion) "region-" else "country-") +
+            entry.id.replace(Regex("[^A-Za-z0-9_-]"), "_")
 
     private fun scanInstalled(): List<Installed> {
         val out = ArrayList<Installed>()
         val files = dir.listFiles() ?: return out
         for (side in files) {
             if (!side.isFile || !side.name.endsWith(".json") || side.name == "maps.json") continue
+            if (side.name.startsWith(TEST_PREFIX)) continue
             val map = File(dir, side.name.removeSuffix(".json") + ".map")
             if (!map.isFile || map.length() < 1024L) continue
             runCatching {
@@ -273,6 +363,34 @@ class RegionMapStore private constructor(context: Context) {
 
     /** Map files to draw, all together. */
     fun installedFiles(): List<File> = installed.map { it.file }
+
+    /**
+     * Map files to draw; with [useTests], an installed region's test copy (when downloaded) is
+     * drawn instead of the region's own file.
+     */
+    fun mapFilesToDraw(useTests: Boolean): List<File> {
+        if (!useTests) return installedFiles()
+        return installed.map { inst -> installedTest(inst.id)?.first ?: inst.file }
+    }
+
+    /** Downloaded test copy of the region [regionId] and its date, or null. */
+    fun installedTest(regionId: String): Pair<File, String>? {
+        val files = dir.listFiles() ?: return null
+        for (side in files) {
+            if (!side.name.startsWith(TEST_PREFIX) || !side.name.endsWith(".json")) continue
+            val map = File(dir, side.name.removeSuffix(".json") + ".map")
+            if (!map.isFile || map.length() < 1024L) continue
+            val meta = runCatching { JSONObject(side.readText()) }.getOrNull() ?: continue
+            if (meta.optString("replaces") == regionId) return map to meta.optString("date")
+        }
+        return null
+    }
+
+    /** Test copy offered for an installed region (from maps.json), or null. */
+    fun testEntry(): Entry? {
+        val have = installed.map { it.id }.toSet()
+        return tests.firstOrNull { it.replaces in have } ?: tests.firstOrNull()
+    }
 
     fun isInstalled(id: String): Boolean = installed.any { it.id == id }
 
@@ -339,6 +457,7 @@ class RegionMapStore private constructor(context: Context) {
                             val tmp = File(dir, "maps.json.tmp")
                             tmp.writeText(text)
                             tmp.renameTo(File(dir, "maps.json"))
+                            tests = runCatching { parseTests(text, parsed) }.getOrDefault(emptyList())
                             catalog = parsed
                             lastCatalogFetchMs = now
                             ok = true
@@ -372,7 +491,7 @@ class RegionMapStore private constructor(context: Context) {
         for ((id, h) in downloads) {
             if (h.cancelled.get()) continue
             val p = progress[id] ?: continue
-            val name = catalog.firstOrNull { it.id == id }?.name ?: id
+            val name = (catalog + tests).firstOrNull { it.id == id }?.name ?: id
             return name to p
         }
         return null
@@ -423,6 +542,7 @@ class RegionMapStore private constructor(context: Context) {
                         .put("bbox", JSONArray().apply { entry.bbox.forEach { put(it) } })
                         .put("outline", ringsToJson(entry.rings))
                         .put("source", entry.url)
+                    if (entry.replaces != null) meta.put("replaces", entry.replaces)
                     val sideTmp = File(dir, "$base.json.tmp")
                     sideTmp.writeText(meta.toString())
                     // Replacing an older version: the open map keeps reading the old file until remounted.

@@ -25,6 +25,7 @@ import org.oscim.layers.Layer
 import org.oscim.layers.tile.bitmap.BitmapTileLayer
 import org.oscim.layers.tile.buildings.BuildingLayer
 import org.oscim.layers.tile.vector.VectorTileLayer
+import org.oscim.layers.tile.vector.VectorTileLoader
 import org.oscim.layers.tile.vector.labeling.LabelLayer
 import org.oscim.map.Map as VtmMap
 import org.oscim.renderer.MapRenderer
@@ -411,8 +412,6 @@ class VtmBackend(
         contourLayer?.isEnabled = showContours
         contourLayer?.labelLayer?.isEnabled = showContours
         if (showContours) contourLayer?.scheduleUpdate(vtmMap.mapPosition, true, true) else contourLayer?.clear()
-        // Test setting (Settings > Map): skip pin dots hidden under another dot.
-        pinLayer?.setSkipHiddenDots(DevicePrefs.isSkipHiddenDots(context))
         vtmMap.mapPosition.let { pinLayer?.onZoomChanged(it.scale, it.latitude) }
         schedulePinLabels()
         if (lastTeam.isNotEmpty()) teamLayer?.update(lastTeam)
@@ -643,8 +642,12 @@ class VtmBackend(
     /** Draws every downloaded map together; remounts when one is added, updated or deleted. */
     private fun mountOfflineMapIfChanged() {
         val vtmMap = vtmMapView?.map() ?: return
-        val files = regionMaps.installedFiles().filter { it.isFile && it.length() > 1024L }
-        if (files.isEmpty()) {
+        // Test setting: the prepared copy of a region (when downloaded) and areas drawn in one pass.
+        val prepared = DevicePrefs.isPreparedMapTest(context)
+        val files = regionMaps.mapFilesToDraw(prepared).filter { it.isFile && it.length() > 1024L }
+        // Built-in world overview: drawn up to zoom WORLD_MAX_ZOOM; the downloaded maps from the next zoom.
+        val world = regionMaps.worldMapFile()?.takeIf { it.isFile && it.length() > 1024L }
+        if (files.isEmpty() && world == null) {
             if (offlineVectorLayer != null) {
                 val layers = vtmMap.layers()
                 buildingLayer?.let { layers.remove(it) }
@@ -661,7 +664,8 @@ class VtmBackend(
             return
         }
         val lang = preferredMapLanguage()
-        val key = files.joinToString("|") { it.absolutePath + ":" + it.length() + ":" + it.lastModified() } + ":" + (lang ?: "local")
+        val key = files.joinToString("|") { it.absolutePath + ":" + it.length() + ":" + it.lastModified() } +
+            ":" + (lang ?: "local") + ":" + (world?.absolutePath ?: "-") + ":" + (if (prepared) "mesh" else "poly")
         if (key == activeOfflineMapKey) return
         runCatching {
             val layers = vtmMap.layers()
@@ -672,11 +676,18 @@ class VtmBackend(
             val ts = MultiMapFileTileSource().apply {
                 // Neighbouring regions overlap a little at their border: draw shared ways once.
                 setDeduplicate(true)
-                for (f in files) {
-                    add(MapFileTileSource().apply { setMapFile(f.absolutePath) })
+                if (world != null) {
+                    add(MapFileTileSource().apply { setMapFile(world.absolutePath) }, 0, RegionMapStore.WORLD_MAX_ZOOM)
+                    for (f in files) {
+                        add(MapFileTileSource().apply { setMapFile(f.absolutePath) }, RegionMapStore.WORLD_MAX_ZOOM + 1, 30)
+                    }
+                } else {
+                    for (f in files) add(MapFileTileSource().apply { setMapFile(f.absolutePath) })
                 }
                 if (lang != null) setPreferredLanguage(lang)
             }
+            // Areas as triangles (one pass) instead of the stencil fill (two passes); new tiles only.
+            VectorTileLoader.USE_MESH_POLY = prepared
             val vec = vtmMap.setBaseMap(ts)
             val bld = BuildingLayer(vtmMap, vec)
             val lbl = LabelLayer(vtmMap, vec)
@@ -910,6 +921,10 @@ class VtmBackend(
 
         override fun perfMapMode(): String = when {
             getStyleMode() == MapStyleMode.SATELLITE -> "Satellite"
+            offlineVectorLayer != null && activeOfflineMapPath.isNullOrEmpty() -> "World overview only (no map downloaded)"
+            offlineVectorLayer != null && activeOfflineMapPath?.contains("/test-") == true ->
+                "Offline map (prepared test copy, areas in one pass)"
+            offlineVectorLayer != null && VectorTileLoader.USE_MESH_POLY -> "Offline map (areas in one pass, no test copy)"
             offlineVectorLayer != null -> "Offline map"
             else -> "No map downloaded"
         }

@@ -569,15 +569,35 @@ internal fun MainActivity.buildSettingsSubPage(section: SettingsSection): View {
                 renderMapData()
             }
 
+            // Test setting for the speed test: the prepared Kurdistan map, areas in one pass.
             addCardSwitch(
                 mapCard,
-                title = AppStrings.skipHiddenDotsTitle(this),
-                subtitle = AppStrings.skipHiddenDotsSub(this),
-                checked = DevicePrefs.isSkipHiddenDots(this)
+                title = AppStrings.preparedMapTitle(this),
+                subtitle = AppStrings.preparedMapSub(this),
+                checked = DevicePrefs.isPreparedMapTest(this)
             ) { enabled ->
-                DevicePrefs.setSkipHiddenDots(this, enabled)
+                DevicePrefs.setPreparedMapTest(this, enabled)
+                if (enabled) PreparedMapTest.start(regionMaps)
                 loadMapStyle()
             }
+            val preparedStatus = TextView(this).apply {
+                textSize = 12.5f
+                setTextColor(p.textSecondary)
+                DesignSystem.applyTabularNumerals(this)
+                setPadding(dp(2), 0, dp(2), dp(10))
+            }
+            mapCard.addView(preparedStatus)
+            val showPreparedStatus: () -> Unit = { preparedStatus.text = PreparedMapTest.status(this, regionMaps) }
+            showPreparedStatus()
+            preparedStatus.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    regionMaps.addListener(showPreparedStatus)
+                    showPreparedStatus()
+                }
+                override fun onViewDetachedFromWindow(v: View) {
+                    regionMaps.removeListener(showPreparedStatus)
+                }
+            })
             body.addView(mapCard)
         }
 

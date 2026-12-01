@@ -189,9 +189,11 @@ class OfflineMapsSection(
                 if (store.isDownloading(target.id)) {
                     store.pause(target.id)
                 } else {
-                    ensureNotificationPermission()
-                    store.clearError(target)
-                    store.download(target)
+                    MapDownloadConfirm.run(context, store, target, themedDialogBuilder, showThemedDialog) {
+                        ensureNotificationPermission()
+                        store.clearError(target)
+                        store.download(target)
+                    }
                 }
             })
         }

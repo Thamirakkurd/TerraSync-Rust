@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import com.google.android.material.button.MaterialButton
 
@@ -20,16 +21,21 @@ import com.google.android.material.button.MaterialButton
  * The card in the middle of the map, as in Organic Maps: where no downloaded map covers the
  * centre of the screen, it names the map for that place, its size and a Download button, and
  * shows the download's progress. With no list of maps yet (never online), it says so.
+ * Not shown when zoomed out further than about a country (the world overview), so a map is
+ * only offered for the place the user is looking at.
  */
 class MapDownloadCard(
     private val context: Context,
     private val root: ViewGroup,
     private val store: RegionMapStore,
     private val getCenter: () -> Pair<Double, Double>?,
+    private val getZoom: () -> Double?,
     /** Satellite view, navigation or a full page open: no card. */
     private val shouldHide: () -> Boolean,
     private val isDark: () -> Boolean,
-    private val ensureNotificationPermission: () -> Unit
+    private val ensureNotificationPermission: () -> Unit,
+    private val themedDialogBuilder: (String) -> AlertDialog.Builder,
+    private val showThemedDialog: (AlertDialog, Boolean) -> Unit
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private val density = context.resources.displayMetrics.density
@@ -72,7 +78,8 @@ class MapDownloadCard(
     fun refresh() {
         if (destroyed) return
         val center = getCenter()
-        if (center == null || shouldHide()) {
+        val zoom = getZoom()
+        if (center == null || shouldHide() || zoom == null || zoom < RegionMapStore.CARD_MIN_ZOOM) {
             hide()
             return
         }
@@ -273,9 +280,12 @@ class MapDownloadCard(
     }
 
     private fun startDownload(e: RegionMapStore.Entry) {
-        ensureNotificationPermission()
-        store.clearError(e)
-        store.download(e)
-        refresh()
+        MapDownloadConfirm.run(context, store, e, themedDialogBuilder, showThemedDialog) {
+            if (destroyed) return@run
+            ensureNotificationPermission()
+            store.clearError(e)
+            store.download(e)
+            refresh()
+        }
     }
 }

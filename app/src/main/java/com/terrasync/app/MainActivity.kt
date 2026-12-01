@@ -45,6 +45,13 @@ class MainActivity : AppCompatActivity() {
     companion object {
         internal val ALL_STATUSES = setOf("pending", "done", "issue")
 
+        /** First start without a location: the world overview (Middle East in the middle). */
+        private const val WORLD_VIEW_LAT = 30.0
+        private const val WORLD_VIEW_LNG = 42.0
+        private const val WORLD_VIEW_ZOOM = 3.0
+        /** First start: zoom when the map moves to the user's location (a town on screen). */
+        private const val FIRST_START_ZOOM = 12.0
+
         private val SCALE_STEPS_METRIC = doubleArrayOf(
             5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0,
             10000.0, 20000.0, 50000.0, 100000.0, 200000.0
@@ -152,6 +159,10 @@ class MainActivity : AppCompatActivity() {
     internal lateinit var offlineMaps: OfflineMapManager
     internal lateinit var regionMaps: RegionMapStore
     private var mapDownloadCard: MapDownloadCard? = null
+    /** First start: the location question is open; its answer continues the first-start steps. */
+    private var firstStartAskingLocation = false
+    /** First start: move the map to the first location fix (until the user moves the map). */
+    private var firstStartMoveToFix = false
     internal lateinit var repository: TerraSyncRepository
     internal val repo: SyncRepo get() = repository.syncRepo
     private lateinit var gpsController: GpsLocationController
@@ -343,9 +354,14 @@ class MainActivity : AppCompatActivity() {
     private val locPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { perms ->
-        if (perms[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+        val granted = perms[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             perms[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        ) {
+        if (firstStartAskingLocation) {
+            firstStartAskingLocation = false
+            continueFirstStart(granted)
+            return@registerForActivityResult
+        }
+        if (granted) {
             if (!ensureLocationServiceOn()) return@registerForActivityResult
             startLiveGpsUpdates()
             if (::navigationController.isInitialized) navigationController.handleLocationPermissionGranted()
@@ -922,7 +938,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         gpsController.hasPendingRouteRequest = { navigationController.pendingRouteReq != null }
-        gpsController.onPendingRouteCheck = { loc -> navigationController.handlePendingRouteOnFix(loc) }
+        gpsController.onPendingRouteCheck = { loc ->
+            navigationController.handlePendingRouteOnFix(loc)
+            if (firstStartMoveToFix) {
+                firstStartMoveToFix = false
+                mapBackend?.setCamera(loc.latitude, loc.longitude, FIRST_START_ZOOM, animate = true)
+            }
+        }
         gpsController.onActiveNavigationLocation = { loc, route, dest -> navigationController.updateNavigationProgress(loc, route, dest) }
 
         applyMapChromeTheme()
@@ -986,6 +1008,8 @@ class MainActivity : AppCompatActivity() {
                     }
                 },
                 onUserMovedMap = {
+                    // The user is choosing a place: the first fix no longer moves the map there.
+                    firstStartMoveToFix = false
                     if (::performanceTestController.isInitialized) performanceTestController.onUserTouchedMap()
                     // Dragging the map ends GPS follow, so the next fix no longer pulls the view back.
                     if (isFollowingGps) {
@@ -995,16 +1019,22 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             )
-        vtm.attach(36.8669, 42.9900, 11.0)
+        // A new install starts on the world overview until the location is known (or the user
+        // picks a place), so no map is offered for the wrong place.
+        if (DevicePrefs.isOperatorSetupDone(this)) vtm.attach(36.8669, 42.9900, 11.0)
+        else vtm.attach(WORLD_VIEW_LAT, WORLD_VIEW_LNG, WORLD_VIEW_ZOOM)
         mapBackend = vtm
         mapDownloadCard = MapDownloadCard(
             context = this,
             root = findViewById(R.id.rootContainer),
             store = regionMaps,
             getCenter = { mapBackend?.getCenterLatLng() },
+            getZoom = { mapBackend?.getZoom() },
             shouldHide = { mapStyleMode == MapStyleMode.SATELLITE || activeNavRoute != null },
             isDark = { isDarkMapUi() },
-            ensureNotificationPermission = ::ensureNotificationPermissionForDownloads
+            ensureNotificationPermission = ::ensureNotificationPermissionForDownloads,
+            themedDialogBuilder = ::themedDialogBuilder,
+            showThemedDialog = { dlg, destructive -> showThemedDialog(dlg, destructive) }
         )
         mapDownloadCard?.refresh()
         checkForMapUpdates()
@@ -1016,10 +1046,47 @@ class MainActivity : AppCompatActivity() {
         if (!DevicePrefs.isOperatorSetupDone(this)) {
             window.decorView.post {
                 if (!isFinishing && !isDestroyed && !DevicePrefs.isOperatorSetupDone(this)) {
-                    showFirstInstallOperatorDialog()
+                    startFirstStart()
                 }
             }
         }
+    }
+
+    /**
+     * First start, in this order: location (one line on why) -> Field Operator Stamp -> the map
+     * moves to where the user is and the download card offers the map for that place. Without
+     * location the map stays on the world overview and the user picks the place.
+     */
+    private fun startFirstStart() {
+        if (hasLocationPermission()) {
+            continueFirstStart(locationAllowed = true)
+            return
+        }
+        showThemedDialog(
+            themedDialogBuilder(AppStrings.firstLocationTitle(this))
+                .setMessage(AppStrings.firstLocationMsg(this))
+                .setCancelable(false)
+                .setPositiveButton(AppStrings.continueBtn(this)) { _, _ ->
+                    firstStartAskingLocation = true
+                    locPermLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                }
+                .create()
+        )
+    }
+
+    private fun continueFirstStart(locationAllowed: Boolean) {
+        if (isFinishing || isDestroyed) return
+        if (locationAllowed) startLiveGpsUpdates()
+        showFirstInstallOperatorDialog(onClosed = {
+            if (!locationAllowed || isFinishing || isDestroyed) return@showFirstInstallOperatorDialog
+            val loc = currentLocation
+            if (loc != null) {
+                mapBackend?.setCamera(loc.latitude, loc.longitude, FIRST_START_ZOOM, animate = true)
+            } else {
+                firstStartMoveToFix = true
+                ensureLocationServiceOn()
+            }
+        })
     }
 
     internal fun themedDialogBuilder(title: String): AlertDialog.Builder {
@@ -1035,7 +1102,7 @@ class MainActivity : AppCompatActivity() {
         return dlg
     }
 
-    private fun showFirstInstallOperatorDialog() {
+    private fun showFirstInstallOperatorDialog(onClosed: (() -> Unit)? = null) {
         val p = currentPalette()
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1160,6 +1227,8 @@ class MainActivity : AppCompatActivity() {
             }
             etName.requestFocus()
         }
+        // Saved or skipped (the dialog can't be cancelled otherwise).
+        if (onClosed != null) dlg.setOnDismissListener { onClosed() }
         dlg.show()
     }
 
@@ -1968,9 +2037,13 @@ class MainActivity : AppCompatActivity() {
             val lines = updates.joinToString("\n") { e ->
                 "• " + AppStrings.regionName(this, e.id, e.name) + " · " + MapDates.display(e.date) + " · " + regionMaps.formatSize(e.bytes)
             }
+            val total = updates.sumOf { it.bytes }
+            val wifiNote = if (total > MapDownloadConfirm.BIG_BYTES && !MapDownloadConfirm.isOnWifi(this)) {
+                "\n\n" + AppStrings.mapNotOnWifi(this)
+            } else ""
             showThemedDialog(
                 themedDialogBuilder(AppStrings.mapUpdatesTitle(this))
-                    .setMessage(AppStrings.mapUpdatesMsg(this, lines))
+                    .setMessage(AppStrings.mapUpdatesMsg(this, lines) + wifiNote)
                     .setPositiveButton(AppStrings.mapUpdateBtn(this)) { _, _ ->
                         ensureNotificationPermissionForDownloads()
                         updates.forEach { regionMaps.download(it) }

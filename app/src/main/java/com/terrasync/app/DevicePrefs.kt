@@ -311,9 +311,12 @@ object DevicePrefs {
     fun isContoursEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_CONTOURS, false)
     fun setContoursEnabled(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean(KEY_CONTOURS, v).apply()
 
-    /** Test setting: skip pin dots fully hidden under another dot when zoomed far out (off by default). */
-    fun isSkipHiddenDots(ctx: Context): Boolean = prefs(ctx).getBoolean("test_skip_hidden_dots", false)
-    fun setSkipHiddenDots(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("test_skip_hidden_dots", v).apply()
+    /**
+     * Test setting: draw the prepared copy of a region (simplified shapes when zoomed out, see
+     * maps.yml) with areas in one pass. Off by default.
+     */
+    fun isPreparedMapTest(ctx: Context): Boolean = prefs(ctx).getBoolean("test_prepared_map", false)
+    fun setPreparedMapTest(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("test_prepared_map", v).apply()
 
     fun getAppLanguage(ctx: Context): AppLanguage =
         AppLanguage.fromId(prefs(ctx).getString(KEY_APP_LANGUAGE, AppLanguage.ENGLISH.id))

@@ -156,26 +156,17 @@ class VtmGpuPinLayer(
     }
 
     /**
-     * Called when the map turns: once the bearing moves to another 15° step, the draw order is
-     * sorted again off the main thread so pins lower on the screen stay on top.
+     * Dots completely hidden under another dot are not drawn when zoomed far out (Rust only).
+     * Web-Mercator size of one screen pixel at the current quarter zoom step while dots show; else 0.
      */
-    /** Test setting: skip dots completely hidden under another dot when zoomed far out (Rust only). */
-    @Volatile private var skipHiddenDots = false
-    /** Web-Mercator size of one screen pixel at the current quarter zoom step, when skipping; else 0. */
     @Volatile private var cullCell = 0.0
 
-    fun setSkipHiddenDots(on: Boolean) {
-        if (skipHiddenDots == on) return
-        skipHiddenDots = on
-        if (!on) updateCullCell(0.0)
-    }
-
     /**
-     * Camera zoom changed (main thread). With the test setting on and dots showing, the pins are
-     * rebuilt for every quarter zoom step so the hidden ones match what is on screen.
+     * Camera zoom changed (main thread). While dots show, the pins are rebuilt for every quarter
+     * zoom step so the hidden ones match what is on screen.
      */
     fun onZoomChanged(scale: Double, latitude: Double) {
-        if (!skipHiddenDots || !useRust) return
+        if (!useRust) return
         val worldScale = Tile.SIZE.toDouble() * scale
         val metersPerPx = 40075016.686 * kotlin.math.cos(Math.toRadians(latitude)) / worldScale
         val dots = metersPerPx * density * SCALE_BAR_DP >= DOTS_FROM_METERS
@@ -198,6 +189,10 @@ class VtmGpuPinLayer(
         }.onFailure { bearingBuildQueued.set(false) }
     }
 
+    /**
+     * Called when the map turns: once the bearing moves to another 15° step, the draw order is
+     * sorted again off the main thread so pins lower on the screen stay on top.
+     */
     fun onBearingChanged(bearingDeg: Float) {
         val bucket = bucketFor(bearingDeg)
         if (bucket == orderBucket) return

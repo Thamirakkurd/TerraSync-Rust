@@ -552,13 +552,54 @@ object AppStrings {
     )
     fun noMapsSummary(ctx: Context) = tr(ctx, "No map downloaded yet", "هێشتا هیچ نەخشەیەک دانەگیراوە", "هێشتا چ نەخشە نەهاتینە داگرتن", "لم يتم تنزيل أي خريطة بعد")
 
-    fun skipHiddenDotsTitle(ctx: Context) = tr(ctx, "Skip hidden pin dots (test)", "پشتگوێخستنی خاڵە شاراوەکان (تاقیکردنەوە)", "هێلانا خالێن ڤەشارتی (تاقیکرن)", "تخطي النقاط المخفية (تجربة)")
-    fun skipHiddenDotsSub(ctx: Context) = tr(
+    // Big downloads and the first start
+    fun mapBigDownloadTitle(ctx: Context, name: String, size: String) = tr(
+        ctx, "Download $name ($size)?", "داگرتنی $name ($size)؟", "داگرتنا $name ($size)؟", "تنزيل $name ($size)؟"
+    )
+    fun mapNotOnWifi(ctx: Context) = tr(
         ctx,
-        "For the speed test only. When zoomed far out, dots completely covered by another dot are not drawn.",
-        "تەنها بۆ تاقیکردنەوەی خێرایی. کاتێک نەخشە زۆر دوورە، ئەو خاڵانەی بە تەواوی لەژێر خاڵێکی تردان ناکێشرێن.",
-        "تەنێ بو تاقیکرنا لەزاتیێ. دەمێ نەخشە گەلەک دوورە، ئەو خالێن ب تەمامی د بن خالەکا دی دا نائێنە کێشان.",
-        "لاختبار السرعة فقط. عند التصغير الشديد، لا تُرسم النقاط المغطاة بالكامل بنقطة أخرى."
+        "You are not on Wi-Fi. This download uses mobile data.",
+        "تۆ لەسەر Wi-Fi نیت. ئەم داگرتنە داتای مۆبایل بەکاردەهێنێت.",
+        "تو ل سەر Wi-Fi نینی. ئەڤ داگرتنە داتایێن مۆبایلێ ب کار دئینیت.",
+        "أنت غير متصل بشبكة Wi-Fi. سيستخدم هذا التنزيل بيانات الهاتف."
+    )
+    fun firstLocationTitle(ctx: Context) = tr(ctx, "Your location", "شوێنی تۆ", "جهێ تە", "موقعك")
+    fun firstLocationMsg(ctx: Context) = tr(
+        ctx,
+        "TerraSync uses your location to show the map where you are and offer the right map to download.",
+        "TerraSync شوێنی تۆ بەکاردەهێنێت بۆ پیشاندانی نەخشە لەو شوێنەی تێیدایت و پێشنیارکردنی نەخشەی گونجاو بۆ داگرتن.",
+        "TerraSync جهێ تە ب کار دئینیت دا نەخشێ ل وی جهێ تو لێ نیشان بدەت و نەخشەیا دروست بو داگرتنێ پێشنیار بکەت.",
+        "يستخدم TerraSync موقعك لعرض الخريطة حيث أنت واقتراح الخريطة المناسبة للتنزيل."
+    )
+    fun continueBtn(ctx: Context) = tr(ctx, "Continue", "بەردەوامبوون", "بەردەوامبوون", "متابعة")
+
+    // Prepared map test (Settings > Map)
+    fun preparedMapTitle(ctx: Context) = tr(ctx, "Prepared map (test)", "نەخشەی ئامادەکراو (تاقیکردنەوە)", "نەخشەیا ئامادەکری (تاقیکرن)", "خريطة مُجهّزة (تجربة)")
+    fun preparedMapSub(ctx: Context) = tr(
+        ctx,
+        "For the speed test only. Uses a lighter copy of the Kurdistan map (simpler shapes when zoomed out) and draws areas in one pass.",
+        "تەنها بۆ تاقیکردنەوەی خێرایی. کۆپییەکی سووکتری نەخشەی کوردستان بەکاردەهێنێت (شێوەی سادەتر کاتێک نەخشە دوورە) و ناوچەکان بە یەک جار دەکێشێت.",
+        "تەنێ بو تاقیکرنا لەزاتیێ. کۆپیەکا سڤکتر یا نەخشەیا کوردستانێ ب کار دئینیت (شێوەیێن سادەتر دەمێ نەخشە دوورە) و دەڤەران ب ئێک جار دکێشیت.",
+        "لاختبار السرعة فقط. تستخدم نسخة أخف من خريطة كردستان (أشكال أبسط عند التصغير) وترسم المساحات دفعة واحدة."
+    )
+    fun preparedMapNeedsRegion(ctx: Context) = tr(
+        ctx, "Needs the Kurdistan map: download it first.", "پێویستی بە نەخشەی کوردستانە: سەرەتا دایبگرە.",
+        "پێدڤی ب نەخشەیا کوردستانێ هەیە: پێشی داگرە.", "تحتاج خريطة كردستان: نزّلها أولاً."
+    )
+    fun preparedMapWillDownload(ctx: Context, size: String) = tr(
+        ctx, "Turning it on downloads the test map ($size).", "هەڵکردنی نەخشەی تاقیکردنەوە دادەگرێت ($size).",
+        "ڤەکرنا وێ نەخشەیا تاقیکرنێ دادگریت ($size).", "تشغيله ينزّل خريطة الاختبار ($size)."
+    )
+    fun preparedMapDownloading(ctx: Context, pct: Int) = tr(
+        ctx, "Downloading the test map… $pct%", "داگرتنی نەخشەی تاقیکردنەوە… $pct%", "داگرتنا نەخشەیا تاقیکرنێ… $pct%", "جارٍ تنزيل خريطة الاختبار… $pct%"
+    )
+    fun preparedMapReady(ctx: Context, date: String, size: String) = tr(
+        ctx, "Test map ready · $date · $size", "نەخشەی تاقیکردنەوە ئامادەیە · $date · $size",
+        "نەخشەیا تاقیکرنێ ئامادەیە · $date · $size", "خريطة الاختبار جاهزة · $date · $size"
+    )
+    fun preparedMapNoList(ctx: Context) = tr(
+        ctx, "Connect to the internet to get the test map.", "پەیوەندی بە ئینتەرنێتەوە بکە بۆ وەرگرتنی نەخشەی تاقیکردنەوە.",
+        "خۆ ب ئینتەرنێتێ ڤە گرێ بدە دا نەخشەیا تاقیکرنێ وەرگری.", "اتصل بالإنترنت للحصول على خريطة الاختبار."
     )
 
     // Dispatch Teams Dialog

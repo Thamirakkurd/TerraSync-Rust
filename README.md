@@ -11,7 +11,7 @@ Built to keep maps responsive at 60 FPS with tens of thousands of field markers 
 ### Rust Spatial Core & High-Density Mapping
 * **On-Device MVT v2 Engine (`rust-core`):** Generates Mapbox Vector Tiles for pins and tracks in sub-millisecond time via JNI (`cargo-ndk`, `arm64-v8a`).
 * **Zoom-Scaled Teardrop Pins:** High-contrast status markers (**Done**, **Pending**, **Issue**) with smooth zoom scaling, optional dense-pin clustering, and Arabic/Kurdish label shaping.
-* **Offline Maps & Routing:** Offline-only Mapsforge `.map` maps downloaded by region (Kurdistan, Iraq) or country, Organic Maps style, with monthly updates (Day/Night), satellite, contour overlays, distance ruler, multi-stop route optimization, and offline road routing.
+* **Offline Maps & Routing:** Offline-only Mapsforge `.map` maps downloaded by region (Kurdistan, Iraq) or country, Organic Maps style, with a built-in world overview when zoomed out, with monthly updates (Day/Night), satellite, contour overlays, distance ruler, multi-stop route optimization, and offline road routing.
 * **Android Auto:** Companion car interface for field navigation and nearest-point guidance.
 
 ### Streaming Spreadsheet & KML/KMZ Importer

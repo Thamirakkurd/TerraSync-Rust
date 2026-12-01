@@ -303,7 +303,7 @@ class PerformanceTestController(
             append('\n')
             append("${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}\n")
             append("App ${appVersion()} · Map: ${host.perfMapMode()}\n")
-            append("Skip hidden dots: ${if (DevicePrefs.isSkipHiddenDots(activity)) "on" else "off"}")
+            append("Prepared map (test): ${if (DevicePrefs.isPreparedMapTest(activity)) "on" else "off"}")
         }
 
         showThemedDialog(
