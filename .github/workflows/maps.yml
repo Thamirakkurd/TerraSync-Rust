@@ -156,10 +156,13 @@ jobs:
             # makes v5 files, like the map server's files the app was tested with.
             # label-position + polylabel: each area stores one icon/name position (the middle
             # of the whole area), so an area cut into several tiles still shows one icon.
+            # scripts/tag-mapping.xml: the writer's default list of kept tags, with mosques
+            # (places of worship) from zoom 15 and also on areas.
             java -Xmx5g -cp "$CP" org.openstreetmap.osmosis.core.Osmosis \
               --rb file="work/region-$id.osm.pbf" \
               --mw file="out/$id-$MAP_DATE.map" type=hd threads=4 bbox="$BBOX" \
                 preferred-languages=en,ku,ckb,ar tag-values=true label-position=true polylabel=true \
+                tag-conf-file=scripts/tag-mapping.xml \
                 comment="TerraSync $id, OpenStreetMap data $DATA_DATE"
           done
           # Test copy of Kurdistan for the in-app "Prepared map (test)" switch: zoom 12-13 get
@@ -169,6 +172,7 @@ jobs:
             --rb file="work/region-kurdistan.osm.pbf" \
             --mw file="out/kurdistan-prepared-$MAP_DATE.map" type=hd threads=4 bbox="$BBOX" \
               preferred-languages=en,ku,ckb,ar tag-values=true label-position=true polylabel=true \
+              tag-conf-file=scripts/tag-mapping.xml \
               zoom-interval-conf=5,0,7,10,8,11,12,12,13,14,14,21 \
               comment="TerraSync kurdistan (prepared test copy), OpenStreetMap data $DATA_DATE"
           ls -lh out
