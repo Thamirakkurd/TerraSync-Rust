@@ -173,6 +173,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pinCardController: PinCardSheetController
     private lateinit var placeDialogController: PlaceAndPinDialogController
     private lateinit var searchController: SearchController
+    private lateinit var placeSearch: PlaceSearchController
     private lateinit var folderActionsController: FolderActionsController
     private lateinit var bookmarksPageController: BookmarksPageController
     private lateinit var pinsListController: PinsListController
@@ -565,6 +566,8 @@ class MainActivity : AppCompatActivity() {
                             bottomDock.translationY = 0f
                             UiAnimations.fadeShow(bottomDock, 165L)
                         }
+                        // Category search: closing a place card goes back to its list.
+                        if (::placeSearch.isInitialized) placeSearch.onSheetHidden(activeNavRoute != null)
                     } else if ((newState == BottomSheetBehavior.STATE_COLLAPSED || newState == BottomSheetBehavior.STATE_EXPANDED) &&
                         !isRulerMode && !isLassoMode && activeNavRoute == null
                     ) {
@@ -632,6 +635,7 @@ class MainActivity : AppCompatActivity() {
             applyLassoButtonVisibility = ::applyLassoButtonVisibility,
             applyZoomButtonsVisibility = ::applyZoomButtonsVisibility,
             dismissToolsForNav = {
+                if (::placeSearch.isInitialized) placeSearch.exit()
                 if (isFullScreenMapMode) setFullScreenMapMode(false, animate = false)
                 if (isLassoMode) toggleLassoMode(false)
                 if (isRulerMode) toggleRulerMode(false)
@@ -778,7 +782,32 @@ class MainActivity : AppCompatActivity() {
             selectCoordinateOnMap = { latLng, explicitTitle, fallbackSub, zoomTo ->
                 selectCoordinateOnMap(latLng, explicitTitle, fallbackSub, zoomTo)
             },
-            getMapCenter = { mapBackend?.getCenterLatLng()?.let { LatLng(it.first, it.second) } }
+            getMapCenter = { mapBackend?.getCenterLatLng()?.let { LatLng(it.first, it.second) } },
+            onCategoryChosen = { cat -> placeSearch.show(cat) }
+        )
+
+        placeSearch = PlaceSearchController(
+            activity = this,
+            sheetContent = sheetContent,
+            dp = ::dp,
+            currentPalette = ::currentPalette,
+            getMapBackend = { mapBackend },
+            getCurrentLocation = { currentLocation },
+            getTravelMode = { travelMode },
+            clearSheetStickyHeader = ::clearSheetStickyHeader,
+            showInScreenSheet = { peekDp, inPlace, expandToFit -> showInScreenSheet(peekDp, inPlace, expandToFit) },
+            hideInScreenSheet = ::hideInScreenSheet,
+            openRoutePreview = { lat, lng, title, mode -> openRoutePreview(lat, lng, title, mode) },
+            selectCoordinateOnMap = { latLng, explicitTitle, fallbackSub, zoomTo ->
+                selectCoordinateOnMap(latLng, explicitTitle, fallbackSub, zoomTo)
+            },
+            openOfflineMaps = {
+                activeOpenNavTab = 2
+                syncNavDockPills()
+                openFullPage(::buildSettingsPage)
+                openSettingsSection(SettingsSection.OFFLINE_CACHE)
+            },
+            isActivityAlive = { !isFinishing && !isDestroyed }
         )
 
         folderActionsController = FolderActionsController(
@@ -1008,6 +1037,7 @@ class MainActivity : AppCompatActivity() {
                         mapToolsController.clearLassoSelection()
                     }
                 },
+                onPlaceMarkerTapped = { place -> if (::placeSearch.isInitialized) placeSearch.onMarkerTapped(place) },
                 onUserMovedMap = {
                     // The user is choosing a place: the first fix no longer moves the map there.
                     firstStartMoveToFix = false

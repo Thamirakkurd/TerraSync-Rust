@@ -23,6 +23,11 @@ interface MapBackend {
     fun invalidatePinStyle() {}
     fun reloadOfflineMap() {}
     fun zoomToBounds(minLat: Double, maxLat: Double, minLng: Double, maxLng: Double) {}
+    /** Category search results on the map (null: none), with the name each shows. */
+    fun setPlaceMarkers(places: List<PlacesIndex.Place>?, names: List<String>?) {}
+    /** Fits the box into the part of the map above a bottom sheet of [bottomInsetPx]. */
+    fun fitBoundsAboveInset(minLat: Double, maxLat: Double, minLng: Double, maxLng: Double, bottomInsetPx: Int) =
+        zoomToBounds(minLat, maxLat, minLng, maxLng)
     fun fromScreenPoint(x: Float, y: Float): Pair<Double, Double>? = null
     fun toScreenPoint(lat: Double, lng: Double): Pair<Float, Float>? = null
     fun zoomBy(delta: Double)

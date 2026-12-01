@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Category icon (search chips, place markers), from the map's transport/fuel.svg icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="580"
+    android:viewportHeight="580">
+    <group android:translateX="0" android:translateY="0">
+        <path
+            android:fillColor="#FF262422"
+            android:fillType="nonZero"
+            android:pathData="M 479 50.900391 L 258 51 C 247 50.7 236 59 236 72 L 236 95 C 221 93 206 97 192 137 C 192 160 193 183 193 206 C 169 303 122 359 88 441 C 72 524 181 562 215 478 C 219 386 215 290 216 196 L 236 196 L 236 495 L 259 495 L 259 529 L 474 529 L 474 496 L 494 496 L 494 67.900391 C 494 58.800391 489 50.900391 479 50.900391 z M 295 98 L 435 98 C 442 98 448 101 448 112 L 448 223 C 448 230 444 236 436 236 L 295 235 C 287 235 280 229 280 220 L 280 111 C 280 103 286 98 295 98 z M 196 279 C 198 343 199 408 193 470 C 172 530 105 511 108 454 C 137 394 174 321 196 279 z " />
+    </group>
+</vector>

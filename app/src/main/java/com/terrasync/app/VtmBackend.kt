@@ -71,7 +71,9 @@ class VtmBackend(
     private val onMapLongPressed: (Double, Double) -> Unit,
     private val onCameraChanged: (Double) -> Unit,
     /** Called once per touch when the user drags, pinches or rotates the map (ends GPS follow). */
-    private val onUserMovedMap: () -> Unit = {}
+    private val onUserMovedMap: () -> Unit = {},
+    /** A category search result (restaurant, fuel, ...) was tapped on the map. */
+    private val onPlaceMarkerTapped: (PlacesIndex.Place) -> Unit = {}
 ) : MapBackend {
 
 
@@ -97,6 +99,7 @@ class VtmBackend(
     private var overlayLayer: VtmOverlayLayer? = null
     private var pinLayer: VtmGpuPinLayer? = null
     private var pinLabels: VtmPinLabelLayer? = null
+    private var placeMarkers: VtmPlaceMarkerLayer? = null
     private var teamLayer: VtmTeamLayer? = null
     private var frameProbe: VtmFrameProbe? = null
     private var lastTeam: List<TeamMemberPosition> = emptyList()
@@ -180,6 +183,7 @@ class VtmBackend(
         val pins = VtmGpuPinLayer(context, vtmMap, density)
         val routeLines = VtmLineLayer(vtmMap, density)
         val labels = VtmPinLabelLayer(context, vtmMap, density, isDarkTheme)
+        val places = VtmPlaceMarkerLayer(context, vtmMap, density, isDarkTheme)
         val overlays = VtmOverlayLayer(vtmMap, density)
         val team = VtmTeamLayer(context, vtmMap, density, isDarkTheme)
         val routePill = ItemizedLayer(
@@ -190,6 +194,7 @@ class VtmBackend(
         pinLayer = pins
         routeLineLayer = routeLines
         pinLabels = labels
+        placeMarkers = places
         overlayLayer = overlays
         routePillLayer = routePill
         teamLayer = team
@@ -197,6 +202,7 @@ class VtmBackend(
         vtmMap.layers().add(pins)
         vtmMap.layers().add(routeLines)
         vtmMap.layers().add(labels.layer)
+        vtmMap.layers().add(places.layer)
         vtmMap.layers().add(team.layer)
         vtmMap.layers().add(routePill)
         vtmMap.layers().add(overlays)
@@ -245,6 +251,13 @@ class VtmBackend(
                         overlayLayer?.setTappedPoint(null, null)
                         AppExecutors.postMain {
                             if (!isDestroyed) onPinTapped(hit)
+                        }
+                        return true
+                    }
+                    val place = placeMarkers?.hitTest(e.x, e.y)
+                    if (place != null) {
+                        AppExecutors.postMain {
+                            if (!isDestroyed) onPlaceMarkerTapped(place)
                         }
                         return true
                     }
@@ -384,6 +397,7 @@ class VtmBackend(
         frameProbe = null
         pinLayer = null
         pinLabels = null
+        placeMarkers = null
     }
 
     override fun loadMapStyle() {
@@ -447,6 +461,7 @@ class VtmBackend(
 
     private fun refreshPinLabels() {
         if (isDestroyed) return
+        placeMarkers?.let { pm -> if (pm.isShowing) runCatching { pm.update() } }
         val labels = pinLabels ?: return
         runCatching {
             labels.update(
@@ -752,6 +767,31 @@ class VtmBackend(
         } else {
             m.animator().animateTo(CAMERA_ANIM_MS, pos, Easing.Type.SINE_INOUT)
         }
+    }
+
+    override fun setPlaceMarkers(places: List<PlacesIndex.Place>?, names: List<String>?) {
+        if (!AppExecutors.isMainThread()) {
+            AppExecutors.postMain { if (!isDestroyed) setPlaceMarkers(places, names) }
+            return
+        }
+        placeMarkers?.setPlaces(places, names)
+    }
+
+    override fun fitBoundsAboveInset(minLat: Double, maxLat: Double, minLng: Double, maxLng: Double, bottomInsetPx: Int) {
+        if (!AppExecutors.isMainThread()) {
+            AppExecutors.postMain { if (!isDestroyed) fitBoundsAboveInset(minLat, maxLat, minLng, maxLng, bottomInsetPx) }
+            return
+        }
+        val w = container.width.coerceAtLeast(300)
+        val h = (container.height - bottomInsetPx).coerceAtLeast(240)
+        val zoom = if (maxLat - minLat < 1e-5 && maxLng - minLng < 1e-5) {
+            16.0
+        } else {
+            val pos = MapPosition()
+            pos.setByBoundingBox(BoundingBox(minLat, minLng, maxLat, maxLng), (w * 0.8).toInt(), (h * 0.75).toInt())
+            (ln(pos.scale) / ln(2.0)).coerceIn(5.0, 16.5)
+        }
+        setCameraAboveInset((minLat + maxLat) / 2.0, (minLng + maxLng) / 2.0, zoom, bottomInsetPx, animate = true)
     }
 
     override fun zoomToBounds(minLat: Double, maxLat: Double, minLng: Double, maxLng: Double) {

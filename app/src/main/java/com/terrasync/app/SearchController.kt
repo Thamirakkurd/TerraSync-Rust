@@ -416,7 +416,9 @@ class SearchController(
     private val ensurePinVisibleOnMap: (PinItem) -> Unit,
     private val selectPinAndOpenCard: (PinItem, Boolean) -> Unit,
     private val selectCoordinateOnMap: (LatLng, String?, String, Double?) -> Unit,
-    private val getMapCenter: () -> LatLng?
+    private val getMapCenter: () -> LatLng?,
+    /** A category chip was tapped (Restaurants, Fuel, ...): show those places on the map. */
+    private val onCategoryChosen: (PlacesIndex.Category) -> Unit = {}
 ) {
 
     private var webSearchSeq = 0
@@ -688,6 +690,51 @@ class SearchController(
         searchBox.addView(btnClearQuery)
         body.addView(searchBox)
 
+        // Category chips (offline places of the downloaded maps), like Google Maps.
+        val chipScroll = android.widget.HorizontalScrollView(activity).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            clipToPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        val chipRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        PlacesIndex.Category.entries.forEachIndexed { idx, cat ->
+            chipRow.addView(MaterialButton(activity).apply {
+                text = AppStrings.categoryPlural(activity, cat)
+                textSize = 13.5f
+                setTypeface(null, Typeface.BOLD)
+                isAllCaps = false
+                setSingleLine(true)
+                insetTop = 0
+                insetBottom = 0
+                minWidth = 0
+                minimumWidth = 0
+                minHeight = 0
+                minimumHeight = 0
+                setPadding(dp(12), 0, dp(14), 0)
+                cornerRadius = dp(20)
+                icon = androidx.core.content.ContextCompat.getDrawable(activity, PlaceCategoryUi.iconRes(cat))
+                iconSize = dp(17)
+                iconPadding = dp(6)
+                iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
+                DesignSystem.applySecondaryTonalButton(this, p)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)).apply {
+                    if (idx < PlacesIndex.Category.entries.lastIndex) marginEnd = dp(8)
+                }
+                UiAnimations.attachSnappyPress(this)
+                setOnClickListener {
+                    hideSoftKeyboard()
+                    closeFullPage()
+                    onCategoryChosen(cat)
+                }
+            })
+        }
+        chipScroll.addView(chipRow)
+        body.addView(chipScroll)
+
         val btnRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(10), 0, dp(10))
@@ -719,7 +766,7 @@ class SearchController(
             setPadding(dp(12), 0, dp(12), 0)
             insetTop = 0
             insetBottom = 0
-            DesignSystem.applyPrimaryCtaButton(this, p)
+            DesignSystem.applySecondaryTonalButton(this, p)
             cornerRadius = dp(22)
             layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
             UiAnimations.attachSnappyPress(this)

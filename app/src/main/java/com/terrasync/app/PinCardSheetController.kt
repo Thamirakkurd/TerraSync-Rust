@@ -24,8 +24,8 @@ import java.util.Locale
 
 /**
  * Owns the pin card (bottom sheet): stacked-pin cycler, header (name, coordinates, folder),
- * pills (Navigate · Share · Edit · More), status buttons, the description as a small table
- * (copy icon per row),
+ * pills (Navigate · Share · Edit · More), status buttons, the description in one box
+ * (selectable, one copy icon),
  * the last 3 edits (See all → Edit History), and the 5 s undo bar.
  */
 class PinCardSheetController(
@@ -175,8 +175,9 @@ class PinCardSheetController(
         val isOwner = repository.isLayerOwner(layer)
         val coordsText = CoordinateText.format(pin.lat, pin.lng)
         val speedUnit = DevicePrefs.getSpeedUnit(activity)
+        // Just "3.4 km": "away" made the line wrap.
         val distText = getCurrentLocation()?.let {
-            AppStrings.distanceAway(activity, formatDistanceShort(RoutingEngine.haversineMeters(it.latitude, it.longitude, pin.lat, pin.lng), speedUnit))
+            formatDistanceShort(RoutingEngine.haversineMeters(it.latitude, it.longitude, pin.lat, pin.lng), speedUnit)
         }
         var localSent = DevicePrefs.isPinLocalSent(activity, pin.id)
 
@@ -199,23 +200,40 @@ class PinCardSheetController(
                 marginEnd = dp(4)
             }
         }
+        // The full name, split like the map labels: first code big, the rest under it.
+        val (nameTop, nameRest) = PinText.labelLines(pin.name)
+        val copyName = View.OnLongClickListener { v ->
+            UiAnimations.hapticLongPress(v)
+            copyToClipboard(AppStrings.nameLabel(activity), pin.name)
+            true
+        }
         titleCol.addView(TextView(activity).apply {
-            text = pin.name
+            text = nameTop
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-            setOnLongClickListener { v ->
-                UiAnimations.hapticLongPress(v)
-                copyToClipboard(AppStrings.nameLabel(activity), pin.name)
-                true
-            }
+            setOnLongClickListener(copyName)
             textSize = 19.5f
             letterSpacing = -0.01f
             setLineSpacing(0f, 1.12f)
             setTextColor(txtPrimary)
             setTypeface(null, Typeface.BOLD)
-            maxLines = 2
+            maxLines = 3
             ellipsize = TextUtils.TruncateAt.END
         })
+        if (nameRest != null) {
+            titleCol.addView(TextView(activity).apply {
+                text = nameRest
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                setOnLongClickListener(copyName)
+                textSize = 15f
+                setTextColor(txtPrimary)
+                setTypeface(null, Typeface.BOLD)
+                DesignSystem.applyTabularNumerals(this)
+                maxLines = 3
+                setPadding(0, dp(1), 0, 0)
+            })
+        }
         titleCol.addView(CardKit.coordinatesLine(activity, p, pin.lat, pin.lng) {
             copyToClipboard(AppStrings.coordinatesWord(activity), coordsText)
         })
@@ -435,17 +453,50 @@ class PinCardSheetController(
             ))
         }
 
-        // 4. Description as a small table: "Zone: ZoneDuhok 5" → label "Zone", value "ZoneDuhok 5".
-        //    Each row's copy icon copies only the value. (Name, coordinates and folder are in the header.)
-        val descRows = PinText.descriptionRows(pin.description)
-        if (descRows.isNotEmpty()) {
-            val descCard = CardKit.detailsCard(activity, p)
-            for ((label, value) in descRows) {
-                CardKit.addDetailRow(descCard, p, label.orEmpty(), value) {
-                    copyToClipboard(label ?: AppStrings.descriptionLabel(activity), value)
+        // 4. Description: one box with the text exactly as written (press and hold to select
+        //    part of it; the copy icon copies all of it).
+        if (pin.description.isNotBlank()) {
+            val descBox = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.TOP
+                setPadding(dp(14), dp(12), dp(4), dp(12))
+                background = GradientDrawable().apply {
+                    setColor(p.cardSurface)
+                    cornerRadius = dp(18).toFloat()
                 }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(12) }
             }
-            sheetContent.addView(descCard)
+            descBox.addView(TextView(activity).apply {
+                text = pin.description.trim()
+                textSize = 14.5f
+                setLineSpacing(dp(3).toFloat(), 1.0f)
+                setTextColor(p.textBody)
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                setTextIsSelectable(true)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    topMargin = dp(2)
+                    marginEnd = dp(4)
+                }
+            })
+            descBox.addView(ImageButton(activity).apply {
+                setImageResource(R.drawable.ic_copy)
+                setColorFilter(p.iconMuted)
+                contentDescription = "${AppStrings.copyWord(activity)} ${AppStrings.descriptionLabel(activity)}"
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+                UiAnimations.applyRowRipple(activity, this, p.isDark)
+                UiAnimations.attachSnappyPress(this, 0.9f)
+                setOnClickListener {
+                    UiAnimations.hapticTick(this)
+                    copyToClipboard(AppStrings.descriptionLabel(activity), pin.description.trim())
+                }
+            })
+            sheetContent.addView(descBox)
         }
 
         // 5. Edit log: the last 3 edits; "See all" opens Edit History for this pin (Select & delete there)

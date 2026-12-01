@@ -49,24 +49,4 @@ object PinText {
         if (first.isEmpty() || rest.isEmpty()) return n to null
         return first to rest
     }
-
-    private val KEY_VALUE = Regex("""^([^:/]{1,32}?)\s*:\s*(.+)$""")
-
-    /**
-     * Description lines for the pin card: "Key: Value" lines become (Key, Value) rows,
-     * other lines stay as text (label null). "Zone: ZoneDuhok 5" → ("Zone", "ZoneDuhok 5").
-     * Links ("https://…") and times ("10:28") are not split.
-     */
-    fun descriptionRows(description: String): List<Pair<String?, String>> =
-        description.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { line ->
-            val m = KEY_VALUE.find(line)
-            val key = m?.groupValues?.get(1)?.trim().orEmpty()
-            val value = m?.groupValues?.get(2)?.trim().orEmpty()
-            val isTime = key.lastOrNull()?.isDigit() == true && value.firstOrNull()?.isDigit() == true
-            if (m != null && key.any { it.isLetter() } && value.isNotEmpty() && !value.startsWith("//") && !isTime) {
-                key to value
-            } else {
-                null to line
-            }
-        }
 }

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Category icon (search chips, place markers), from the map's health/pharmacy.svg icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="580"
+    android:viewportHeight="580">
+    <group android:translateX="0" android:translateY="0">
+        <path
+            android:fillColor="#FF262422"
+            android:fillType="nonZero"
+            android:pathData="m 231,218 -82,0 c 0,44.33333 0,88.66667 0,133 l 82,0 0,82 132,0 0,-82 82,0 0,-133 -82,0 0,-81 c -44,0 -88,0 -132,0 z" />
+        <path
+            android:fillColor="#FF262422"
+            android:fillType="nonZero"
+            android:pathData="m 101,481.6 393,0 0,-393 -393,-0.3 c 0,131.1 0,262.2 0,393.3 z m 372,-372 0,351 -351,0 0,-351 z" />
+    </group>
+</vector>

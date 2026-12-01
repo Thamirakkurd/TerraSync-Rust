@@ -17,7 +17,7 @@ import com.google.android.material.button.MaterialButton
 /**
  * Shared parts of the pin card and the place card (the app's design language):
  * a row of pills (dark main action, light grey others, round "more" button),
- * section titles, and detail rows with a copy icon on each row.
+ * section titles, rounded cards, the coordinates line and note boxes.
  */
 object CardKit {
 
@@ -114,77 +114,9 @@ object CardKit {
         return row
     }
 
-    /** Rounded card that holds detail rows. */
+    /** Rounded card that holds rows (edit log, search results). */
     fun detailsCard(ctx: Context, p: ThemePalette): LinearLayout =
         DesignSystem.createGroupedCard(ctx, p, radiusDp = 18f, paddingHDp = 0, paddingVDp = 2, bottomMarginDp = 12)
-
-    /**
-     * One detail row: label on top, value under it, copy icon on the right.
-     * Long values (descriptions) wrap; [onCopy] null hides the copy icon.
-     */
-    fun addDetailRow(
-        card: LinearLayout,
-        p: ThemePalette,
-        label: String,
-        value: String,
-        valueColor: Int? = null,
-        ltr: Boolean = false,
-        onCopy: (() -> Unit)?
-    ) {
-        val ctx = card.context
-        if (card.childCount > 0) {
-            card.addView(DesignSystem.createHairlineDivider(ctx, p, insetStartDp = 14, insetEndDp = 14))
-        }
-        val row = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(ctx, 54)
-            setPadding(dp(ctx, 14), dp(ctx, 9), dp(ctx, 6), dp(ctx, 9))
-        }
-        val col = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(ctx, 6)
-            }
-        }
-        if (label.isNotBlank()) {
-            col.addView(TextView(ctx).apply {
-                text = label
-                textSize = 12f
-                setTextColor(p.textSecondary)
-                textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-            })
-        }
-        col.addView(TextView(ctx).apply {
-            text = value
-            textSize = 14.5f
-            setTextColor(valueColor ?: p.textPrimary)
-            setLineSpacing(dp(ctx, 2).toFloat(), 1.0f)
-            textDirection = if (ltr) View.TEXT_DIRECTION_LTR else View.TEXT_DIRECTION_FIRST_STRONG
-            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-            DesignSystem.applyTabularNumerals(this)
-            setPadding(0, dp(ctx, 2), 0, 0)
-        })
-        row.addView(col)
-        if (onCopy != null) {
-            row.addView(ImageButton(ctx).apply {
-                setImageResource(R.drawable.ic_copy)
-                setColorFilter(p.iconMuted)
-                contentDescription = "${AppStrings.copyWord(ctx)} ${label.ifBlank { value.take(24) }}"
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                setPadding(dp(ctx, 10), dp(ctx, 10), dp(ctx, 10), dp(ctx, 10))
-                layoutParams = LinearLayout.LayoutParams(dp(ctx, 40), dp(ctx, 40))
-                UiAnimations.applyRowRipple(ctx, this, p.isDark)
-                UiAnimations.attachSnappyPress(this, 0.9f)
-                setOnClickListener {
-                    UiAnimations.hapticTick(this)
-                    onCopy()
-                }
-            })
-        }
-        card.addView(row)
-    }
 
     /** Status-coloured round badge with the pin glyph (the "icon circle" of the cards). */
     fun iconCircle(ctx: Context, p: ThemePalette, bg: Int, glyph: Int, sizeDp: Int = 52): FrameLayout =

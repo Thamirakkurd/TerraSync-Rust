@@ -621,6 +621,7 @@ class OfflineRoutingAndStoreRobolectricTest {
               {"id":"kurdistan","name":"Kurdistan","country":"Iraq","url":"https://x/k.map","bytes":3000000,
                "date":"2026-12-01","sha256":"ab","bbox":[42,34,47,38],"version":"202612010930",
                "roads":{"file":"roads-kurdistan.tsr","url":"https://x/r.tsr","bytes":1000000,"sha256":"cd"},
+               "places":{"file":"places-kurdistan.tsv.gz","url":"https://x/p.tsv.gz","bytes":500000,"sha256":"ef"},
                "outline":{"type":"MultiPolygon","coordinates":[[[[42,34],[47,34],[47,38],[42,38],[42,34]],
                                                                  [[43,35],[44,35],[44,36],[43,36],[43,35]]]]}},
               {"id":"iraq","name":"Iraq","country":"Iraq","url":"https://x/i.map","bytes":5000000,
@@ -638,8 +639,11 @@ class OfflineRoutingAndStoreRobolectricTest {
         // A region's roads come with it: one download of map + roads.
         assertEquals("202612010930", entries[0].version)
         assertEquals("https://x/r.tsr", entries[0].roads?.url)
-        assertEquals(4_000_000L, entries[0].totalBytes)
+        // ... and its places file (category search), in the same download.
+        assertEquals("https://x/p.tsv.gz", entries[0].places?.url)
+        assertEquals(4_500_000L, entries[0].totalBytes)
         assertNull(entries[1].roads)
+        assertNull(entries[1].places)
         assertEquals(5_000_000L, entries[1].totalBytes)
         val kurdistan = entries[0]
         assertTrue(kurdistan.isRegion)

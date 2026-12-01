@@ -651,17 +651,29 @@ class TerraSyncCoreStressTest {
     }
 
     @Test
-    fun pinDescriptionBecomesRows() {
-        val rows = PinText.descriptionRows(
-            "Zone: ZoneDuhok 5\nFeeder: Duhok - Shakhke - 132 kV - F 508\n\nTransformer: TDU_2786\nchecked at 10:28\nhttps://example.org/a:b"
+    fun placesFileGivesNearestPlacesOfACategory() {
+        val text = listOf(
+            "#terrasync-places\t1",
+            "#category\tlat\tlng\tname\tname:en\tname:ku\tname:ar",
+            "fuel\t36.873000\t42.971000\tOne Step Station\t\t\t",
+            "fuel\t36.900000\t42.971000\tFar Fuel\tFar Fuel EN\t\t",
+            "restaurant\t36.875695\t42.971000\tOpera House\tOpera House\tئۆپێرا\t",
+            "mosque\t36.878390\t42.971000\tمزگەوتی گەورە\t\t\t",
+            "cafe\t36.8\t42.9\tunknown category",
+            "fuel\tbad\t42.9\tbroken line"
         )
-        assertEquals("Zone" to "ZoneDuhok 5", rows[0])
-        assertEquals("Feeder" to "Duhok - Shakhke - 132 kV - F 508", rows[1])
-        assertEquals("Transformer" to "TDU_2786", rows[2])
-        assertEquals(null to "checked at 10:28", rows[3])
-        assertEquals(null to "https://example.org/a:b", rows[4])
-        assertEquals(5, rows.size)
-        assertEquals(listOf(null to "Just a note"), PinText.descriptionRows("Just a note"))
-        assertTrue(PinText.descriptionRows("  \n ").isEmpty())
+        val places = PlacesIndex.parse(text.asSequence())
+        assertEquals(4, places.size)
+        val fuel = PlacesIndex.nearest(places, PlacesIndex.Category.FUEL, 36.8735, 42.9710)
+        assertEquals(listOf("One Step Station", "Far Fuel"), fuel.map { it.place.name })
+        assertTrue(fuel[0].metres in 40.0..70.0)
+        val opera = places.first { it.category == PlacesIndex.Category.RESTAURANT }
+        assertEquals("ئۆپێرا", opera.displayName(MapLabelLanguage.KURDISH))
+        assertEquals("Opera House", opera.displayName(MapLabelLanguage.ARABIC))
+        assertEquals("Far Fuel EN", places[1].displayName(MapLabelLanguage.ENGLISH))
+        // Only places within the distance, unless none are that close.
+        assertEquals(1, PlacesIndex.nearest(places, PlacesIndex.Category.FUEL, 36.8735, 42.9710, maxMetres = 500.0).size)
+        assertEquals(1, PlacesIndex.nearest(places, PlacesIndex.Category.MOSQUE, 30.0, 47.0, maxMetres = 500.0).size)
+        assertTrue(PlacesIndex.nearest(places, PlacesIndex.Category.HOSPITAL, 36.8, 42.9).isEmpty())
     }
 }

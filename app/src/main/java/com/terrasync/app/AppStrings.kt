@@ -329,6 +329,26 @@ object AppStrings {
     fun resetToPendingSub(ctx: Context) = tr(ctx, "Clears the status and note, keeps the pin", "دۆخ و تێبینی لادەبات، نیشانە دەمێنێت", "بارودۆخ و تێبینیێ ژێدبەت، نیشان دمینیت", "يمسح الحالة والملاحظة ويُبقي النقطة")
     fun deletePin(ctx: Context) = tr(ctx, "Delete pin", "سڕینەوەی نیشانە", "ژێبرنا نیشانێ", "حذف النقطة")
     fun saveShort(ctx: Context) = tr(ctx, "Save", "پاشەکەوت", "پاشکەفت", "حفظ")
+    // Category search (Build 5)
+    fun categoryPlural(ctx: Context, c: PlacesIndex.Category) = when (c) {
+        PlacesIndex.Category.RESTAURANT -> tr(ctx, "Restaurants", "چێشتخانەکان", "خوارنگەه", "مطاعم")
+        PlacesIndex.Category.FUEL -> tr(ctx, "Fuel", "بەنزینخانە", "بەنزینخانە", "وقود")
+        PlacesIndex.Category.MOSQUE -> tr(ctx, "Mosques", "مزگەوتەکان", "مزگەفت", "مساجد")
+        PlacesIndex.Category.HOSPITAL -> tr(ctx, "Hospitals", "نەخۆشخانەکان", "نەخۆشخانە", "مستشفيات")
+        PlacesIndex.Category.PHARMACY -> tr(ctx, "Pharmacies", "دەرمانخانەکان", "دەرمانخانە", "صيدليات")
+    }
+    fun categorySingle(ctx: Context, c: PlacesIndex.Category) = when (c) {
+        PlacesIndex.Category.RESTAURANT -> tr(ctx, "Restaurant", "چێشتخانە", "خوارنگەه", "مطعم")
+        PlacesIndex.Category.FUEL -> tr(ctx, "Fuel station", "بەنزینخانە", "بەنزینخانە", "محطة وقود")
+        PlacesIndex.Category.MOSQUE -> tr(ctx, "Mosque", "مزگەوت", "مزگەفت", "مسجد")
+        PlacesIndex.Category.HOSPITAL -> tr(ctx, "Hospital", "نەخۆشخانە", "نەخۆشخانە", "مستشفى")
+        PlacesIndex.Category.PHARMACY -> tr(ctx, "Pharmacy", "دەرمانخانە", "دەرمانخانە", "صيدلية")
+    }
+    fun placesNearby(ctx: Context, n: Int) = tr(ctx, "$n nearby", "$n لە نزیکەوە", "$n ل نێزیک", "$n بالقرب")
+    fun placesNoneFound(ctx: Context) = tr(ctx, "None found on the downloaded maps", "هیچ شتێک لە نەخشە دابەزێنراوەکاندا نەدۆزرایەوە", "چ د نەخشێن داگرتی دا نەهاتە دیتن", "لم يُعثر على شيء في الخرائط المنزّلة")
+    fun placesNeedMapUpdate(ctx: Context) = tr(ctx, "Update the map to search places", "نەخشەکە نوێ بکەرەوە بۆ گەڕان بە شوێنەکاندا", "نەخشێ نوی بکە بو گەڕیانا جهان", "حدّث الخريطة للبحث عن الأماكن")
+    fun placesNeedMap(ctx: Context) = tr(ctx, "Download a map to search places", "نەخشەیەک دابەزێنە بۆ گەڕان بە شوێنەکاندا", "نەخشەکێ داگرە بو گەڕیانا جهان", "نزّل خريطة للبحث عن الأماكن")
+    fun openOfflineMaps(ctx: Context) = tr(ctx, "Open offline maps", "کردنەوەی نەخشە ئۆفلاینەکان", "ڤەکرنا نەخشێن ئۆفلاین", "فتح الخرائط دون اتصال")
     fun starPin(ctx: Context) = tr(ctx, "Star", "ئەستێرە", "ستێر", "تمييز بنجمة")
     fun otherNoteOption(ctx: Context) = tr(ctx, "Other (write a note)", "هیتر (تێبینی بنووسە)", "یێ دی (تێبینیێ بنڤیسە)", "أخرى (اكتب ملاحظة)")
     fun noNoteOption(ctx: Context) = tr(ctx, "No note", "بێ تێبینی", "بێ تێبینی", "بدون ملاحظة")

@@ -30,6 +30,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  * `pack_region_<id>.tsr` (OfflineRoutingEngine reads every pack there); deleting the map
  * deletes it too. It replaces the old separate road pack of that area.
  *
+ * Regions also come with a places file (maps.json "places": restaurants, fuel, mosques,
+ * hospitals, pharmacies) for the offline category search, in the same download:
+ * vtm_maps/places-<id>.tsv.gz, read by [PlacesIndex].
+ *
  * Also here: the world overview built into the app (assets/maps/world.map, the map server's
  * world file), copied once to no-backup storage because the map reader needs a real file.
  */
@@ -52,14 +56,17 @@ class RegionMapStore private constructor(context: Context) {
         /** Build stamp: a file rebuilt on the same date is still an update. */
         val version: String? = null,
         /** The region's road graph, downloaded with the map. */
-        val roads: Roads? = null
+        val roads: Roads? = null,
+        /** The region's places file (category search), downloaded with the map. */
+        val places: Roads? = null
     ) {
         fun contains(lat: Double, lng: Double): Boolean = RegionMapStore.areaContains(bbox, rings, lat, lng)
         val boxArea: Double get() = (bbox[2] - bbox[0]) * (bbox[3] - bbox[1])
-        /** Map and roads together, as the download size shown to people. */
-        val totalBytes: Long get() = bytes + (roads?.bytes ?: 0L)
+        /** Map, roads and places together, as the download size shown to people. */
+        val totalBytes: Long get() = bytes + (roads?.bytes ?: 0L) + (places?.bytes ?: 0L)
     }
 
+    /** A file that comes with a region's map (its roads or its places). */
     class Roads(val url: String, val bytes: Long, val sha256: String?)
 
     class Installed(
@@ -73,10 +80,12 @@ class RegionMapStore private constructor(context: Context) {
         val isLegacy: Boolean,
         val version: String? = null,
         /** Its road graph, when downloaded. */
-        val roadsFile: File? = null
+        val roadsFile: File? = null,
+        /** Its places file, when downloaded. */
+        val placesFile: File? = null
     ) {
-        /** Map and roads on the phone. */
-        val totalBytes: Long get() = bytes + (roadsFile?.length() ?: 0L)
+        /** Map, roads and places on the phone. */
+        val totalBytes: Long get() = bytes + (roadsFile?.length() ?: 0L) + (placesFile?.length() ?: 0L)
         fun contains(lat: Double, lng: Double): Boolean = RegionMapStore.areaContains(bbox, rings, lat, lng)
     }
 
@@ -169,11 +178,8 @@ class RegionMapStore private constructor(context: Context) {
                         rings = ringsOf(o.optJSONObject("outline")),
                         isRegion = true,
                         version = o.optString("version").ifBlank { null },
-                        roads = o.optJSONObject("roads")?.let { r ->
-                            val roadsUrl = r.optString("url")
-                            if (roadsUrl.isBlank() || r.optLong("bytes") <= 0L) null
-                            else Roads(roadsUrl, r.optLong("bytes"), r.optString("sha256").ifBlank { null })
-                        }
+                        roads = partOf(o.optJSONObject("roads")),
+                        places = partOf(o.optJSONObject("places"))
                     )
                 }
             }
@@ -199,6 +205,13 @@ class RegionMapStore private constructor(context: Context) {
                 }
             }
             return out.filter { it.id.isNotBlank() && it.name.isNotBlank() }
+        }
+
+        private fun partOf(r: JSONObject?): Roads? {
+            r ?: return null
+            val url = r.optString("url")
+            if (url.isBlank() || r.optLong("bytes") <= 0L) return null
+            return Roads(url, r.optLong("bytes"), r.optString("sha256").ifBlank { null })
         }
 
         /** GeoJSON (Multi)Polygon coordinates -> flat rings. */
@@ -318,6 +331,15 @@ class RegionMapStore private constructor(context: Context) {
     /** Road graph file of the region [id] (OfflineRoutingEngine reads every pack in its folder). */
     private fun roadsFileName(id: String): String = OfflineRoutingEngine.packFileName("region_" + safeId(id))
 
+    /** Places file of the region [id] (category search). */
+    private fun placesFile(id: String): File = File(dir, "places-" + safeId(id) + ".tsv.gz")
+
+    /** Places files of the downloaded maps, for [PlacesIndex.load]. */
+    fun placesFiles(): List<File> = installed.mapNotNull { it.placesFile }
+
+    /** True when a downloaded region has no places file yet (its map needs the update). */
+    fun placesMissing(): Boolean = installed.any { !it.isLegacy && it.placesFile == null }
+
     /**
      * Files of things that are gone: the prepared-map test copies, and the World map once
      * downloaded from the country list (now built into the app).
@@ -385,7 +407,8 @@ class RegionMapStore private constructor(context: Context) {
                     file = map,
                     isLegacy = false,
                     version = o.optString("version").ifBlank { null },
-                    roadsFile = File(routesDir, roadsFileName(id)).takeIf { it.isFile && it.length() > 0L }
+                    roadsFile = File(routesDir, roadsFileName(id)).takeIf { it.isFile && it.length() > 0L },
+                    placesFile = placesFile(id).takeIf { it.isFile && it.length() > 0L }
                 )
             }
         }
@@ -430,7 +453,9 @@ class RegionMapStore private constructor(context: Context) {
                 catalog.filter { it.isRegion && it.country == "Iraq" && it.id !in have }.forEach { out[it.id] = it }
             } else {
                 val e = catalog.firstOrNull { it.id == inst.id } ?: continue
-                if (needsMap(e, inst) || (e.roads != null && inst.roadsFile == null)) out[e.id] = e
+                if (needsMap(e, inst) || (e.roads != null && inst.roadsFile == null) ||
+                    (e.places != null && inst.placesFile == null)
+                ) out[e.id] = e
             }
         }
         return out.values.toList()
@@ -526,7 +551,7 @@ class RegionMapStore private constructor(context: Context) {
 
     /**
      * Downloads [entry]: the map, and for TerraSync's regions its road graph, as one download.
-     * A map that is already current is not fetched again (only missing roads are).
+     * A map that is already current is not fetched again (only missing roads / places are).
      */
     fun download(entry: Entry) {
         if (isDownloading(entry.id)) return
@@ -534,7 +559,10 @@ class RegionMapStore private constructor(context: Context) {
         val needMap = needsMap(entry, inst)
         val roads = entry.roads
         val needRoads = roads != null && (needMap || inst?.roadsFile == null)
-        val total = (if (needMap) entry.bytes else 0L) + (if (needRoads) roads!!.bytes else 0L)
+        val places = entry.places
+        val needPlaces = places != null && (needMap || inst?.placesFile == null)
+        val total = (if (needMap) entry.bytes else 0L) + (if (needRoads) roads!!.bytes else 0L) +
+            (if (needPlaces) places!!.bytes else 0L)
         if (total <= 0L && !needMap) return
         val free = runCatching { dir.usableSpace }.getOrDefault(Long.MAX_VALUE)
         if (total > 0 && free < total + SPARE_BYTES) {
@@ -552,6 +580,7 @@ class RegionMapStore private constructor(context: Context) {
             val base = baseName(entry)
             val part = File(dir, "$base.map.part")
             val roadsPart = File(dir, "$base.tsr.part")
+            val placesPart = File(dir, "$base.places.part")
             val dest = File(dir, "$base.map")
             val side = File(dir, "$base.json")
             var lastEmit = 0L
@@ -578,6 +607,13 @@ class RegionMapStore private constructor(context: Context) {
                         emit(done, status, force)
                     }
                     if (!ok) return@Thread
+                    before += roads.bytes
+                }
+                if (needPlaces) {
+                    val ok = ParallelFileDownloader.downloadToFile(places!!.url, placesPart, entry.name, handle) { done, _, _, status, force ->
+                        emit(done, status, force)
+                    }
+                    if (!ok) return@Thread
                 }
                 progress[entry.id] = Progress(true, total, total, 100, "Checking…", null)
                 notifyListeners()
@@ -590,6 +626,12 @@ class RegionMapStore private constructor(context: Context) {
                 if (needRoads) {
                     verifyRoads(roadsPart, roads!!)?.let { problem ->
                         ParallelFileDownloader.clearPartialFiles(roadsPart)
+                        error(problem)
+                    }
+                }
+                if (needPlaces) {
+                    verifyRoads(placesPart, places!!)?.let { problem ->
+                        ParallelFileDownloader.clearPartialFiles(placesPart)
                         error(problem)
                     }
                 }
@@ -624,6 +666,14 @@ class RegionMapStore private constructor(context: Context) {
                     }
                     ParallelFileDownloader.metaFileFor(roadsPart).delete()
                 }
+                if (needPlaces) {
+                    val placesDest = placesFile(entry.id)
+                    if (!placesPart.renameTo(placesDest)) {
+                        placesPart.copyTo(placesDest, overwrite = true)
+                        placesPart.delete()
+                    }
+                    ParallelFileDownloader.metaFileFor(placesPart).delete()
+                }
                 sideTmp.renameTo(side)
                 progress.remove(entry.id)
                 retireLegacyIfReplaced()
@@ -655,12 +705,14 @@ class RegionMapStore private constructor(context: Context) {
         }
     }
 
-    /** What [download] would fetch now: the map and/or its roads, in bytes. */
+    /** What [download] would fetch now: the map and/or its roads and places, in bytes. */
     fun downloadBytes(entry: Entry): Long {
         val inst = installed.firstOrNull { it.id == entry.id }
         val needMap = needsMap(entry, inst)
         val needRoads = entry.roads != null && (needMap || inst?.roadsFile == null)
-        return (if (needMap) entry.bytes else 0L) + (if (needRoads) entry.roads?.bytes ?: 0L else 0L)
+        val needPlaces = entry.places != null && (needMap || inst?.placesFile == null)
+        return (if (needMap) entry.bytes else 0L) + (if (needRoads) entry.roads?.bytes ?: 0L else 0L) +
+            (if (needPlaces) entry.places?.bytes ?: 0L else 0L)
     }
 
     /** Maps whose download finished in the last few seconds (the map's "updated" note). */
@@ -672,12 +724,12 @@ class RegionMapStore private constructor(context: Context) {
         return SystemClock.elapsedRealtime() - at < 15_000L
     }
 
-    /** Problem with a downloaded road graph, or null when it is complete. */
+    /** Problem with a downloaded road graph or places file (both gzip), or null when it is complete. */
     private fun verifyRoads(file: File, roads: Roads): String? {
         if (roads.bytes > 0 && file.length() != roads.bytes) return "Download incomplete, please try again"
         val head = ByteArray(2)
         val n = runCatching { file.inputStream().use { it.read(head) } }.getOrDefault(-1)
-        if (n != 2 || head[0] != 0x1f.toByte() || head[1] != 0x8b.toByte()) return "Not a road file"
+        if (n != 2 || head[0] != 0x1f.toByte() || head[1] != 0x8b.toByte()) return "Download damaged, please try again"
         val want = roads.sha256 ?: return null
         return if (sha256Of(file).equals(want, ignoreCase = true)) null else "Download damaged, please try again"
     }
@@ -733,10 +785,12 @@ class RegionMapStore private constructor(context: Context) {
                 inst.file.delete()
                 if (!inst.isLegacy) File(dir, inst.file.name.removeSuffix(".map") + ".json").delete()
                 if (inst.roadsFile != null) runCatching { OfflineRoutingEngine.deleteRegion(appCtx, inst.roadsFile.name) }
+                inst.placesFile?.delete()
             }
             catalog.firstOrNull { it.id == id }?.let {
                 ParallelFileDownloader.clearPartialFiles(File(dir, baseName(it) + ".map.part"))
                 ParallelFileDownloader.clearPartialFiles(File(dir, baseName(it) + ".tsr.part"))
+                ParallelFileDownloader.clearPartialFiles(File(dir, baseName(it) + ".places.part"))
             }
             progress.remove(id)
             rescanInstalled()
