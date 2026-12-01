@@ -938,8 +938,8 @@ pub fn build_daily_report(payload: &[u8]) -> Option<Vec<u8>> {
     let pct_done = ((done_count as f64 * 100.0) / total as f64).round() as usize;
 
     let mut out = String::with_capacity(2048);
-    // Numbers like "50%" and "11 / 22" stay in that order in Kurdish/Arabic text (direction isolate; U+2066 was not honoured by Android text layout).
-    let ltr = |s: String| format!("\u{2068}{s}\u{2069}");
+    // Numbers like "50%" and "11 / 22" stay in that order in Kurdish/Arabic text (between left-to-right marks: Android ignored direction isolates inside Kurdish lines).
+    let ltr = |s: String| format!("\u{200E}{s}\u{200E}");
     let _ = writeln!(out, "*{} — {}*", flatten_single_line(folder_name), words.title);
     let _ = writeln!(out, "_{} • {}_", now_str, sync_badge);
     out.push('\n');
@@ -1128,7 +1128,7 @@ mod tests {
         assert!(txt.contains("• کۆی نیشانەکان: *1*"));
         // Words not sent stay English.
         assert!(txt.contains("Pending: *1*"));
-        assert!(txt.contains("\u{2068}0%\u{2069}"));
+        assert!(txt.contains("\u{200E}0%\u{200E}"));
     }
 
     #[test]

@@ -573,7 +573,7 @@ class PinsListController(
                         }
                         vh.tvTitle.text = DesignSystem.isolateBidi(pin.name)
                         if (item.sameCount >= 2) {
-                            vh.tvGpsBadge.text = "\u2068${item.sameCount}× GPS\u2069"
+                            vh.tvGpsBadge.text = "\u200E${item.sameCount}× GPS\u200E"
                             vh.tvGpsBadge.visibility = View.VISIBLE
                         } else {
                             vh.tvGpsBadge.visibility = View.GONE
