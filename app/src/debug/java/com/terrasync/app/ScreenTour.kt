@@ -122,7 +122,8 @@ internal class ScreenTour(private val activity: MainActivity) {
                 else -> AppLanguage.ENGLISH
             }
         )
-        log("round_set $round")
+        // Settings are saved in the background: give them time before the workflow stops the app.
+        main.postDelayed({ log("round_set $round") }, 2500)
     }
 
     // ---------------------------------------------------------------- steps
