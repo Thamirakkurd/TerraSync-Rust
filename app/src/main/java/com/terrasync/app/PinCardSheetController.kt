@@ -427,6 +427,8 @@ class PinCardSheetController(
                     if (idx < 2) marginEnd = dp(8)
                 }
                 UiAnimations.attachSnappyPress(this)
+                // "✓ ب دوماهیک هات" shrinks to fit instead of ending in "…".
+                CardKit.fitButtonText(this, maxSp = 13f, minSp = 9.5f)
                 setOnClickListener {
                     if (key == "issue") {
                         showFieldQuickSelectSheet(pin, true)
@@ -517,11 +519,21 @@ class PinCardSheetController(
                 onLink = if (showLink) ({ openPinEditHistory(pin) }) else null
             ))
             val logCard = CardKit.detailsCard(activity, p)
-            histLines.take(3).forEachIndexed { idx, line ->
+            // Same words as the Edit History page: "time • team • status: note", in the app
+            // language and reading direction (no phone model / ID; the raw line stays stored).
+            val rtl = AppStrings.isRtl(activity)
+            val entries = PinEditHistoryAudit.collectFolderHistory(listOf(pin), workStart, workEnd)
+                .sortedBy { it.historyLineIndex }
+                .take(3)
+            entries.forEachIndexed { idx, entry ->
                 if (idx > 0) logCard.addView(DesignSystem.createHairlineDivider(activity, p, 14, 14))
-                val afterHours = PinEditHistoryAudit.isHistoryLineOutsideWorkHours(line, workStart, workEnd)
+                val afterHours = entry.isOutsideWorkHours
+                val time = if (afterHours) "⏰ ${entry.fullTimeLabel}" else entry.fullTimeLabel
+                val who = AppStrings.operatorName(activity, entry.operatorShort)
+                val action = AppStrings.historyAction(activity, entry.actionStatus, entry.actionSummary)
                 logCard.addView(TextView(activity).apply {
-                    text = if (afterHours) "⏰ $line" else line
+                    text = DesignSystem.joinMarked(time, who, action)
+                    textDirection = if (rtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
                     textSize = 12.5f
                     setLineSpacing(dp(2).toFloat(), 1.0f)
                     setTextColor(if (afterHours) p.red else txtSub)

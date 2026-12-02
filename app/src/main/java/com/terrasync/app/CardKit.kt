@@ -47,13 +47,6 @@ object CardKit {
                 setTypeface(null, Typeface.BOLD)
                 isAllCaps = false
                 setSingleLine(true)
-                // Longer words (Kurdish "هاوبەشکردن") get a slightly smaller size instead of "…".
-                val sp = ctx.resources.displayMetrics.scaledDensity
-                androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithPresetSizes(
-                    this,
-                    floatArrayOf(10.5f, 11.5f, 12.5f, 13.5f).map { (it * sp).toInt() }.toIntArray(),
-                    android.util.TypedValue.COMPLEX_UNIT_PX
-                )
                 insetTop = 0
                 insetBottom = 0
                 minWidth = 0
@@ -73,6 +66,8 @@ object CardKit {
                 }
                 UiAnimations.attachSnappyPress(this)
                 setOnClickListener { pill.onClick() }
+                // Long Kurdish words ("پشکدارکرن") shrink to fit instead of being cut off.
+                fitButtonText(this, maxSp = 13.5f, minSp = 10f)
             })
         }
         if (onMore != null) {
@@ -89,6 +84,43 @@ object CardKit {
             })
         }
         return row
+    }
+
+    /**
+     * Shrinks a one-line button label until it fits its width (Kurdish words are long and phones
+     * may use a large font size). If it still does not fit at [minSp], the icon is dropped; only
+     * then is the text cut with "…". Android's own auto-size did not count MaterialButton's icon,
+     * so the words were cut off at the edge.
+     */
+    fun fitButtonText(b: MaterialButton, maxSp: Float, minSp: Float) {
+        val icon = b.icon
+        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeWithDefaults(
+            b, androidx.core.widget.TextViewCompat.AUTO_SIZE_TEXT_TYPE_NONE
+        )
+        b.maxLines = 1
+        b.ellipsize = TextUtils.TruncateAt.END
+        b.addOnLayoutChangeListener { _, l, _, r, _, oldL, _, oldR, _ ->
+            if (r - l > 0 && r - l != oldR - oldL) b.post { applyFit(b, icon, maxSp, minSp) }
+        }
+    }
+
+    private fun applyFit(b: MaterialButton, icon: android.graphics.drawable.Drawable?, maxSp: Float, minSp: Float) {
+        val label = b.text?.toString().orEmpty()
+        if (b.width <= 0 || label.isEmpty()) return
+        val dm = b.resources.displayMetrics
+        val slack = dp(b.context, 2)
+        val textRoom = b.width - b.paddingStart - b.paddingEnd - slack
+        val iconRoom = if (icon != null) b.iconSize + b.iconPadding else 0
+        val paint = android.text.TextPaint(b.paint)
+        fun px(sp: Float) = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, sp, dm)
+        fun fits(sp: Float, room: Int): Boolean { paint.textSize = px(sp); return paint.measureText(label) <= room }
+        val sizes = generateSequence(maxSp) { it - 0.5f }.takeWhile { it >= minSp - 0.01f }.toList()
+        val withIcon = if (icon != null) sizes.firstOrNull { fits(it, textRoom - iconRoom) } else null
+        val keepIcon = withIcon != null
+        val size = withIcon ?: sizes.firstOrNull { fits(it, textRoom) } ?: minSp
+        if (keepIcon) { if (b.icon == null) b.icon = icon } else if (b.icon != null) b.icon = null
+        val target = px(size)
+        if (kotlin.math.abs(b.textSize - target) > 0.5f) b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, target)
     }
 
     /** Small bold section title ("Details", "Edit log"), with an optional link on the right. */

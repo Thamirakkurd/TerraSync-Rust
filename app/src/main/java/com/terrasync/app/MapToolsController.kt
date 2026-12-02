@@ -740,7 +740,8 @@ class MapToolsController(
         zoomTo: Double? = null
     ) {
         val cleanExplicit = explicitTitle?.trim().orEmpty()
-        val initialTitle = cleanExplicit.ifBlank { AppStrings.selectedLocation(activity) }
+        // "Finding address…" until the address arrives; "Selected Location" if none comes.
+        val initialTitle = cleanExplicit.ifBlank { AppStrings.findingAddress(activity) }
         viewModel.selectTappedLocation(latLng.latitude, latLng.longitude, initialTitle, fallbackSub)
         getBackend()?.setSelectedCoordinate(latLng.latitude, latLng.longitude)
         getBackend()?.syncOverlays()
@@ -761,7 +762,8 @@ class MapToolsController(
         val r = Runnable {
             if (!isActivityAlive() || geoSeq != reverseGeocodeSeq) return@Runnable
             RoutingEngine.reverseGeocode(latLng.latitude, latLng.longitude) { place ->
-                if (place != null) {
+                // No address (offline, lookup failed): only replace "Finding address…".
+                if (place != null || cleanExplicit.isBlank()) {
                     AppExecutors.postMain {
                         if (!isActivityAlive() || geoSeq != reverseGeocodeSeq) return@postMain
                         val curTapped = viewModel.tappedLocation
@@ -769,8 +771,12 @@ class MapToolsController(
                             return@postMain
                         }
                         if (isSheetHidden()) return@postMain
-                        val bestTitle = if (cleanExplicit.isNotBlank()) cleanExplicit else place.title
-                        val bestSub = place.subtitle.ifBlank { fallbackSub }
+                        val bestTitle = when {
+                            cleanExplicit.isNotBlank() -> cleanExplicit
+                            place != null -> place.title
+                            else -> AppStrings.selectedLocation(activity)
+                        }
+                        val bestSub = place?.subtitle.orEmpty().ifBlank { fallbackSub }
                         viewModel.tappedLocation = TappedLocationState(bestTitle, bestSub, latLng.latitude, latLng.longitude)
                         val unit = getSpeedUnit()
                         val distShort = gpsController.currentLocation?.let {

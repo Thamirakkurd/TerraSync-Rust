@@ -106,10 +106,10 @@ class SheetImportController(
     }
 
     fun openImportWizard(uri: Uri, rawDisplayName: String) {
-        val baseName = rawDisplayName.substringBeforeLast('.').ifBlank { "Imported Sheet" }
+        val baseName = rawDisplayName.substringBeforeLast('.').ifBlank { AppStrings.importedSheet(activity) }
         val isXlsx = rawDisplayName.lowercase(Locale.ROOT).endsWith(".xlsx") ||
             (activity.contentResolver.getType(uri)?.lowercase(Locale.ROOT)?.contains("spreadsheetml") == true)
-        AppToast.show(activity, "Reading spreadsheet...")
+        AppToast.show(activity, AppStrings.readingSheet(activity))
 
         AppExecutors.batchIoExecutor.execute {
             val tempDir = File(activity.cacheDir, "sheet_import").apply { mkdirs() }
@@ -123,7 +123,7 @@ class SheetImportController(
 
             if (!copied) {
                 AppExecutors.postMain {
-                    AppToast.show(activity, "Could not read selected file", long = true)
+                    AppToast.show(activity, AppStrings.couldNotReadFile(activity), long = true)
                 }
                 return@execute
             }
@@ -137,7 +137,7 @@ class SheetImportController(
             if (sheets.isEmpty()) {
                 tempFile.delete()
                 AppExecutors.postMain {
-                    AppToast.show(activity, "No readable sheets found in file", long = true)
+                    AppToast.show(activity, AppStrings.noReadableSheets(activity), long = true)
                 }
                 return@execute
             }
@@ -149,11 +149,19 @@ class SheetImportController(
                     // Tick one or more sheets; each becomes its own folder (or KML file).
                     val checked = BooleanArray(sheets.size)
                     var chooseDialog: AlertDialog? = null
+                    // Continue is greyed out (not just disabled: the themed colour hid it) until a sheet is ticked.
+                    fun syncContinue() {
+                        chooseDialog?.getButton(AlertDialog.BUTTON_POSITIVE)?.let { b ->
+                            val on = checked.any { it }
+                            b.isEnabled = on
+                            b.alpha = if (on) 1f else 0.38f
+                        }
+                    }
                     chooseDialog = showThemedDialog(
                         themedDialogBuilder(AppStrings.selectSheetsTitle(activity, sheets.size))
                             .setMultiChoiceItems(sheets.toTypedArray(), checked) { _, which, isChecked ->
                                 checked[which] = isChecked
-                                chooseDialog?.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = checked.any { it }
+                                syncContinue()
                             }
                             .setPositiveButton(AppStrings.continueBtn(activity)) { _, _ ->
                                 val picked = checked.indices.filter { checked[it] }
@@ -164,7 +172,7 @@ class SheetImportController(
                             .create(),
                         false
                     )
-                    chooseDialog?.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = false
+                    syncContinue()
                 } else {
                     loadSheetsAndShowMapper(wb, listOf(0))
                 }
@@ -295,7 +303,7 @@ class SheetImportController(
             setPadding(dp(20), 0, dp(16), dp(6))
         }
         headerRow.addView(TextView(activity).apply {
-            text = if (multi) AppStrings.importSheetsTitle(activity, tables.size) else "Import Sheet • ${table.sheetName}"
+            text = if (multi) AppStrings.importSheetsTitle(activity, tables.size) else AppStrings.importOneSheetTitle(activity, table.sheetName)
             textSize = 19f
             setTypeface(null, Typeface.BOLD)
             setTextColor(p.textPrimary)
@@ -386,7 +394,7 @@ class SheetImportController(
             )
         }
         previewCard.addView(TextView(activity).apply {
-            text = "PREVIEW • PIN #1"
+            text = AppStrings.previewFirstPin(activity)
             textSize = 10.5f
             letterSpacing = 0.06f
             setTypeface(null, Typeface.BOLD)
@@ -497,7 +505,7 @@ class SheetImportController(
             card.addView(row)
         }
 
-        fun colLabel(idx: Int): String = if (idx in headers.indices) headers[idx] else "None"
+        fun colLabel(idx: Int): String = if (idx in headers.indices) headers[idx] else AppStrings.noneWord(activity)
 
         fun rowMatchesFilter(row: List<String>): Boolean {
             if (filterCol in headers.indices) {
@@ -539,33 +547,33 @@ class SheetImportController(
         fun refreshUi() {
             btnMapRows["coords"]?.apply {
                 val configured = combinedCol >= 0 || (latCol >= 0 && lngCol >= 0)
-                text = if (combinedCol >= 0) "Combined: ${colLabel(combinedCol)}" else "Lat: ${colLabel(latCol)} • Lng: ${colLabel(lngCol)}"
+                text = if (combinedCol >= 0) AppStrings.combinedColumnValue(activity, colLabel(combinedCol)) else AppStrings.latLngColumnsValue(activity, colLabel(latCol), colLabel(lngCol))
                 setTextColor(if (configured) p.textPrimary else p.red)
                 setTypeface(null, if (configured) Typeface.BOLD else Typeface.NORMAL)
             }
             btnMapRows["name"]?.apply {
                 val hasName = nameCols.isNotEmpty()
-                text = if (!hasName) "Auto (Pin #)" else nameCols.joinToString(" + ") { colLabel(it) }
+                text = if (!hasName) AppStrings.autoPinNumber(activity) else nameCols.joinToString(" + ") { colLabel(it) }
                 setTextColor(if (hasName) p.textPrimary else p.textSecondary)
                 setTypeface(null, if (hasName) Typeface.BOLD else Typeface.NORMAL)
             }
             btnMapRows["desc"]?.apply {
                 val hasDesc = descCols.isNotEmpty()
-                text = if (!hasDesc) "None" else descCols.joinToString(", ") { colLabel(it) }
+                text = if (!hasDesc) AppStrings.noneWord(activity) else descCols.joinToString(", ") { colLabel(it) }
                 setTextColor(if (hasDesc) p.textPrimary else p.textSecondary)
                 setTypeface(null, if (hasDesc) Typeface.BOLD else Typeface.NORMAL)
             }
             btnMapRows["filter"]?.apply {
                 val hasFilter = filterCol >= 0 && (filterSelectedValues.isNotEmpty() || filterKeyword.isNotBlank())
                 if (filterCol < 0) {
-                    text = "All rows (tap to filter)"
+                    text = AppStrings.allRowsTapToFilter(activity)
                     setTextColor(p.textSecondary)
                     setTypeface(null, Typeface.NORMAL)
                 } else {
                     val vDesc = when {
-                        filterSelectedValues.isNotEmpty() -> "${filterSelectedValues.size} value(s)"
+                        filterSelectedValues.isNotEmpty() -> AppStrings.valuesCount(activity, filterSelectedValues.size)
                         filterKeyword.isNotBlank() -> "contains \"$filterKeyword\""
-                        else -> "All"
+                        else -> AppStrings.all(activity)
                     }
                     text = "${colLabel(filterCol)}: $vDesc"
                     setTextColor(if (hasFilter) p.accentPrimary else p.textSecondary)
@@ -574,19 +582,19 @@ class SheetImportController(
             }
             btnMapRows["extra"]?.apply {
                 val hasExtra = groupByCol >= 0 || teamCol >= 0 || statusCol >= 0
-                text = "Group: ${colLabel(groupByCol)} • Team: ${colLabel(teamCol)} • Status: ${colLabel(statusCol)}"
+                text = AppStrings.groupTeamStatusValue(activity, colLabel(groupByCol), colLabel(teamCol), colLabel(statusCol))
                 setTextColor(if (hasExtra) p.textPrimary else p.textSecondary)
                 setTypeface(null, if (hasExtra) Typeface.BOLD else Typeface.NORMAL)
             }
             btnMapRows["dispatch"]?.apply {
                 if (!dispatchEnabled || dispatchTeamNames.isEmpty()) {
-                    text = "Off (tap to split & assign teams)"
+                    text = AppStrings.dispatchOffValue(activity)
                     setTextColor(p.textSecondary)
                     setTypeface(null, Typeface.NORMAL)
                 } else {
-                    val namesSummary = if (dispatchTeamNames.size <= 3) dispatchTeamNames.joinToString(", ") else "${dispatchTeamNames.size} teams (${dispatchTeamNames.take(2).joinToString(", ")}…)"
+                    val namesSummary = if (dispatchTeamNames.size <= 3) dispatchTeamNames.joinToString(", ") else "${AppStrings.teamsCountShort(activity, dispatchTeamNames.size)} (${dispatchTeamNames.take(2).joinToString(", ")}…)"
                     val extras = buildList {
-                        if (dispatchSplitFolders) add("separate folders")
+                        if (dispatchSplitFolders) add(AppStrings.separateFolders(activity))
                         if (dispatchExportZip) add("+ ZIP")
                     }.joinToString(" • ")
                     text = if (extras.isNotEmpty()) "$namesSummary • $extras" else namesSummary
@@ -614,16 +622,16 @@ class SheetImportController(
                         val grp = if (groupByCol >= 0) r.getOrElse(groupByCol) { "" }.trim() else ""
                         val tm = if (teamCol >= 0) r.getOrElse(teamCol) { "" }.trim() else ""
                         val meta = listOfNotNull(
-                            grp.takeIf { it.isNotEmpty() }?.let { "Folder: $it" },
-                            tm.takeIf { it.isNotEmpty() }?.let { "Team: $it" }
+                            grp.takeIf { it.isNotEmpty() }?.let { AppStrings.folderValue(activity, it) },
+                            tm.takeIf { it.isNotEmpty() }?.let { AppStrings.teamValue(activity, it) }
                         ).joinToString(" • ")
                         firstMeta = listOf(meta, d).filter { it.isNotBlank() }.joinToString(" • ")
                     }
                 }
             }
             val skipped = matched - valid
-            tvPillValid.text = "$valid valid"
-            tvPillRows.text = "$matched/${allRows.size} rows"
+            tvPillValid.text = AppStrings.validCount(activity, valid)
+            tvPillRows.text = AppStrings.rowsMatched(activity, matched, allRows.size)
             // One filter value picked: the folder takes its name (until a name is typed).
             if (!multi && !nameTypedByUser) {
                 val auto = if (filterCol >= 0 && filterSelectedValues.size == 1) filterSelectedValues.first() else table.sheetName
@@ -637,7 +645,7 @@ class SheetImportController(
             }
             if (skipped > 0) {
                 tvPillSkipped.visibility = View.VISIBLE
-                tvPillSkipped.text = "$skipped skipped"
+                tvPillSkipped.text = AppStrings.skippedCount(activity, skipped)
             } else {
                 tvPillSkipped.visibility = View.GONE
             }
@@ -648,10 +656,10 @@ class SheetImportController(
                 tvPrevMeta.visibility = if (firstMeta.isNotBlank()) View.VISIBLE else View.GONE
                 tvPrevMeta.text = firstMeta
             } else {
-                tvPrevTitle.text = "No valid coordinates matched yet"
+                tvPrevTitle.text = AppStrings.noValidCoords(activity)
                 tvPrevCoords.visibility = View.GONE
                 tvPrevMeta.visibility = View.VISIBLE
-                tvPrevMeta.text = "Check Latitude / Longitude columns below."
+                tvPrevMeta.text = AppStrings.checkLatLngColumns(activity)
             }
         }
 
@@ -662,22 +670,22 @@ class SheetImportController(
             setPadding(dp(2), dp(14), dp(0), dp(6))
         }
         mapHeaderRow.addView(TextView(activity).apply {
-            text = "COLUMN MAPPING"
+            text = AppStrings.columnMappingTitle(activity)
             textSize = 11f
             letterSpacing = 0.06f
             setTypeface(null, Typeface.BOLD)
             setTextColor(p.textSecondary)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
-        mapHeaderRow.addView(makeMiniChip("Load Preset") {
+        mapHeaderRow.addView(makeMiniChip(AppStrings.loadPreset(activity)) {
             val prefs = activity.getSharedPreferences(PREFS_PRESETS, Context.MODE_PRIVATE)
             val names = prefs.all.keys.sorted()
             if (names.isEmpty()) {
-                AppToast.show(activity, "No saved presets yet")
+                AppToast.show(activity, AppStrings.noSavedPresets(activity))
                 return@makeMiniChip
             }
             showThemedDialog(
-                themedDialogBuilder("Load Column Preset")
+                themedDialogBuilder(AppStrings.loadColumnPreset(activity))
                     .setItems(names.toTypedArray()) { _, which ->
                         val raw = prefs.getString(names[which], null) ?: return@setItems
                         runCatching {
@@ -705,25 +713,25 @@ class SheetImportController(
                                 if (idx >= 0 && idx !in descCols) descCols.add(idx)
                             }
                             refreshUi()
-                            AppToast.show(activity, "Loaded preset \"${names[which]}\"")
+                            AppToast.show(activity, AppStrings.loadedPreset(activity, names[which]))
                         }
                     }
-                    .setNegativeButton("Cancel", null)
+                    .setNegativeButton(AppStrings.cancel(activity), null)
                     .create(),
                 false
             )
         })
-        mapHeaderRow.addView(makeMiniChip("Save Preset") {
+        mapHeaderRow.addView(makeMiniChip(AppStrings.savePreset(activity)) {
             val et = EditText(activity).apply {
-                hint = "Preset name (e.g. BIM Feeder)"
+                hint = AppStrings.presetNameHint(activity)
                 setTextColor(p.textPrimary)
                 setHintTextColor(p.textSecondary)
                 setPadding(dp(16), dp(12), dp(16), dp(12))
             }
             showThemedDialog(
-                themedDialogBuilder("Save Column Preset")
+                themedDialogBuilder(AppStrings.saveColumnPreset(activity))
                     .setView(et)
-                    .setPositiveButton("Save") { _, _ ->
+                    .setPositiveButton(AppStrings.saveShort(activity)) { _, _ ->
                         val pname = et.text.toString().trim()
                         if (pname.isEmpty()) return@setPositiveButton
                         val obj = JSONObject().apply {
@@ -738,9 +746,9 @@ class SheetImportController(
                         }
                         activity.getSharedPreferences(PREFS_PRESETS, Context.MODE_PRIVATE)
                             .edit().putString(pname, obj.toString()).apply()
-                        AppToast.show(activity, "Saved preset \"$pname\"")
+                        AppToast.show(activity, AppStrings.savedColumnPreset(activity, pname))
                     }
-                    .setNegativeButton("Cancel", null)
+                    .setNegativeButton(AppStrings.cancel(activity), null)
                     .create(),
                 false
             )
@@ -749,25 +757,25 @@ class SheetImportController(
 
         // Grouped Card 1: Column Mapping (Coordinates, Name, Description)
         val mappingCard = makeGroupedCard()
-        addGroupedMappingRow(mappingCard, "coords", "Coordinates (Auto-fixes swapped Lat/Lng & UTM 38N)", addTopDivider = false) {
-            val options = arrayOf("Pick Latitude Column", "Pick Longitude Column", "Use Combined Lat/Lng Column (e.g. Kobo _geolocation)")
+        addGroupedMappingRow(mappingCard, "coords", AppStrings.coordinatesMappingRow(activity), addTopDivider = false) {
+            val options = arrayOf(AppStrings.pickLatColumn(activity), AppStrings.pickLngColumn(activity), AppStrings.useCombinedColumn(activity))
             showThemedDialog(
-                themedDialogBuilder("Coordinate Columns")
+                themedDialogBuilder(AppStrings.coordinateColumns(activity))
                     .setItems(options) { _, which ->
-                        val labels = (listOf("None") + headers).toTypedArray()
+                        val labels = (listOf(AppStrings.noneWord(activity)) + headers).toTypedArray()
                         when (which) {
                             0 -> showThemedDialog(
-                                themedDialogBuilder("Latitude / Northing Column")
+                                themedDialogBuilder(AppStrings.latColumnTitle(activity))
                                     .setItems(labels) { _, w -> latCol = w - 1; combinedCol = -1; refreshUi() }.create(),
                                 false
                             )
                             1 -> showThemedDialog(
-                                themedDialogBuilder("Longitude / Easting Column")
+                                themedDialogBuilder(AppStrings.lngColumnTitle(activity))
                                     .setItems(labels) { _, w -> lngCol = w - 1; combinedCol = -1; refreshUi() }.create(),
                                 false
                             )
                             2 -> showThemedDialog(
-                                themedDialogBuilder("Combined Lat,Lng Column")
+                                themedDialogBuilder(AppStrings.combinedColumnTitle(activity))
                                     .setItems(labels) { _, w -> combinedCol = w - 1; refreshUi() }.create(),
                                 false
                             )
@@ -777,10 +785,10 @@ class SheetImportController(
                 false
             )
         }
-        addGroupedMappingRow(mappingCard, "name", "Pin Name Columns (multi-select)", addTopDivider = true) {
+        addGroupedMappingRow(mappingCard, "name", AppStrings.pinNameColumnsRow(activity), addTopDivider = true) {
             val checked = BooleanArray(headers.size) { it in nameCols }
             showThemedDialog(
-                themedDialogBuilder("Select Pin Name Columns")
+                themedDialogBuilder(AppStrings.selectPinNameColumns(activity))
                     .setMultiChoiceItems(headers.toTypedArray(), checked) { _, idx, isChecked ->
                         if (isChecked) {
                             if (idx !in nameCols) nameCols.add(idx)
@@ -788,15 +796,15 @@ class SheetImportController(
                             nameCols.remove(idx)
                         }
                     }
-                    .setPositiveButton("Done") { _, _ -> refreshUi() }
+                    .setPositiveButton(AppStrings.doneBtn(activity)) { _, _ -> refreshUi() }
                     .create(),
                 false
             )
         }
-        addGroupedMappingRow(mappingCard, "desc", "Pin Description Columns (multi-select)", addTopDivider = true) {
+        addGroupedMappingRow(mappingCard, "desc", AppStrings.pinDescColumnsRow(activity), addTopDivider = true) {
             val checked = BooleanArray(headers.size) { it in descCols }
             showThemedDialog(
-                themedDialogBuilder("Select Description Columns")
+                themedDialogBuilder(AppStrings.selectDescColumns(activity))
                     .setMultiChoiceItems(headers.toTypedArray(), checked) { _, idx, isChecked ->
                         if (isChecked) {
                             if (idx !in descCols) descCols.add(idx)
@@ -804,7 +812,7 @@ class SheetImportController(
                             descCols.remove(idx)
                         }
                     }
-                    .setPositiveButton("Done") { _, _ -> refreshUi() }
+                    .setPositiveButton(AppStrings.doneBtn(activity)) { _, _ -> refreshUi() }
                     .create(),
                 false
             )
@@ -813,7 +821,7 @@ class SheetImportController(
 
         // Section 2 header: FILTER & TEAMS
         body.addView(TextView(activity).apply {
-            text = "FILTER & TEAMS"
+            text = AppStrings.filterAndTeamsTitle(activity)
             textSize = 11f
             letterSpacing = 0.06f
             setTypeface(null, Typeface.BOLD)
@@ -823,10 +831,10 @@ class SheetImportController(
 
         // Grouped Card 2: Filter Rows, Optional Group/Team/Status, Dispatch/Split Teams
         val filterCard = makeGroupedCard()
-        addGroupedMappingRow(filterCard, "filter", "Filter Rows Before Import / Convert", addTopDivider = false) {
-            val labels = (listOf("No Filter (All Rows)") + headers).toTypedArray()
+        addGroupedMappingRow(filterCard, "filter", AppStrings.filterRowsRow(activity), addTopDivider = false) {
+            val labels = (listOf(AppStrings.noFilterAllRows(activity)) + headers).toTypedArray()
             showThemedDialog(
-                themedDialogBuilder("Filter By Column")
+                themedDialogBuilder(AppStrings.filterByColumn(activity))
                     .setItems(labels) { _, w ->
                         if (w == 0) {
                             filterCol = -1
@@ -847,11 +855,11 @@ class SheetImportController(
                             col == filterCol && sortedVals[i] in filterSelectedValues
                         }
                         showThemedDialog(
-                            themedDialogBuilder("Filter: ${headers[col]}")
+                            themedDialogBuilder(AppStrings.filterOnColumn(activity, headers[col]))
                                 .setMultiChoiceItems(displayVals, checked) { _, idx, isChecked ->
                                     checked[idx] = isChecked
                                 }
-                                .setPositiveButton("Apply Filter") { _, _ ->
+                                .setPositiveButton(AppStrings.applyFilter(activity)) { _, _ ->
                                     filterCol = col
                                     filterSelectedValues = linkedSetOf()
                                     for (i in sortedVals.indices) {
@@ -860,35 +868,35 @@ class SheetImportController(
                                     filterKeyword = ""
                                     refreshUi()
                                 }
-                                .setNeutralButton("Keyword") { _, _ ->
+                                .setNeutralButton(AppStrings.keywordBtn(activity)) { _, _ ->
                                     val etKw = EditText(activity).apply {
-                                        hint = "Type text to match (e.g. AKRE)"
+                                        hint = AppStrings.keywordHint(activity)
                                         setText(if (col == filterCol) filterKeyword else "")
                                         setTextColor(p.textPrimary)
                                         setHintTextColor(p.textSecondary)
                                         setPadding(dp(18), dp(14), dp(18), dp(14))
                                     }
                                     showThemedDialog(
-                                        themedDialogBuilder("Keyword Filter • ${headers[col]}")
+                                        themedDialogBuilder(AppStrings.keywordFilterTitle(activity, headers[col]))
                                             .setView(etKw)
-                                            .setPositiveButton("Apply") { _, _ ->
+                                            .setPositiveButton(AppStrings.applyBtn(activity)) { _, _ ->
                                                 filterCol = col
                                                 filterSelectedValues.clear()
                                                 filterKeyword = etKw.text.toString().trim()
                                                 refreshUi()
                                             }
-                                            .setNeutralButton("Clear") { _, _ ->
+                                            .setNeutralButton(AppStrings.clearBtn(activity)) { _, _ ->
                                                 filterCol = -1
                                                 filterSelectedValues.clear()
                                                 filterKeyword = ""
                                                 refreshUi()
                                             }
-                                            .setNegativeButton("Cancel", null)
+                                            .setNegativeButton(AppStrings.cancel(activity), null)
                                             .create(),
                                         false
                                     )
                                 }
-                                .setNegativeButton("Clear") { _, _ ->
+                                .setNegativeButton(AppStrings.clearBtn(activity)) { _, _ ->
                                     filterCol = -1
                                     filterSelectedValues.clear()
                                     filterKeyword = ""
@@ -902,29 +910,29 @@ class SheetImportController(
                 false
             )
         }
-        addGroupedMappingRow(filterCard, "extra", "Subfolder Group, Team & Status", addTopDivider = true) {
+        addGroupedMappingRow(filterCard, "extra", AppStrings.subfolderTeamStatusRow(activity), addTopDivider = true) {
             val opts = arrayOf(
-                "Split Into Separate Folders (${colLabel(groupByCol)})",
-                "Assigned Team Column (${colLabel(teamCol)})",
-                "Status Column (${colLabel(statusCol)})"
+                AppStrings.splitIntoFoldersOpt(activity, colLabel(groupByCol)),
+                AppStrings.assignedTeamColumnOpt(activity, colLabel(teamCol)),
+                AppStrings.statusColumnOpt(activity, colLabel(statusCol))
             )
             showThemedDialog(
-                themedDialogBuilder("Optional Field Mapping")
+                themedDialogBuilder(AppStrings.optionalFieldMapping(activity))
                     .setItems(opts) { _, which ->
-                        val labels = (listOf("None") + headers).toTypedArray()
+                        val labels = (listOf(AppStrings.noneWord(activity)) + headers).toTypedArray()
                         when (which) {
                             0 -> showThemedDialog(
-                                themedDialogBuilder("Split Into Separate Folders By")
+                                themedDialogBuilder(AppStrings.splitFoldersBy(activity))
                                     .setItems(labels) { _, w -> groupByCol = w - 1; refreshUi() }.create(),
                                 false
                             )
                             1 -> showThemedDialog(
-                                themedDialogBuilder("Assigned Team Column")
+                                themedDialogBuilder(AppStrings.assignedTeamColumnTitle(activity))
                                     .setItems(labels) { _, w -> teamCol = w - 1; refreshUi() }.create(),
                                 false
                             )
                             2 -> showThemedDialog(
-                                themedDialogBuilder("Status Column")
+                                themedDialogBuilder(AppStrings.statusColumnTitle(activity))
                                     .setItems(labels) { _, w -> statusCol = w - 1; refreshUi() }.create(),
                                 false
                             )
@@ -934,7 +942,7 @@ class SheetImportController(
                 false
             )
         }
-        addGroupedMappingRow(filterCard, "dispatch", "Dispatch / Split Into Teams", addTopDivider = true) {
+        addGroupedMappingRow(filterCard, "dispatch", AppStrings.dispatchTitle(activity), addTopDivider = true) {
             val dBox = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(20), dp(10), dp(20), dp(4))
@@ -946,7 +954,7 @@ class SheetImportController(
                 setPadding(0, 0, 0, dp(4))
             })
             val etTeams = EditText(activity).apply {
-                hint = "e.g. Ali, Barzan, Team 3"
+                hint = AppStrings.teamNamesHint(activity)
                 setText(dispatchTeamNames.ifEmpty { listOf("Team 1") }.joinToString(", "))
                 textSize = 14f
                 setTextColor(p.textPrimary)
@@ -1001,7 +1009,7 @@ class SheetImportController(
             dBox.addView(etTeams)
 
             val cbSplitFolders = CheckBox(activity).apply {
-                text = "Create separate folder per team"
+                text = AppStrings.folderPerTeam(activity)
                 isChecked = dispatchSplitFolders
                 textSize = 13f
                 setTextColor(p.textPrimary)
@@ -1019,16 +1027,16 @@ class SheetImportController(
             dBox.addView(cbZip)
 
             showThemedDialog(
-                themedDialogBuilder("Dispatch / Split Into Teams")
+                themedDialogBuilder(AppStrings.dispatchTitle(activity))
                     .setView(ScrollView(activity).apply { addView(dBox) })
-                    .setPositiveButton("Apply") { _, _ ->
+                    .setPositiveButton(AppStrings.applyBtn(activity)) { _, _ ->
                         val parsed = etTeams.text.toString()
                             .split(",")
                             .map { it.trim() }
                             .filter { it.isNotEmpty() }
                             .distinctBy { it.lowercase(Locale.ROOT) }
                         if (parsed.isEmpty()) {
-                            AppToast.show(activity, "Enter at least one team name")
+                            AppToast.show(activity, AppStrings.enterTeamName(activity))
                             return@setPositiveButton
                         }
                         dispatchTeamNames = parsed
@@ -1037,13 +1045,13 @@ class SheetImportController(
                         dispatchEnabled = true
                         refreshUi()
                     }
-                    .setNeutralButton("Off") { _, _ ->
+                    .setNeutralButton(AppStrings.offBtn(activity)) { _, _ ->
                         dispatchEnabled = false
                         dispatchSplitFolders = false
                         dispatchExportZip = false
                         refreshUi()
                     }
-                    .setNegativeButton("Cancel", null)
+                    .setNegativeButton(AppStrings.cancel(activity), null)
                     .create(),
                 false
             )
@@ -1080,13 +1088,13 @@ class SheetImportController(
             }
         }
         dedupTextCol.addView(TextView(activity).apply {
-            text = "Skip duplicate pins"
+            text = AppStrings.skipDuplicatePins(activity)
             textSize = 13.5f
             setTypeface(null, Typeface.BOLD)
             setTextColor(p.textPrimary)
         })
         dedupTextCol.addView(TextView(activity).apply {
-            text = "Same coords within ~2m"
+            text = AppStrings.sameCoordsWithin2m(activity)
             textSize = 11.5f
             setTextColor(p.textSecondary)
         })
@@ -1115,7 +1123,7 @@ class SheetImportController(
                 val bucketTitle = when {
                     groupByCol < 0 -> baseTitle
                     grpVal.isNotEmpty() -> if (multi) "$baseTitle - $grpVal" else grpVal
-                    else -> "$baseTitle (Other)"
+                    else -> AppStrings.otherGroupName(activity, baseTitle)
                 }
                 buckets.getOrPut(bucketTitle) { ArrayList() }.add(
                     PinItem(
@@ -1160,7 +1168,7 @@ class SheetImportController(
             setPadding(dp(18), dp(12), dp(18), dp(4))
         }
         val btnExport = MaterialButton(activity).apply {
-            text = "Export .KML"
+            text = AppStrings.exportKmlBtn(activity)
             textSize = 13.5f
             setTypeface(null, Typeface.BOLD)
             isAllCaps = false
@@ -1184,7 +1192,7 @@ class SheetImportController(
                 }.filter { it.second.isNotEmpty() }
                 val total = perSheet.sumOf { it.second.size }
                 if (total == 0) {
-                    AppToast.show(activity, "No valid pins to export")
+                    AppToast.show(activity, AppStrings.noValidPinsExport(activity))
                     return@setOnClickListener
                 }
                 sheetDialog.dismiss()
@@ -1194,7 +1202,7 @@ class SheetImportController(
                     return@setOnClickListener
                 }
                 val teamsCopy = dispatchTeamNames.toList()
-                if (dispatch) AppToast.show(activity, "Splitting $total pins across ${teamsCopy.size} team(s)...")
+                if (dispatch) AppToast.show(activity, AppStrings.splittingPins(activity, total, teamsCopy.size))
                 AppExecutors.batchIoExecutor.execute {
                     // One KML per sheet (and per team when teams are on), all in one ZIP.
                     val entries = ArrayList<Pair<String, List<PinItem>>>()
@@ -1219,22 +1227,22 @@ class SheetImportController(
                         return@execute
                     }
                     val zipBase = if (perSheet.size == 1) perSheet[0].first else nameOfZip(tables)
-                    val summaryLines = if (dispatch) teamTotals.map { (t, n) -> "$t: $n pins" }
-                        else entries.map { (t, ps) -> "$t: ${ps.size} pins" }
+                    val summaryLines = if (dispatch) teamTotals.map { (t, n) -> "$t: ${AppStrings.pinsCount(activity, n)}" }
+                        else entries.map { (t, ps) -> "$t: ${AppStrings.pinsCount(activity, ps.size)}" }
                     val zipFile = writeKmlZipFile(zipBase, entries)
                     AppExecutors.postMain {
                         if (activity.isFinishing || activity.isDestroyed) return@postMain
                         if (zipFile != null) {
                             shareTeamZipFile(zipBase, total, summaryLines, zipFile)
                         } else {
-                            AppToast.show(activity, "Could not build the KML files")
+                            AppToast.show(activity, AppStrings.couldNotBuildKmlFiles(activity))
                         }
                     }
                 }
             }
         }
         val btnImport = MaterialButton(activity).apply {
-            text = "Import to App"
+            text = AppStrings.importToAppBtn(activity)
             textSize = 13.5f
             setTypeface(null, Typeface.BOLD)
             isAllCaps = false
@@ -1256,7 +1264,7 @@ class SheetImportController(
                     sheetTitle(i) to buildGroupedPinSets(sheetTitle(i), sheetRows[i])
                 }.filter { (_, groups) -> groups.isNotEmpty() }
                 if (perSheet.isEmpty()) {
-                    AppToast.show(activity, "No valid pins to import")
+                    AppToast.show(activity, AppStrings.noValidPinsImport(activity))
                     return@setOnClickListener
                 }
                 sheetDialog.dismiss()
@@ -1272,7 +1280,7 @@ class SheetImportController(
                 val splitFoldersCopy = dispatchSplitFolders
                 val exportZipCopy = dispatchExportZip
                 val total = perSheet.sumOf { (_, groups) -> groups.sumOf { it.second.size } }
-                AppToast.show(activity, "Dispatching $total pins across ${teamsCopy.size} team(s)...")
+                AppToast.show(activity, AppStrings.dispatchingPins(activity, total, teamsCopy.size))
                 AppExecutors.batchIoExecutor.execute {
                     val batches = ArrayList<Pair<ParsedKml, String>>()
                     val zipEntries = ArrayList<Pair<String, List<PinItem>>>()
@@ -1296,13 +1304,13 @@ class SheetImportController(
                             }
                         }
                     }
-                    val summaryLines = teamTotals.map { (t, n) -> "$t: $n pins" }
+                    val summaryLines = teamTotals.map { (t, n) -> "$t: ${AppStrings.pinsCount(activity, n)}" }
                     val zipBase = if (perSheet.size == 1) perSheet[0].first else nameOfZip(tables)
                     val zipFile = if (exportZipCopy) writeKmlZipFile(zipBase, zipEntries) else null
                     AppExecutors.postMain {
                         if (activity.isFinishing || activity.isDestroyed) return@postMain
                         onImportParsedKml(batches)
-                        AppToast.show(activity, "Dispatched $total pins → ${summaryLines.joinToString(" • ")}", long = true)
+                        AppToast.show(activity, AppStrings.dispatchedPins(activity, total, summaryLines.joinToString(" • ")), long = true)
                         if (zipFile != null) {
                             shareTeamZipFile(zipBase, total, summaryLines, zipFile)
                         }
@@ -1394,15 +1402,15 @@ class SheetImportController(
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(
                 Intent.EXTRA_TEXT,
-                "$scopeTitle dispatch ($pinCount pins):\n${summaryLines.joinToString("\n")}"
+                AppStrings.dispatchShareText(activity, scopeTitle, pinCount, summaryLines.joinToString("\n"))
             )
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        safeStartActivity(Intent.createChooser(share, "Share Team KML Bundle"), "No app available to share ZIP")
+        safeStartActivity(Intent.createChooser(share, AppStrings.shareTeamKml(activity)), AppStrings.noAppToShare(activity))
     }
 
     private fun exportPinsAsKml(title: String, pins: List<PinItem>) {
-        AppToast.show(activity, "Building KML for ${pins.size} pins...")
+        AppToast.show(activity, AppStrings.buildingKmlFor(activity, pins.size))
         AppExecutors.batchIoExecutor.execute {
             val outDir = File(activity.cacheDir, "exports").apply { mkdirs() }
             val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
@@ -1412,7 +1420,7 @@ class SheetImportController(
                 kmlFile.writeText(KmlCsvExporter.buildKmlXml(title, pins, emptyList()), Charsets.UTF_8)
             }.isSuccess
             if (!written) {
-                AppExecutors.postMain { AppToast.show(activity, "Could not build the KML file") }
+                AppExecutors.postMain { AppToast.show(activity, AppStrings.couldNotBuildKml(activity)) }
                 return@execute
             }
 
@@ -1422,10 +1430,10 @@ class SheetImportController(
                 val share = Intent(Intent.ACTION_SEND).apply {
                     type = "application/vnd.google-earth.kml+xml"
                     putExtra(Intent.EXTRA_STREAM, uri)
-                    putExtra(Intent.EXTRA_TEXT, "$title (${pins.size} pins)")
+                    putExtra(Intent.EXTRA_TEXT, "$title (${AppStrings.pinsCount(activity, pins.size)})")
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                safeStartActivity(Intent.createChooser(share, "Share Converted KML"), "No app available to share KML")
+                safeStartActivity(Intent.createChooser(share, AppStrings.shareConvertedKml(activity)), AppStrings.noAppToShare(activity))
             }
         }
     }

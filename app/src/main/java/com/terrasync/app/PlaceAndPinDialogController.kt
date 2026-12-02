@@ -268,7 +268,8 @@ class PlaceAndPinDialogController(
         sheetContent.addView(header)
 
         // Pills: Navigate (dark) · Share · Save pin · More (route from here, other maps app)
-        fun titleNow() = viewModel.tappedLocation?.title ?: tappedResolvedTitle
+        fun titleNow() = (viewModel.tappedLocation?.title ?: tappedResolvedTitle)
+            .let { if (it == AppStrings.findingAddress(activity)) AppStrings.selectedLocation(activity) else it }
         sheetContent.addView(CardKit.pillRow(
             activity, p,
             listOf(
