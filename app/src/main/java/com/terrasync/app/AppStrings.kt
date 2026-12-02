@@ -966,7 +966,7 @@ object AppStrings {
     fun skipDuplicatePins(ctx: Context) = tr(ctx, "Skip duplicate pins", "نیشانە دووبارەکان لاببە", "نیشانێن دووبارە لابە", "تخطي النقاط المكررة")
     fun sameCoordsWithin2m(ctx: Context) = tr(ctx, "Same coords within ~2m", "هەمان کۆردینەیت (~2m)", "هەمان کۆردینەیت (~2m)", "نفس الإحداثيات (~2m)")
     fun otherGroupName(ctx: Context, base: String) = tr(ctx, "$base (Other)", "$base (هی تر)", "$base (یێن دی)", "$base (أخرى)")
-    fun exportKmlBtn(ctx: Context) = tr(ctx, "Export .KML", "هەناردەکردنی .KML", "هنارتنا .KML", "تصدير .KML")
+    fun exportDotKmlBtn(ctx: Context) = tr(ctx, "Export .KML", "هەناردەکردنی .KML", "هنارتنا .KML", "تصدير .KML")
     fun noValidPinsExport(ctx: Context) = tr(ctx, "No valid pins to export", "هیچ نیشانەیەکی دروست نییە بۆ هەناردە", "چ نیشانێن دروست نینن بو هنارتنێ", "لا توجد نقاط صالحة للتصدير")
     fun splittingPins(ctx: Context, total: Int, teams: Int) = tr(ctx, "Splitting $total pins across $teams team(s)...", "دابەشکردنی $total نیشانە بەسەر $teams تیمدا...", "دابەشکرنا $total نیشانان ل سەر $teams تیمان...", "جارٍ تقسيم $total نقطة على $teams فرق...")
     fun couldNotBuildKmlFiles(ctx: Context) = tr(ctx, "Could not build the KML files", "نەتوانرا فایلەکانی KML دروست بکرێن", "فایلێن KML نەهاتنە دروستکرن", "تعذّر إنشاء ملفات KML")

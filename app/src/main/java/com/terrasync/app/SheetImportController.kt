@@ -1168,7 +1168,7 @@ class SheetImportController(
             setPadding(dp(18), dp(12), dp(18), dp(4))
         }
         val btnExport = MaterialButton(activity).apply {
-            text = AppStrings.exportKmlBtn(activity)
+            text = AppStrings.exportDotKmlBtn(activity)
             textSize = 13.5f
             setTypeface(null, Typeface.BOLD)
             isAllCaps = false
