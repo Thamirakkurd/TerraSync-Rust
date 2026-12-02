@@ -439,6 +439,9 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem, onlyPinId: Stri
                         orientation = LinearLayout.VERTICAL
                         layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                         clipToOutline = true
+                        // History rows keep the English layout in every language (time on the left,
+                        // text left-aligned); the page header, stats and day headers stay mirrored.
+                        layoutDirection = View.LAYOUT_DIRECTION_LTR
                     }
                     val divider = DesignSystem.createHairlineDivider(ctx, p, 84, 14)
                     val row = LinearLayout(ctx).apply {
@@ -496,7 +499,7 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem, onlyPinId: Stri
                     }
                     val tvPinTitle = TextView(ctx).apply {
                         textSize = 14.5f
-                        textDirection = View.TEXT_DIRECTION_LOCALE
+                        textDirection = View.TEXT_DIRECTION_LTR
                         setTypeface(null, Typeface.BOLD)
                         setTextColor(txtPrimary)
                         setLineSpacing(dp(1).toFloat(), 1.05f)
@@ -523,7 +526,7 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem, onlyPinId: Stri
                     titleRow.addView(tvAfterBadge)
                     val tvAction = TextView(ctx).apply {
                         textSize = 12.5f
-                        textDirection = lineDirection
+                        textDirection = View.TEXT_DIRECTION_LTR
                         maxLines = 2
                         ellipsize = TextUtils.TruncateAt.END
                         setPadding(0, dp(2), 0, 0)
@@ -622,10 +625,10 @@ internal fun MainActivity.buildEditHistoryPage(layer: LayerItem, onlyPinId: Stri
                     vh.tvAfterBadge.visibility = if (entry.isOutsideWorkHours) View.VISIBLE else View.GONE
                     if (onlyPinId != null) {
                         // One pin's history: its name is already in the page title.
-                        vh.tvPinTitle.text = DesignSystem.isolateBidi(action)
-                        vh.tvAction.text = DesignSystem.isolateBidi(who)
+                        vh.tvPinTitle.text = DesignSystem.markBidi(action)
+                        vh.tvAction.text = DesignSystem.markBidi(who)
                     } else {
-                        vh.tvPinTitle.text = DesignSystem.isolateBidi(entry.pin.name)
+                        vh.tvPinTitle.text = DesignSystem.markBidi(entry.pin.name)
                         vh.tvAction.text = DesignSystem.joinMarked(who, action)
                     }
                     vh.tvAction.setTextColor(

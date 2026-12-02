@@ -709,6 +709,9 @@ class BookmarksPageController(
                 val row = LinearLayout(activity).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
+                    // Folder rows keep the English layout in every language (eye on the left, menu on
+                    // the right, bar filling from the left); the rest of the page stays mirrored.
+                    layoutDirection = View.LAYOUT_DIRECTION_LTR
                     setPadding(dp(8), dp(12), dp(6), dp(12))
                     if (isSelected) {
                         setBackgroundColor(p.accentPrimarySoft)
@@ -786,6 +789,7 @@ class BookmarksPageController(
                 titleRow.addView(TextView(activity).apply {
                     text = layer.name
                     textSize = 15.5f
+                    textDirection = View.TEXT_DIRECTION_LTR
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(txtPrimary)
                     // Two lines: folders often differ only at the end ("… - Team 1", "… - Team 2").
@@ -830,7 +834,10 @@ class BookmarksPageController(
                 infoCol.addView(titleRow)
                 infoCol.addView(TextView(activity).apply {
                     val trackStr = if (layerTracks.isNotEmpty()) " • ${AppStrings.tracksCount(activity, layerTracks.size)}" else ""
-                    val sb = SpannableStringBuilder("${AppStrings.pinsCount(activity, layerPins.size)}$trackStr   ")
+                    // "21 نیشان" keeps its own order; the mark after it keeps "✓0 •21 !0" left to right.
+                    val head = DesignSystem.markBidi("${AppStrings.pinsCount(activity, layerPins.size)}$trackStr")
+                    val sb = SpannableStringBuilder("$head\u200E   ")
+                    textDirection = View.TEXT_DIRECTION_LTR
                     fun appendColoredStat(token: String, color: Int) {
                         val start = sb.length
                         sb.append(token)
