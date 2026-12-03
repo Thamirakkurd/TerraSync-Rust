@@ -1,8 +1,13 @@
 package com.terrasync.app
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.text.TextUtils
 import android.text.format.DateUtils
 import android.view.Gravity
@@ -13,6 +18,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.firebase.firestore.ListenerRegistration
 
@@ -35,6 +41,8 @@ class TeamLiveController(
     private val showThemedDialog: (AlertDialog, Boolean) -> AlertDialog,
     private val hasLocationPermission: () -> Boolean,
     private val requestLocationPermission: () -> Unit,
+    private val requestBackgroundLocationPermission: (thenAskBattery: Boolean) -> Unit,
+    private val requestBatteryExemption: () -> Unit,
     private val ensureNotificationPermission: () -> Unit,
     private val focusOnMap: (Double, Double) -> Unit,
     private val isActivityAlive: () -> Boolean
@@ -44,6 +52,7 @@ class TeamLiveController(
     private val handler = Handler(Looper.getMainLooper())
     private var lastSnapshot: FolderIndexSnapshot? = null
     private var lastErrorToastMs = 0L
+    private var promptedBgOrBatteryThisSession = false
 
     /** Re-draws the markers once a minute so the "2m" ages and colours stay current. */
     private val ageTick = object : Runnable {
@@ -168,8 +177,40 @@ class TeamLiveController(
                     DevicePrefs.setLiveShare(activity, layer.id, true)
                     LiveLocationService.sync(activity)
                     onChanged()
+                    maybePromptBackgroundAndBattery()
                 }
                 .setNegativeButton(AppStrings.cancel(activity), null)
+                .create(),
+            false
+        )
+    }
+
+    private fun maybePromptBackgroundAndBattery() {
+        if (!isActivityAlive() || promptedBgOrBatteryThisSession) return
+        val needsBgLocation = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(activity, Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED
+        val pm = activity.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val needsBatteryExemption = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            pm != null && !pm.isIgnoringBatteryOptimizations(activity.packageName)
+        if (!needsBgLocation && !needsBatteryExemption) return
+
+        promptedBgOrBatteryThisSession = true
+        val body = when {
+            needsBgLocation && needsBatteryExemption -> AppStrings.bgLiveLocationBodyBoth(activity)
+            needsBgLocation -> AppStrings.bgLiveLocationBodyBgOnly(activity)
+            else -> AppStrings.bgLiveLocationBodyBatteryOnly(activity)
+        }
+        showThemedDialog(
+            themedDialogBuilder(AppStrings.bgLiveLocationTitle(activity))
+                .setMessage(body)
+                .setPositiveButton(AppStrings.allowOrOpenSettingsBtn(activity)) { _, _ ->
+                    if (needsBgLocation) {
+                        requestBackgroundLocationPermission(needsBatteryExemption)
+                    } else {
+                        requestBatteryExemption()
+                    }
+                }
+                .setNegativeButton(AppStrings.notNowBtn(activity), null)
                 .create(),
             false
         )

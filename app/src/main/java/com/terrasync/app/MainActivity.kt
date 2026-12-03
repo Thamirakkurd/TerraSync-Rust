@@ -368,6 +368,26 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var pendingBatteryExemptionAfterBgLoc = false
+
+    private val bgLocPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        if (pendingBatteryExemptionAfterBgLoc) {
+            pendingBatteryExemptionAfterBgLoc = false
+            requestIgnoreBatteryOptimizations()
+        }
+    }
+
+    internal fun requestIgnoreBatteryOptimizations() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) return
+        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+            data = Uri.parse("package:$packageName")
+        }
+        runCatching { startActivity(intent) }
+            .onFailure { safeStartActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+    }
+
     private val notifPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { _ -> }
@@ -929,6 +949,27 @@ class MainActivity : AppCompatActivity() {
             requestLocationPermission = {
                 locPermLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
             },
+            requestBackgroundLocationPermission = { thenAskBattery ->
+                pendingBatteryExemptionAfterBgLoc = thenAskBattery
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    runCatching { bgLocPermLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }
+                        .onFailure {
+                            safeStartActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.parse("package:$packageName")
+                                }
+                            )
+                            if (pendingBatteryExemptionAfterBgLoc) {
+                                pendingBatteryExemptionAfterBgLoc = false
+                                requestIgnoreBatteryOptimizations()
+                            }
+                        }
+                } else if (thenAskBattery) {
+                    pendingBatteryExemptionAfterBgLoc = false
+                    requestIgnoreBatteryOptimizations()
+                }
+            },
+            requestBatteryExemption = ::requestIgnoreBatteryOptimizations,
             ensureNotificationPermission = ::ensureNotificationPermissionForDownloads,
             focusOnMap = { lat, lng ->
                 closeFullPage()
@@ -1085,6 +1126,13 @@ class MainActivity : AppCompatActivity() {
                     startFirstStart()
                 }
             }
+        } else {
+            AppUpdateChecker.checkForUpdate(
+                activity = this,
+                themedDialogBuilder = ::themedDialogBuilder,
+                showThemedDialog = { dlg, destructive -> showThemedDialog(dlg, destructive) },
+                isActivityAlive = { !isFinishing && !isDestroyed }
+            )
         }
     }
 

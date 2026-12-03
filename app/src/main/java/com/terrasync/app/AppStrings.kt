@@ -986,4 +986,92 @@ object AppStrings {
     fun cloudUploadPasswordHint(ctx: Context) = tr(ctx, "Enter cloud upload password", "وشەی نهێنی بارکردن بۆ هەور بنووسە", "پەیڤا نهێنی یا بارکرنێ بو عەوران بنڤیسە", "أدخل كلمة مرور الرفع إلى السحابة")
     fun cloudUploadPasswordRequired(ctx: Context) = tr(ctx, "Password is required", "وشەی نهێنی پێویستە", "پەیڤا نهێنی پێدڤییە", "كلمة المرور مطلوبة")
     fun cloudUploadPasswordWrong(ctx: Context) = tr(ctx, "Incorrect password", "وشەی نهێنی هەڵەیە", "پەیڤا نهێنی خەلەتە", "كلمة المرور غير صحيحة")
+
+    // Background Live Location & Battery Exemption
+    fun bgLiveLocationTitle(ctx: Context) = tr(ctx,
+        "Keep Live Location Running",
+        "هێشتنەوەی شوێنی ڕاستەوخۆ بە کارایی",
+        "هێلانا جهێ ڕاستەوخۆ ب کارایی",
+        "إبقاء الموقع المباشر قيد التشغيل"
+    )
+    fun bgLiveLocationBodyBoth(ctx: Context) = tr(ctx,
+        "To keep sharing your live location when the screen is off or the app is in the background, allow \"All the time\" location access and disable battery optimization for TerraSync.",
+        "بۆ ئەوەی هاوبەشکردنی شوێنی ڕاستەوخۆت بەردەوام بێت کاتێک شاشە کوژاوەتەوە یان ئەپ لە پاشبنەمایە، ڕێگە بە شوێنی \"هەموو کات\" بدە و پاراستنی باتری بۆ TerraSync ناچالاک بکە.",
+        "بو وێ چەندێ پشکدارکرنا جهێ تە یێ ڕاستەوخۆ بەردەوام بیت دەمێ شاشە ڤەمرای یان ئەپ ل پاشبنەمایێ یە، ڕێکێ ب جهێ \"هەمی دەمان\" بدە و کێمکرنا باتریێ بو TerraSync بگرە.",
+        "للاستمرار في مشاركة موقعك المباشر عند إطفاء الشاشة أو وجود التطبيق في الخلفية، اسمح بالوصول إلى الموقع \"طوال الوقت\" وألغِ تحسين البطارية لتطبيق TerraSync."
+    )
+    fun bgLiveLocationBodyBgOnly(ctx: Context) = tr(ctx,
+        "To keep sharing your live location when the screen is off or the app is in the background, set location permission to \"Allow all the time\".",
+        "بۆ ئەوەی هاوبەشکردنی شوێنی ڕاستەوخۆت بەردەوام بێت کاتێک شاشە کوژاوەتەوە، مۆڵەتی شوێن بخە سەر \"هەموو کات\".",
+        "بو وێ چەندێ پشکدارکرنا جهێ تە یێ ڕاستەوخۆ بەردەوام بیت دەمێ شاشە ڤەمرای، مۆلەتا جهی بدانە سەر \"هەمی دەمان\".",
+        "للاستمرار في مشاركة موقعك المباشر عند إطفاء الشاشة، اضبط إذن الموقع على \"السماح طوال الوقت\"."
+    )
+    fun bgLiveLocationBodyBatteryOnly(ctx: Context) = tr(ctx,
+        "To prevent Android from pausing live location in the background, exempt TerraSync from battery optimization.",
+        "بۆ ئەوەی ئەندرۆید شوێنی ڕاستەوخۆ لە پاشبنەما ڕانەگرێت، TerraSync لە سنووردارکردنی باتری ببەخشە.",
+        "بو وێ چەندێ ئەندرۆید جهێ ڕاستەوخۆ ل پاشبنەمایێ نەڕاوەستینیت، TerraSync ژ سنووردارکرنا باتریێ ببەخشە.",
+        "لمنع أندرويد من إيقاف الموقع المباشر في الخلفية، استثنِ TerraSync من تحسين البطارية."
+    )
+    fun allowOrOpenSettingsBtn(ctx: Context) = tr(ctx, "Allow", "ڕێگەپێدان", "ڕێکپێدان", "سماح")
+    fun notNowBtn(ctx: Context) = tr(ctx, "Not Now", "ئێستا نا", "نوکە نە", "ليس الآن")
+
+    // Multi-Sheet Combine Toggle
+    fun combineIntoOneFolder(ctx: Context) = tr(ctx,
+        "Combine into one folder",
+        "تێکەڵکردن لە یەک فۆڵدەردا",
+        "تێکەلکرن د ئێک فۆڵدەری دا",
+        "دمج في مجلد واحد"
+    )
+    fun combineIntoOneFolderSub(ctx: Context) = tr(ctx,
+        "Merge all selected sheets into a single folder or KML",
+        "هەموو شیتە هەڵبژێردراوەکان لە یەک فۆڵدەر یان KML کۆبکەرەوە",
+        "هەمی شیتێن هەلبژارتی د ئێک فۆڵدەری یان KML دا کۆم بکە",
+        "دمج جميع الأوراق المحددة في مجلد واحد أو ملف KML واحد"
+    )
+
+    // Selective In-App Updater
+    fun appUpdateAvailableTitle(ctx: Context) = tr(ctx,
+        "Update Available",
+        "نوێکردنەوە بەردەستە",
+        "نویبوون بەردەستە",
+        "يتوفر تحديث جديد"
+    )
+    fun appUpdateVersionLabel(ctx: Context, versionName: String) = tr(ctx,
+        "Version $versionName",
+        "وەشانی $versionName",
+        "وەشان $versionName",
+        "الإصدار $versionName"
+    )
+    fun updateNowBtn(ctx: Context) = tr(ctx, "Update", "نوێکردنەوە", "نویکرن", "تحديث")
+    fun laterBtn(ctx: Context) = tr(ctx, "Later", "دواتر", "پاشی", "لاحقًا")
+    fun downloadingUpdateTitle(ctx: Context) = tr(ctx,
+        "Downloading Update",
+        "داگرتنی نوێکردنەوە",
+        "داگرتنا نویبوونێ",
+        "جارٍ تنزيل التحديث"
+    )
+    fun downloadingUpdateProgress(ctx: Context, pct: Int, mbDone: String, mbTotal: String) = tr(ctx,
+        "Downloading... $pct% ($mbDone / $mbTotal MB)",
+        "دادەگیرێت... $pct% ($mbDone / $mbTotal MB)",
+        "دهێتە داگرتن... $pct% ($mbDone / $mbTotal MB)",
+        "جارٍ التنزيل... $pct% ($mbDone / $mbTotal MB)"
+    )
+    fun downloadingUpdateIndeterminate(ctx: Context, mbDone: String) = tr(ctx,
+        "Downloading... $mbDone MB",
+        "دادەگیرێت... $mbDone MB",
+        "دهێتە داگرتن... $mbDone MB",
+        "جارٍ التنزيل... $mbDone MB"
+    )
+    fun allowUnknownAppInstallsHint(ctx: Context) = tr(ctx,
+        "Allow app installs from this source, then tap Update again",
+        "ڕێگە بە دامەزراندنی ئەپ لەم سەرچاوەیە بدە، پاشان دووبارە نوێکردنەوە دابگرە",
+        "ڕێکێ ب دامەزراندنا ئەپی ژ ڤێ ژێدەری بدە، پاشی دیسا ل نویکرنێ بدە",
+        "اسمح بتثبيت التطبيقات من هذا المصدر، ثم اضغط تحديث مجددًا"
+    )
+    fun updateDownloadFailed(ctx: Context) = tr(ctx,
+        "Could not download update",
+        "نەتوانرا نوێکردنەوە دابگیرێت",
+        "نویبوون نەهاتە داگرتن",
+        "تعذّر تنزيل التحديث"
+    )
 }

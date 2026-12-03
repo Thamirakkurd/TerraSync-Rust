@@ -251,6 +251,7 @@ class SheetImportController(
         var filterSelectedValues = linkedSetOf<String>()
         var filterKeyword = ""
         var skipDuplicates = false
+        var combineSheets = false
         var dispatchEnabled = false
         var dispatchTeamNames = listOf("Team 1")
         var dispatchSplitFolders = false
@@ -364,14 +365,62 @@ class SheetImportController(
         }
 
         // Name of what gets made: the folder (Import to App) or the KML file (Export .KML).
-        body.addView(TextView(activity).apply {
+        val tvFolderNamesHeader = TextView(activity).apply {
             text = if (multi) AppStrings.folderNamesPerSheet(activity) else AppStrings.folderFileName(activity)
             textSize = 11f
             letterSpacing = 0.06f
             setTypeface(null, Typeface.BOLD)
             setTextColor(p.textSecondary)
             setPadding(dp(2), dp(2), 0, dp(6))
-        })
+        }
+        if (multi) {
+            val swCombine = MaterialSwitch(activity).apply {
+                isChecked = combineSheets
+                DesignSystem.styleMaterialSwitch(this, p)
+                setOnCheckedChangeListener { _, isChecked ->
+                    combineSheets = isChecked
+                    tvFolderNamesHeader.text = if (!combineSheets) AppStrings.folderNamesPerSheet(activity) else AppStrings.folderFileName(activity)
+                    for (i in 1 until nameBoxes.size) {
+                        nameBoxes[i].visibility = if (combineSheets) View.GONE else View.VISIBLE
+                    }
+                }
+            }
+            val combineCard = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(8), dp(12), dp(8))
+                background = DesignSystem.buildOpaqueDrawable(
+                    ctx = activity,
+                    fillColor = p.surfaceTonal,
+                    radiusDp = 16f,
+                    strokeColor = p.borderSubtle,
+                    strokeDp = 1f
+                )
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) }
+            }
+            val combineTextCol = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(10) }
+            }
+            combineTextCol.addView(TextView(activity).apply {
+                text = AppStrings.combineIntoOneFolder(activity)
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(p.textPrimary)
+            })
+            combineTextCol.addView(TextView(activity).apply {
+                text = AppStrings.combineIntoOneFolderSub(activity)
+                textSize = 11.5f
+                setTextColor(p.textSecondary)
+            })
+            combineCard.addView(combineTextCol)
+            combineCard.addView(swCombine)
+            body.addView(combineCard)
+        }
+        body.addView(tvFolderNamesHeader)
         tables.forEach { t ->
             val box = DesignSystem.createThemedEditText(activity, p, t.sheetName, initialText = t.sheetName).apply {
                 (layoutParams as? LinearLayout.LayoutParams)?.bottomMargin = dp(8)
@@ -1186,10 +1235,18 @@ class SheetImportController(
             layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(10) }
             UiAnimations.attachSnappyPress(this, 0.97f)
             setOnClickListener {
-                // Pins of each sheet, under the name in its name box.
-                val perSheet = tables.indices.map { i ->
-                    sheetTitle(i) to buildGroupedPinSets(sheetTitle(i), sheetRows[i]).flatMap { it.second }
-                }.filter { it.second.isNotEmpty() }
+                // Pins of each sheet, under the name in its name box (or merged when combineSheets is on).
+                val perSheet = if (combineSheets) {
+                    val combinedTitle = sheetTitle(0)
+                    val allCombinedPins = tables.indices.flatMap { i ->
+                        buildGroupedPinSets(combinedTitle, sheetRows[i]).flatMap { it.second }
+                    }
+                    if (allCombinedPins.isEmpty()) emptyList() else listOf(combinedTitle to allCombinedPins)
+                } else {
+                    tables.indices.map { i ->
+                        sheetTitle(i) to buildGroupedPinSets(sheetTitle(i), sheetRows[i]).flatMap { it.second }
+                    }.filter { it.second.isNotEmpty() }
+                }
                 val total = perSheet.sumOf { it.second.size }
                 if (total == 0) {
                     AppToast.show(activity, AppStrings.noValidPinsExport(activity))
@@ -1259,10 +1316,19 @@ class SheetImportController(
             layoutParams = LinearLayout.LayoutParams(0, dp(46), 1.25f)
             UiAnimations.attachSnappyPress(this, 0.97f)
             setOnClickListener {
-                // Each sheet is its own folder (its sub-groups too), named from its name box.
-                val perSheet = tables.indices.map { i ->
-                    sheetTitle(i) to buildGroupedPinSets(sheetTitle(i), sheetRows[i])
-                }.filter { (_, groups) -> groups.isNotEmpty() }
+                // Each sheet is its own folder (its sub-groups too), named from its name box (or merged into one folder).
+                val perSheet = if (combineSheets) {
+                    val combinedTitle = sheetTitle(0)
+                    val allCombinedPins = tables.indices.flatMap { i ->
+                        buildGroupedPinSets(combinedTitle, sheetRows[i]).flatMap { it.second }
+                    }
+                    if (allCombinedPins.isEmpty()) emptyList()
+                    else listOf(combinedTitle to listOf(combinedTitle to allCombinedPins))
+                } else {
+                    tables.indices.map { i ->
+                        sheetTitle(i) to buildGroupedPinSets(sheetTitle(i), sheetRows[i])
+                    }.filter { (_, groups) -> groups.isNotEmpty() }
+                }
                 if (perSheet.isEmpty()) {
                     AppToast.show(activity, AppStrings.noValidPinsImport(activity))
                     return@setOnClickListener
