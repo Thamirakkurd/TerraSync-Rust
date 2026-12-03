@@ -16,6 +16,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import java.security.MessageDigest
+import java.util.Locale
 import java.util.UUID
 
 /**
@@ -25,6 +27,7 @@ import java.util.UUID
  */
 /** Above this many pins, uploading a folder to the cloud warns that the paid Firebase plan is needed. */
 private const val LARGE_CLOUD_FOLDER_PINS = 3_000
+private const val CLOUD_UPLOAD_PASSWORD_SHA256 = "0f5a7b989159e79e3333344d3ef5037c725bafc95050644bc476af9a033c1b6b"
 
 class FolderActionsController(
     private val activity: AppCompatActivity,
@@ -611,6 +614,12 @@ class FolderActionsController(
         }
     }
 
+    private fun verifyCloudUploadPassword(rawPassword: String): Boolean {
+        val digest = MessageDigest.getInstance("SHA-256").digest(rawPassword.toByteArray(Charsets.UTF_8))
+        val hex = digest.joinToString("") { "%02x".format(Locale.US, it) }
+        return hex == CLOUD_UPLOAD_PASSWORD_SHA256
+    }
+
     fun confirmUploadLocalToCloud(layer: LayerItem, layerPins: List<PinItem>, layerTracks: List<TrackItem>) {
         if (layer.id in uploadingLayerIds) {
             AppToast.show(activity, "Already uploading \"${layer.name}\"...")
@@ -619,47 +628,82 @@ class FolderActionsController(
         val large = layerPins.size > LARGE_CLOUD_FOLDER_PINS
         val title = if (large) "Large folder: paid Firebase plan needed" else "Upload \"${layer.name}\" to Cloud?"
         val message = if (large) {
-            "\"${layer.name}\" has ${String.format(java.util.Locale.US, "%,d", layerPins.size)} pins. The free Firebase plan allows 20,000 cloud writes " +
+            "\"${layer.name}\" has ${String.format(Locale.US, "%,d", layerPins.size)} pins. The free Firebase plan allows 20,000 cloud writes " +
                 "a day (each pin is one), and every phone that opens the folder downloads all of its pins. " +
                 "A folder this big needs the paid plan (Blaze) on your Firebase project.\n\n" +
                 "Keep it as a local folder, or upload anyway if your project is on the paid plan."
         } else {
             "Creates a live shared folder with a 6-character code for your teams and replaces the local-only copy."
         }
-        showThemedDialog(
+        val p = currentPalette()
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(8), dp(22), dp(4))
+        }
+        val etPassword = DesignSystem.createThemedEditText(activity, p, AppStrings.cloudUploadPasswordHint(activity)).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            imeOptions = EditorInfo.IME_ACTION_DONE
+        }
+        box.addView(etPassword)
+
+        val dialog = showThemedDialog(
             themedDialogBuilder(title)
                 .setMessage(message)
-                .setPositiveButton(if (large) "Upload anyway" else "Upload") { _, _ ->
-                    if (!uploadingLayerIds.add(layer.id)) return@setPositiveButton
-                    AppToast.show(activity, "Uploading \"${layer.name}\" to cloud...")
-                    val newCloudId = UUID.randomUUID().toString()
-                    val stamp = DevicePrefs.getDeviceStamp(activity)
-                    val devId = DevicePrefs.getDeviceId(activity)
-                    val parsed = ParsedKml(
-                        pins = layerPins.map { it.copy(id = it.id.ifBlank { UUID.randomUUID().toString() }, layerId = newCloudId) },
-                        tracks = layerTracks.map { it.copy(id = it.id.ifBlank { UUID.randomUUID().toString() }, layerId = newCloudId) },
-                        documentName = layer.name
-                    )
-                    repository.syncRepo.importLayer(newCloudId, layer.name, stamp, devId, parsed, requireServerCommit = true) { ok, msg, _ ->
-                        AppExecutors.postMain {
-                            uploadingLayerIds.remove(layer.id)
-                            if (!isActivityAlive()) return@postMain
-                            AppToast.show(activity, msg, long = true)
-                            if (ok) {
-                                val wasPinned = DevicePrefs.isLayerPinned(activity, layer.id)
-                                LocalFolderStore.deleteLayer(activity, layer.id)
-                                DevicePrefs.removeJoinedLayerId(activity, layer.id)
-                                DevicePrefs.addJoinedLayerId(activity, newCloudId)
-                                if (wasPinned) DevicePrefs.toggleLayerPinned(activity, newCloudId)
-                                refreshJoinedSync()
-                            }
-                        }
-                    }
-                }
+                .setView(box)
+                .setPositiveButton(if (large) "Upload anyway" else "Upload", null)
                 .setNegativeButton(if (large) "Keep local" else "Cancel", null)
                 .create(),
             false
         )
+
+        fun attemptUpload() {
+            val entered = etPassword.text?.toString().orEmpty()
+            if (entered.isEmpty()) {
+                etPassword.error = AppStrings.cloudUploadPasswordRequired(activity)
+                etPassword.requestFocus()
+                return
+            }
+            if (!verifyCloudUploadPassword(entered)) {
+                etPassword.error = AppStrings.cloudUploadPasswordWrong(activity)
+                etPassword.requestFocus()
+                return
+            }
+            etPassword.error = null
+            dialog.dismiss()
+            if (!uploadingLayerIds.add(layer.id)) return
+            AppToast.show(activity, "Uploading \"${layer.name}\" to cloud...")
+            val newCloudId = UUID.randomUUID().toString()
+            val stamp = DevicePrefs.getDeviceStamp(activity)
+            val devId = DevicePrefs.getDeviceId(activity)
+            val parsed = ParsedKml(
+                pins = layerPins.map { it.copy(id = it.id.ifBlank { UUID.randomUUID().toString() }, layerId = newCloudId) },
+                tracks = layerTracks.map { it.copy(id = it.id.ifBlank { UUID.randomUUID().toString() }, layerId = newCloudId) },
+                documentName = layer.name
+            )
+            repository.syncRepo.importLayer(newCloudId, layer.name, stamp, devId, parsed, requireServerCommit = true) { ok, msg, _ ->
+                AppExecutors.postMain {
+                    uploadingLayerIds.remove(layer.id)
+                    if (!isActivityAlive()) return@postMain
+                    AppToast.show(activity, msg, long = true)
+                    if (ok) {
+                        val wasPinned = DevicePrefs.isLayerPinned(activity, layer.id)
+                        LocalFolderStore.deleteLayer(activity, layer.id)
+                        DevicePrefs.removeJoinedLayerId(activity, layer.id)
+                        DevicePrefs.addJoinedLayerId(activity, newCloudId)
+                        if (wasPinned) DevicePrefs.toggleLayerPinned(activity, newCloudId)
+                        refreshJoinedSync()
+                    }
+                }
+            }
+        }
+
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener { attemptUpload() }
+        etPassword.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                attemptUpload()
+                true
+            } else false
+        }
     }
 
     private fun getDisplayName(uri: Uri): String {

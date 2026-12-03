@@ -981,4 +981,9 @@ object AppStrings {
     fun shareConvertedKml(ctx: Context) = tr(ctx, "Share Converted KML", "هاوبەشکردنی KMLی گۆڕدراو", "پشکدارکرنا KML یا گوهۆڕی", "مشاركة KML المحوّل")
     fun noAppToShare(ctx: Context) = tr(ctx, "No app available to share", "هیچ ئەپێک نییە بۆ هاوبەشکردن", "چ ئەپ نینن بو پشکدارکرنێ", "لا يوجد تطبيق للمشاركة")
     fun buildingKmlFor(ctx: Context, n: Int) = tr(ctx, "Building KML for $n pins...", "دروستکردنی KML بۆ $n نیشانە...", "دروستکرنا KML بو $n نیشانان...", "جارٍ إنشاء KML لـ $n نقطة...")
+
+    // Cloud Upload Password Gate
+    fun cloudUploadPasswordHint(ctx: Context) = tr(ctx, "Enter cloud upload password", "وشەی نهێنی بارکردن بۆ هەور بنووسە", "پەیڤا نهێنی یا بارکرنێ بو عەوران بنڤیسە", "أدخل كلمة مرور الرفع إلى السحابة")
+    fun cloudUploadPasswordRequired(ctx: Context) = tr(ctx, "Password is required", "وشەی نهێنی پێویستە", "پەیڤا نهێنی پێدڤییە", "كلمة المرور مطلوبة")
+    fun cloudUploadPasswordWrong(ctx: Context) = tr(ctx, "Incorrect password", "وشەی نهێنی هەڵەیە", "پەیڤا نهێنی خەلەتە", "كلمة المرور غير صحيحة")
 }
