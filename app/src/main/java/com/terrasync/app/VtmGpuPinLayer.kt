@@ -77,6 +77,7 @@ class VtmGpuPinLayer(
     val pins: List<PinItem> get() = currentPins
     @Volatile private var selectedPin: PinItem? = null
     @Volatile private var atlasDirty: Boolean = true
+    @Volatile private var glContextCheckPending: Boolean = false
 
     private val dataLock = Any()
     private var vertexBuffer: FloatBuffer? = null
@@ -112,6 +113,10 @@ class VtmGpuPinLayer(
         mMap.updateMap(false)
     }
 
+    fun onGlResume() {
+        glContextCheckPending = true
+    }
+
     /** Bearing (degrees, in 15° steps) the current draw order was sorted for. */
     @Volatile private var orderBucket: Int = 0
     private val orderExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
@@ -131,8 +136,9 @@ class VtmGpuPinLayer(
     private val rustBytes = arrayOfNulls<ByteBuffer>(2)
     private val rustFloats = arrayOfNulls<FloatBuffer>(2)
     private var rustFront = 0
-    /** Anchor of the pins stored in Rust; only touched on [orderExecutor]. */
+    /** Anchor and count of the pins stored in Rust; only touched on [orderExecutor]. */
     private var rustAnchor: DoubleArray? = null
+    private var rustPinCount: Int = 0
 
     fun setPins(pins: List<PinItem>) = setPinsRust(pins)
 
@@ -191,32 +197,34 @@ class VtmGpuPinLayer(
         currentPins = pins
         val seq = pinsSeq.incrementAndGet()
         rustSet = RustPinSet(seq, pins)
-        val n = pins.size
-        val lat = DoubleArray(n)
-        val lng = DoubleArray(n)
-        val slots = ByteArray(n)
-        val named = ByteArray(n)
-        for (i in 0 until n) {
-            val p = pins[i]
-            lat[i] = p.lat
-            lng[i] = p.lng
-            slots[i] = when (PinStatus.fromRaw(p.status)) {
-                PinStatus.DONE -> 0
-                PinStatus.ISSUE -> 1
-                PinStatus.PENDING -> 2
-            }
-            named[i] = if (p.name.isBlank()) 0 else 1
-        }
         runCatching {
             orderExecutor.execute {
                 // A newer list is queued: it replaces this one anyway.
                 if (pinsSeq.get() != seq) return@execute
-                rustAnchor = if (n == 0) {
+                val n = pins.size
+                val anchor = if (n == 0) {
                     RustCoreBridge.clearRenderPins()
                     null
                 } else {
+                    val lat = DoubleArray(n)
+                    val lng = DoubleArray(n)
+                    val slots = ByteArray(n)
+                    val named = ByteArray(n)
+                    for (i in 0 until n) {
+                        val p = pins[i]
+                        lat[i] = p.lat
+                        lng[i] = p.lng
+                        slots[i] = when (PinStatus.fromRaw(p.status)) {
+                            PinStatus.DONE -> 0
+                            PinStatus.ISSUE -> 1
+                            PinStatus.PENDING -> 2
+                        }
+                        named[i] = if (p.name.isBlank()) 0 else 1
+                    }
                     RustCoreBridge.setRenderPins(seq, lat, lng, slots, named)
                 }
+                rustAnchor = anchor
+                rustPinCount = if (anchor != null) n else 0
                 rustBuild()
             }
         }
@@ -235,7 +243,7 @@ class VtmGpuPinLayer(
             return
         }
         val back = 1 - rustFront
-        val needed = currentPins.size.coerceAtLeast(1) * VERTICES_PER_PIN * STRIDE_BYTES
+        val needed = rustPinCount.coerceAtLeast(1) * VERTICES_PER_PIN * STRIDE_BYTES
         var bytes = rustBytes[back]
         if (bytes == null || bytes.capacity() < needed) {
             bytes = ByteBuffer.allocateDirect(needed + needed / 4).order(ByteOrder.nativeOrder())
@@ -617,6 +625,19 @@ class VtmGpuPinLayer(
         }
 
         override fun render(v: GLViewport) {
+            if (glContextCheckPending) {
+                glContextCheckPending = false
+                if (program != 0 && !GLES20.glIsProgram(program)) program = 0
+                if (textureId != 0 && !GLES20.glIsTexture(textureId)) {
+                    textureId = 0
+                    atlasDirty = true
+                }
+                if (vboId != 0 && !GLES20.glIsBuffer(vboId)) {
+                    vboId = 0
+                    vboVersion = -1
+                    vboFailed = false
+                }
+            }
             val count: Int
             synchronized(dataLock) {
                 if (vertexBuffer == null) return

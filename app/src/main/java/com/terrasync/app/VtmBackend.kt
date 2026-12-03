@@ -371,6 +371,7 @@ class VtmBackend(
     override fun onResume() {
         if (isDestroyed || isResumed) return
         isResumed = true
+        pinLayer?.onGlResume()
         runCatching { vtmMapView?.onResume() }
     }
 

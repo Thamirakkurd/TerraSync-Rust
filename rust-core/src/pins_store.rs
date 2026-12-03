@@ -251,9 +251,7 @@ pub fn load_geo_pins(version: i64, payload: &[u8]) -> bool {
         .collect();
     x_index.sort_by(|a, b| a.0.total_cmp(&b.0));
 
-    let Ok(mut guard) = cache_lock().write() else {
-        return false;
-    };
+    let mut guard = cache_lock().write().unwrap_or_else(|e| e.into_inner());
     *guard = Some(CachedGeoPins {
         version,
         pins,
@@ -305,9 +303,7 @@ pub fn patch_geo_pins(
         search_meta = Some(meta);
     }
 
-    let Ok(mut guard) = cache_lock().write() else {
-        return false;
-    };
+    let mut guard = cache_lock().write().unwrap_or_else(|e| e.into_inner());
     let Some(cached) = guard.as_mut() else {
         return false;
     };
@@ -389,9 +385,8 @@ pub fn patch_geo_pins(
 
 
 pub fn clear_geo_pins() {
-    if let Ok(mut guard) = cache_lock().write() {
-        *guard = None;
-    }
+    let mut guard = cache_lock().write().unwrap_or_else(|e| e.into_inner());
+    *guard = None;
 }
 
 #[inline]
@@ -411,7 +406,7 @@ fn point_in_geo_polygon(x: f64, y: f64, poly: &[(f64, f64)]) -> bool {
 }
 
 pub fn filter_pins_in_polygon(version: i64, expected_len: usize, payload: &[u8]) -> Option<Vec<u8>> {
-    let guard = cache_lock().read().ok()?;
+    let guard = cache_lock().read().unwrap_or_else(|e| e.into_inner());
     let cached = guard.as_ref()?;
     if cached.version != version || cached.pins.len() != expected_len {
         return None;
@@ -480,7 +475,7 @@ pub fn filter_pins_in_polygon(version: i64, expected_len: usize, payload: &[u8])
 ///       [u32 hidden_cnt][hidden...][u32 sent_cnt][sent...]
 /// Returns: [u32 match_count][u32 indices sorted by pin.id...]
 pub fn find_exact_stacked_pins(version: i64, expected_len: usize, payload: &[u8]) -> Option<Vec<u8>> {
-    let guard = cache_lock().read().ok()?;
+    let guard = cache_lock().read().unwrap_or_else(|e| e.into_inner());
     let cached = guard.as_ref()?;
     if cached.version != version || cached.pins.len() != expected_len {
         return None;
@@ -579,7 +574,7 @@ pub fn find_nearest_pin(
         sent_ids.insert(r.read_str()?);
     }
 
-    let guard = cache_lock().read().ok()?;
+    let guard = cache_lock().read().unwrap_or_else(|e| e.into_inner());
     let cached = guard.as_ref()?;
     if cached.version != version || cached.pins.len() != expected_len {
         return None;
@@ -677,7 +672,7 @@ pub fn count_visible_statuses(
         sent_ids.insert(r.read_str()?);
     }
 
-    let guard = cache_lock().read().ok()?;
+    let guard = cache_lock().read().unwrap_or_else(|e| e.into_inner());
     let cached = guard.as_ref()?;
     if cached.version != version || cached.pins.len() != expected_len {
         return None;
@@ -730,7 +725,7 @@ pub fn compute_resident_bounds(
     let mut count = 0_u32;
 
     if pins_len > 0 {
-        let guard = cache_lock().read().ok()?;
+        let guard = cache_lock().read().unwrap_or_else(|e| e.into_inner());
         let cached = guard.as_ref()?;
         if cached.version != version || cached.pins.len() != pins_len {
             return None;

@@ -83,7 +83,9 @@ pub fn query_geo_pins(version: i64, expected_len: usize, query_payload: &[u8]) -
     };
     let require_folders = r.read_u8().map(|b| b != 0).unwrap_or(false);
 
-    let guard = crate::pins_store::cache_lock().read().ok()?;
+    let guard = crate::pins_store::cache_lock()
+        .read()
+        .unwrap_or_else(|e| e.into_inner());
     let cached = guard.as_ref()?;
     if cached.version != version || cached.pins.len() != expected_len {
         return None;
@@ -169,16 +171,14 @@ pub fn load_index(version: i64, payload: &[u8]) -> bool {
             lng,
         });
     }
-    let Ok(mut guard) = index_lock().write() else {
-        return false;
-    };
+    let mut guard = index_lock().write().unwrap_or_else(|e| e.into_inner());
     *guard = Some(CachedSearchIndex { version, docs });
     true
 }
 
 #[cfg(test)]
 pub fn query_from_payload(version: i64, expected_len: usize, query_payload: &[u8]) -> Option<Vec<u8>> {
-    let guard = index_lock().read().ok()?;
+    let guard = index_lock().read().unwrap_or_else(|e| e.into_inner());
     let cached = guard.as_ref()?;
     if cached.version != version || cached.docs.len() != expected_len {
         return None;
@@ -228,9 +228,8 @@ pub fn query_from_payload(version: i64, expected_len: usize, query_payload: &[u8
 
 #[cfg(test)]
 pub fn clear_index() {
-    if let Ok(mut guard) = index_lock().write() {
-        *guard = None;
-    }
+    let mut guard = index_lock().write().unwrap_or_else(|e| e.into_inner());
+    *guard = None;
 }
 
 #[cfg(test)]

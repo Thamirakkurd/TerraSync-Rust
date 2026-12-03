@@ -106,9 +106,7 @@ pub fn load_nav_route(route_id: i64, flat_lng_lat: &[f64]) -> bool {
         cum_lens.push(acc);
     }
 
-    let Ok(mut guard) = route_lock().write() else {
-        return false;
-    };
+    let mut guard = route_lock().write().unwrap_or_else(|e| e.into_inner());
     *guard = Some(CachedNavRoute {
         route_id,
         coords,
@@ -127,7 +125,7 @@ pub fn track_nav_route(
     lng: f64,
     last_seg_idx: i32,
 ) -> Option<[u8; 44]> {
-    let guard = route_lock().read().ok()?;
+    let guard = route_lock().read().unwrap_or_else(|e| e.into_inner());
     let route = guard.as_ref()?;
     if route.route_id != route_id || route.coords.len() != expected_len || route.coords.len() < 2 {
         return None;

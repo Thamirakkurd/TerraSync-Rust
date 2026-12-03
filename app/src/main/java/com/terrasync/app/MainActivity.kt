@@ -2150,7 +2150,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var lastRenderedDataKey: String = ""
+
+    private fun currentMapDataKey(): String {
+        val snap = viewModel.folderSnapshot
+        val statuses = visibleStatuses.sorted().joinToString(",")
+        val hidden = DevicePrefs.getHiddenLayerIds(this).sorted().joinToString(",")
+        val sentCount = DevicePrefs.getLocalSentPinIds(this).size
+        return "${snap.dataVersion}|$statuses|$hideSentPins|$selectedTeamFilter|$hidden|$sentCount"
+    }
+
     internal fun renderMapData() {
+        lastRenderedDataKey = currentMapDataKey()
         updateSyncStatusBadge()
         mapBackend?.renderMapData()
     }
@@ -2694,7 +2705,9 @@ class MainActivity : AppCompatActivity() {
         backCallback?.isEnabled = true
         mapBackend?.onResume()
         if (hasLocationPermission()) startLiveGpsUpdates()
-        renderMapData()
+        if (currentMapDataKey() != lastRenderedDataKey) {
+            renderMapData()
+        }
         if (::teamLiveController.isInitialized) teamLiveController.onResume()
     }
     override fun onPause() {

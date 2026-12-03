@@ -969,27 +969,28 @@ fn sessions() -> &'static Mutex<HashMap<i64, Arc<Mutex<TsrCompiler>>>> {
 pub fn create_session() -> i64 {
     let id = NEXT_HANDLE.fetch_add(1, Ordering::Relaxed);
     let compiler = Arc::new(Mutex::new(TsrCompiler::new()));
-    if let Ok(mut map) = sessions().lock() {
-        map.insert(id, compiler);
-    }
+    let mut map = sessions().lock().unwrap_or_else(|e| e.into_inner());
+    map.insert(id, compiler);
     id
 }
 
 fn get_session(handle: i64) -> Option<Arc<Mutex<TsrCompiler>>> {
-    sessions().lock().ok()?.get(&handle).cloned()
+    sessions()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&handle)
+        .cloned()
 }
 
 pub fn ingest_chunk(handle: i64, chunk_path: &str) -> Result<(), String> {
     let sess = get_session(handle).ok_or_else(|| "Invalid TSR compiler session".to_string())?;
-    let mut guard = sess
-        .lock()
-        .map_err(|_| "TSR compiler lock poisoned".to_string())?;
+    let mut guard = sess.lock().unwrap_or_else(|e| e.into_inner());
     guard.ingest_chunk_file(chunk_path)
 }
 
 pub fn counts(handle: i64) -> Option<(i32, i32, i32)> {
     let sess = get_session(handle)?;
-    let guard = sess.lock().ok()?;
+    let guard = sess.lock().unwrap_or_else(|e| e.into_inner());
     Some(guard.counts())
 }
 
@@ -1005,26 +1006,22 @@ pub fn write_tsr(
     now: i64,
 ) -> Result<u64, String> {
     let sess = get_session(handle).ok_or_else(|| "Invalid TSR compiler session".to_string())?;
-    let guard = sess
-        .lock()
-        .map_err(|_| "TSR compiler lock poisoned".to_string())?;
+    let guard = sess.lock().unwrap_or_else(|e| e.into_inner());
     guard.write_tsr(part_path, out_path, region_name, s_lat, w_lng, n_lat, e_lng, now)
 }
 
 pub fn destroy_session(handle: i64) {
-    if let Ok(mut map) = sessions().lock() {
-        map.remove(&handle);
-        if map.is_empty() {
-            map.shrink_to_fit();
-        }
+    let mut map = sessions().lock().unwrap_or_else(|e| e.into_inner());
+    map.remove(&handle);
+    if map.is_empty() {
+        map.shrink_to_fit();
     }
 }
 
 pub fn shrink_session_map() {
-    if let Ok(mut map) = sessions().lock() {
-        if map.is_empty() {
-            map.shrink_to_fit();
-        }
+    let mut map = sessions().lock().unwrap_or_else(|e| e.into_inner());
+    if map.is_empty() {
+        map.shrink_to_fit();
     }
 }
 

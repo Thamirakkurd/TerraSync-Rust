@@ -124,24 +124,23 @@ fn graph_cache() -> &'static Mutex<Vec<CacheEntry>> {
 }
 
 pub fn evict_graph(path: &str) {
-    if let Ok(mut cache) = graph_cache().lock() {
-        cache.retain(|e| e.path != path);
-    }
+    let mut cache = graph_cache().lock().unwrap_or_else(|e| e.into_inner());
+    cache.retain(|e| e.path != path);
 }
 
 pub fn trim_graph_cache(_aggressive: bool) -> usize {
     let mut trimmed = 0usize;
-    if let Ok(mut cache) = graph_cache().lock() {
+    {
+        let mut cache = graph_cache().lock().unwrap_or_else(|e| e.into_inner());
         trimmed += cache.len();
         cache.clear();
         cache.shrink_to_fit();
     }
     if let Some(m) = ASTAR_SCRATCH.get() {
-        if let Ok(mut scratch) = m.lock() {
-            if !scratch.seen_epoch.is_empty() {
-                scratch.clear_and_shrink();
-                trimmed += 1;
-            }
+        let mut scratch = m.lock().unwrap_or_else(|e| e.into_inner());
+        if !scratch.seen_epoch.is_empty() {
+            scratch.clear_and_shrink();
+            trimmed += 1;
         }
     }
     trimmed
@@ -446,7 +445,8 @@ pub fn load_tsr_graph(path: &str) -> Option<RoadGraph> {
 }
 
 fn get_or_load_graph(path: &str, last_modified: i64, file_size: i64) -> Option<Arc<RoadGraph>> {
-    if let Ok(mut cache) = graph_cache().lock() {
+    {
+        let mut cache = graph_cache().lock().unwrap_or_else(|e| e.into_inner());
         if let Some(pos) = cache.iter().position(|e| {
             e.path == path && e.last_modified == last_modified && e.file_size == file_size
         }) {
@@ -459,7 +459,8 @@ fn get_or_load_graph(path: &str, last_modified: i64, file_size: i64) -> Option<A
 
     let loaded = Arc::new(load_tsr_graph(path)?);
 
-    if let Ok(mut cache) = graph_cache().lock() {
+    {
+        let mut cache = graph_cache().lock().unwrap_or_else(|e| e.into_inner());
         cache.retain(|e| e.path != path);
         while cache.len() >= MAX_CACHE_GRAPHS {
             cache.remove(0); // evict LRU
