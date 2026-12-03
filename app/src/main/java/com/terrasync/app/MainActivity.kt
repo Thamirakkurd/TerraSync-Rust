@@ -2726,6 +2726,7 @@ class MainActivity : AppCompatActivity() {
         RustCoreBridge.trimNativeMemory(aggressive = true)
     }
     override fun onDestroy() {
+        LocalFolderStore.onWriteError = null
         liveBookmarksRefresh = null
         livePinListRefresh = null
         liveEditHistoryRefresh = null

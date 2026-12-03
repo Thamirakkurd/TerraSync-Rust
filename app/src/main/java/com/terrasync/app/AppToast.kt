@@ -68,6 +68,7 @@ object AppToast {
             pill.layoutParams = it
         }
         pill.bringToFront()
+        pill.animate().cancel()
         if (pill.visibility != View.VISIBLE) {
             pill.alpha = 0f
             pill.translationY = -8 * dp
@@ -82,7 +83,18 @@ object AppToast {
     fun hideNow() {
         main.removeCallbacks(hide)
         val pill = pillRef?.get() ?: return
-        pill.animate().alpha(0f).setDuration(160L).withEndAction { pill.visibility = View.GONE }.start()
+        pill.animate().cancel()
+        if (UiAnimations.isReducedMotion(pill.context)) {
+            pill.alpha = 0f
+            pill.visibility = View.GONE
+            return
+        }
+        pill.animate()
+            .alpha(0f)
+            .translationY(-8f * pill.resources.displayMetrics.density)
+            .setDuration(160L)
+            .withEndAction { pill.visibility = View.GONE }
+            .start()
     }
 
     private fun makePill(activity: Activity, content: ViewGroup, dark: Boolean): TextView {

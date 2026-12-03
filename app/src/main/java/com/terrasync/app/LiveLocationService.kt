@@ -91,7 +91,13 @@ class LiveLocationService : Service(), LocationListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ensureChannel()
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
         if (intent?.action == ACTION_STOP_ALL) {
+            if (!isRunning && hasLocationPerm(this)) {
+                runCatching {
+                    ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(inside = false), type)
+                }
+            }
             val ids = activeLayerIds(this)
             DevicePrefs.clearLiveShare(this)
             LiveTeam.markStopped(ids)
@@ -100,7 +106,6 @@ class LiveLocationService : Service(), LocationListener {
         }
         // startForegroundService() requires startForeground() even when we are about to stop.
         val inside = LiveTeam.isWithinWorkHours(this)
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
         val started = hasLocationPerm(this) && runCatching {
             ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(inside), type)
             true

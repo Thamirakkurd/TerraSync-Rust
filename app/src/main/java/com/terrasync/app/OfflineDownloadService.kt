@@ -62,7 +62,17 @@ class OfflineDownloadService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ensureChannel()
+        val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        } else {
+            0
+        }
         if (intent?.action == ACTION_PAUSE_ALL) {
+            if (!isInForeground) {
+                runCatching {
+                    ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(forceProgress = false), serviceType)
+                }
+            }
             isStopping = true
             isInForeground = false
             offlineMaps.pauseAllDownloads()
@@ -73,12 +83,17 @@ class OfflineDownloadService : Service() {
 
         isStopping = false
         val notif = buildNotification(forceProgress = true)
-        val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-        } else {
-            0
+        val started = runCatching {
+            ServiceCompat.startForeground(this, NOTIF_ID, notif, serviceType)
+            true
+        }.getOrDefault(false)
+        if (!started) {
+            isStopping = true
+            isInForeground = false
+            stopForegroundCompat()
+            stopSelf()
+            return START_NOT_STICKY
         }
-        ServiceCompat.startForeground(this, NOTIF_ID, notif, serviceType)
         isInForeground = true
         lastNotifyMs = SystemClock.elapsedRealtime()
 

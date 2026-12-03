@@ -119,7 +119,22 @@ class NavigationForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ensureChannel()
+        val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+        } else {
+            0
+        }
         if (intent?.action == ACTION_STOP_NAV) {
+            if (!running) {
+                runCatching {
+                    ServiceCompat.startForeground(
+                        this,
+                        NOTIF_ID,
+                        buildNotificationStatic(this, lastTitle, lastBody),
+                        serviceType
+                    )
+                }
+            }
             running = false
             AppExecutors.postMain { onStopRequested?.invoke() }
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -127,7 +142,18 @@ class NavigationForegroundService : Service() {
             return START_NOT_STICKY
         }
         if (!hasLocationPerm(this)) {
+            if (!running) {
+                runCatching {
+                    ServiceCompat.startForeground(
+                        this,
+                        NOTIF_ID,
+                        buildNotificationStatic(this, lastTitle, lastBody),
+                        serviceType
+                    )
+                }
+            }
             running = false
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -136,11 +162,6 @@ class NavigationForegroundService : Service() {
         val body = intent?.getStringExtra(EXTRA_BODY)?.takeIf { it.isNotBlank() }
             ?: lastBody.ifBlank { "Turn-by-turn guidance active" }
         val notif = buildNotificationStatic(this, title, body)
-        val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-        } else {
-            0
-        }
         val started = runCatching {
             ServiceCompat.startForeground(this, NOTIF_ID, notif, serviceType)
             true
