@@ -992,9 +992,20 @@ object DesignSystem {
         )
         stylePillButton(neg, fill = palette.surfaceTonal, textColor = palette.textPrimary, palette = palette)
         stylePillButton(neu, fill = palette.surfaceTonal, textColor = palette.textPrimary, palette = palette)
-        (listOf(pos, neg, neu).firstOrNull { it != null }?.parent as? ViewGroup)?.setPadding(
-            (16 * d).toInt(), (8 * d).toInt(), (16 * d).toInt(), (16 * d).toInt()
-        )
+        val buttonBar = listOf(pos, neg, neu).firstOrNull { it != null }?.parent as? ViewGroup
+        buttonBar?.let { bar ->
+            bar.clipToPadding = false
+            bar.clipChildren = false
+            bar.setPadding((16 * d).toInt(), (10 * d).toInt(), (16 * d).toInt(), (16 * d).toInt())
+            (bar.parent as? ViewGroup)?.let { buttonPanel ->
+                buttonPanel.clipToPadding = false
+                buttonPanel.clipChildren = false
+                val minPanelHeight = (80 * d).toInt()
+                if (buttonPanel.minimumHeight < minPanelHeight) {
+                    buttonPanel.minimumHeight = minPanelHeight
+                }
+            }
+        }
         dialog.listView?.let { lv ->
             lv.divider = null
             lv.dividerHeight = 0
@@ -1037,6 +1048,7 @@ object DesignSystem {
         btn.elevation = 0f
         btn.stateListAnimator = null
         (btn.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
             lp.marginStart = (8 * d).toInt()
             lp.topMargin = (4 * d).toInt()
             lp.bottomMargin = (4 * d).toInt()
