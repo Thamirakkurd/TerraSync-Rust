@@ -30,6 +30,9 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
 import org.json.JSONArray
 import androidx.core.widget.doAfterTextChanged
@@ -568,7 +571,10 @@ class SheetImportController(
         fun extractLatLng(row: List<String>): Pair<Double, Double>? {
             if (combinedCol in headers.indices) {
                 val raw = row.getOrElse(combinedCol) { "" }.trim()
-                val nums = Regex("""-?\d+(?:\.\d+)?""").findAll(raw).mapNotNull { it.value.toDoubleOrNull() }.toList()
+                val nums = Regex("""-?\d+(?:[.,]\d+)?(?:[eE][+-]?\d+)?""")
+                    .findAll(raw)
+                    .mapNotNull { it.value.replace(',', '.').toDoubleOrNull() }
+                    .toList()
                 if (nums.size >= 2) return normalizeCoords(nums[0], nums[1])
             }
             if (latCol in headers.indices && lngCol in headers.indices) {
@@ -1151,7 +1157,11 @@ class SheetImportController(
         dedupCard.addView(swDedup)
         body.addView(dedupCard)
 
-        fun buildGroupedPinSets(baseTitle: String, rows: List<List<String>>): List<Pair<String, List<PinItem>>> {
+        fun buildGroupedPinSets(
+            baseTitle: String,
+            rows: List<List<String>>,
+            prefixWithSheet: Boolean = multi
+        ): List<Pair<String, List<PinItem>>> {
             // With several sheets, sub-folders carry the sheet's name ("2nd visits - Zone A").
             val now = System.currentTimeMillis()
             val buckets = LinkedHashMap<String, ArrayList<PinItem>>()
@@ -1171,7 +1181,7 @@ class SheetImportController(
                 val status = if (statusCol >= 0) parseStatusCell(r.getOrElse(statusCol) { "" }) else PinStatus.PENDING.key
                 val bucketTitle = when {
                     groupByCol < 0 -> baseTitle
-                    grpVal.isNotEmpty() -> if (multi) "$baseTitle - $grpVal" else grpVal
+                    grpVal.isNotEmpty() -> if (prefixWithSheet) "$baseTitle - $grpVal" else grpVal
                     else -> AppStrings.otherGroupName(activity, baseTitle)
                 }
                 buckets.getOrPut(bucketTitle) { ArrayList() }.add(
@@ -1238,9 +1248,7 @@ class SheetImportController(
                 // Pins of each sheet, under the name in its name box (or merged when combineSheets is on).
                 val perSheet = if (combineSheets) {
                     val combinedTitle = sheetTitle(0)
-                    val allCombinedPins = tables.indices.flatMap { i ->
-                        buildGroupedPinSets(combinedTitle, sheetRows[i]).flatMap { it.second }
-                    }
+                    val allCombinedPins = buildGroupedPinSets(combinedTitle, allRows, prefixWithSheet = false).flatMap { it.second }
                     if (allCombinedPins.isEmpty()) emptyList() else listOf(combinedTitle to allCombinedPins)
                 } else {
                     tables.indices.map { i ->
@@ -1319,11 +1327,9 @@ class SheetImportController(
                 // Each sheet is its own folder (its sub-groups too), named from its name box (or merged into one folder).
                 val perSheet = if (combineSheets) {
                     val combinedTitle = sheetTitle(0)
-                    val allCombinedPins = tables.indices.flatMap { i ->
-                        buildGroupedPinSets(combinedTitle, sheetRows[i]).flatMap { it.second }
-                    }
-                    if (allCombinedPins.isEmpty()) emptyList()
-                    else listOf(combinedTitle to listOf(combinedTitle to allCombinedPins))
+                    val groupedSets = buildGroupedPinSets(combinedTitle, allRows, prefixWithSheet = false)
+                    if (groupedSets.isEmpty()) emptyList()
+                    else listOf(combinedTitle to groupedSets)
                 } else {
                     tables.indices.map { i ->
                         sheetTitle(i) to buildGroupedPinSets(sheetTitle(i), sheetRows[i])
@@ -1390,7 +1396,17 @@ class SheetImportController(
 
         refreshUi()
         sheetDialog.setContentView(sheetRoot)
+        sheetDialog.window?.let { WindowCompat.setDecorFitsSystemWindows(it, false) }
+        ViewCompat.setOnApplyWindowInsetsListener(sheetRoot) { v, insets ->
+            val bottomInset = maxOf(
+                insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom,
+                insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            )
+            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, dp(14) + bottomInset)
+            insets
+        }
         sheetDialog.setOnShowListener {
+            sheetDialog.window?.let { WindowCompat.setDecorFitsSystemWindows(it, false) }
             val bottomSheet = sheetDialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
             if (bottomSheet != null) {
                 bottomSheet.setBackgroundColor(Color.TRANSPARENT)
@@ -1404,6 +1420,7 @@ class SheetImportController(
                     state = BottomSheetBehavior.STATE_EXPANDED
                 }
             }
+            ViewCompat.requestApplyInsets(sheetRoot)
         }
         sheetDialog.show()
     }

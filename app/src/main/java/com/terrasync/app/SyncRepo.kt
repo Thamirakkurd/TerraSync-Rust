@@ -753,7 +753,8 @@ class SyncRepo(context: Context? = null) {
                 ops,
                 "Combined ${sourcePins.size} pins into \"$layerName\" (Code: $shareCode)",
                 shareCode,
-                onDone
+                onDone,
+                requireServerCommit = true
             )
         }
         if (currentUid() == null && !isOnline()) {
@@ -819,7 +820,10 @@ class SyncRepo(context: Context? = null) {
         val fallbackPayload = baseFields + ("editHistory" to buildHistory(newHistoryLine, fallbackHistory))
         if (!isOnline()) {
             docRef.update(fallbackPayload)
-                .addOnFailureListener { e -> onError?.invoke(e.message ?: "Failed to save pin update") }
+                .addOnFailureListener { e ->
+                    emit()
+                    onError?.invoke(e.message ?: "Failed to save pin update")
+                }
             return
         }
         db.runTransaction { tx ->
@@ -832,8 +836,12 @@ class SyncRepo(context: Context? = null) {
             val code = (e as? FirebaseFirestoreException)?.code
             if (code == FirebaseFirestoreException.Code.UNAVAILABLE || code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED) {
                 docRef.update(fallbackPayload)
-                    .addOnFailureListener { err -> onError?.invoke(err.message ?: "Failed to save pin update") }
+                    .addOnFailureListener { err ->
+                        emit()
+                        onError?.invoke(err.message ?: "Failed to save pin update")
+                    }
             } else {
+                emit()
                 onError?.invoke(e.message ?: "Failed to save pin update")
             }
         }
@@ -956,6 +964,7 @@ class SyncRepo(context: Context? = null) {
                 batch.update(ref, baseFields + ("editHistory" to buildHistory(line, pin.editHistory)))
             }
             batch.commit().addOnFailureListener { e ->
+                emit()
                 if (reported.compareAndSet(false, true)) {
                     onError?.invoke(e.message ?: "Failed to update selected pins")
                 }
@@ -983,8 +992,11 @@ class SyncRepo(context: Context? = null) {
                 val code = (e as? FirebaseFirestoreException)?.code
                 if (code == FirebaseFirestoreException.Code.UNAVAILABLE || code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED) {
                     commitBatchFallback(chunk)
-                } else if (reported.compareAndSet(false, true)) {
-                    onError?.invoke(e.message ?: "Failed to update selected pins")
+                } else {
+                    emit()
+                    if (reported.compareAndSet(false, true)) {
+                        onError?.invoke(e.message ?: "Failed to update selected pins")
+                    }
                 }
             }
         }

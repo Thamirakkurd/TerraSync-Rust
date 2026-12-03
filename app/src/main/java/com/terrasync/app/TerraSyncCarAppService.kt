@@ -71,20 +71,15 @@ class TerraSyncCarSession : Session() {
 
 private class TerraSyncCarFoldersScreen(carContext: CarContext) : Screen(carContext) {
     private val repository = TerraSyncRepository(carContext.applicationContext)
-    private val repo get() = repository.syncRepo
     private val mainHandler = Handler(Looper.getMainLooper())
     private var layers: List<LayerItem> = emptyList()
     private var pins: List<PinItem> = emptyList()
     private var loaded = false
     private var destroyed = false
 
-    private fun refreshMergedState(updatedCloudPin: PinItem? = null) {
+    private fun refreshMergedState() {
         if (destroyed) return
-        if (updatedCloudPin != null) {
-            repository.applyOptimisticCloudPinUpdate(updatedCloudPin)
-        } else {
-            repository.applyMergedFolders()
-        }
+        repository.applyMergedFolders()
     }
 
     init {
@@ -193,11 +188,9 @@ private class TerraSyncCarFoldersScreen(carContext: CarContext) : Screen(carCont
                         .addText("$distStr • $folderTitle")
                         .setBrowsable(true)
                         .setOnClickListener {
-                            val isCloud = !LocalFolderStore.isLocalLayerId(nearestUnfinished.layerId)
                             screenManager.push(
-                                TerraSyncCarPinDetailScreen(carContext, nearestUnfinished, folderTitle, repo) {
-                                    val updated = if (isCloud) nearestUnfinished.copy(status = "done", issueReason = "") else null
-                                    refreshMergedState(updated)
+                                TerraSyncCarPinDetailScreen(carContext, nearestUnfinished, folderTitle, repository) {
+                                    invalidate()
                                 }
                             )
                         }
@@ -213,9 +206,8 @@ private class TerraSyncCarFoldersScreen(carContext: CarContext) : Screen(carCont
                     .setBrowsable(true)
                     .setOnClickListener {
                         screenManager.push(
-                            TerraSyncCarPinsScreen(carContext, "All Visible Pins", visiblePins, visibleLayers, repo) { cloudPinId ->
-                                val updated = cloudPinId?.let { id -> pins.firstOrNull { it.id == id }?.copy(status = "done", issueReason = "") }
-                                refreshMergedState(updated)
+                            TerraSyncCarPinsScreen(carContext, "All Visible Pins", visiblePins, visibleLayers, repository) {
+                                invalidate()
                             }
                         )
                     }
@@ -246,9 +238,8 @@ private class TerraSyncCarFoldersScreen(carContext: CarContext) : Screen(carCont
                     .setBrowsable(true)
                     .setOnClickListener {
                         screenManager.push(
-                            TerraSyncCarPinsScreen(carContext, layer.name, folderPins, visibleLayers, repo) { cloudPinId ->
-                                val updated = cloudPinId?.let { id -> pins.firstOrNull { it.id == id }?.copy(status = "done", issueReason = "") }
-                                refreshMergedState(updated)
+                            TerraSyncCarPinsScreen(carContext, layer.name, folderPins, visibleLayers, repository) {
+                                invalidate()
                             }
                         )
                     }
@@ -269,8 +260,8 @@ private class TerraSyncCarPinsScreen(
     private val title: String,
     private val sourcePins: List<PinItem>,
     private val layers: List<LayerItem>,
-    private val repo: SyncRepo,
-    private val onPinMarkedDone: (String?) -> Unit
+    private val repository: TerraSyncRepository,
+    private val onPinMarkedDone: () -> Unit
 ) : Screen(carContext) {
 
     private val workingPins = sourcePins.toMutableList()
@@ -350,11 +341,10 @@ private class TerraSyncCarPinsScreen(
                     .setBrowsable(true)
                     .setOnClickListener {
                         screenManager.push(
-                            TerraSyncCarPinDetailScreen(carContext, pin, folderName, repo) {
+                            TerraSyncCarPinDetailScreen(carContext, pin, folderName, repository) {
                                 val idx = workingPins.indexOfFirst { it.id == pin.id }
                                 if (idx >= 0) workingPins[idx] = workingPins[idx].copy(status = "done", issueReason = "")
-                                val cloudPinId = if (LocalFolderStore.isLocalLayerId(pin.layerId)) null else pin.id
-                                onPinMarkedDone(cloudPinId)
+                                onPinMarkedDone()
                                 invalidate()
                             }
                         )
@@ -512,7 +502,7 @@ private class TerraSyncCarPinDetailScreen(
     carContext: CarContext,
     private val pin: PinItem,
     private val folderName: String,
-    private val repo: SyncRepo,
+    private val repository: TerraSyncRepository,
     private val onMarkedDone: () -> Unit
 ) : Screen(carContext) {
 
@@ -571,11 +561,7 @@ private class TerraSyncCarPinDetailScreen(
                 .setBackgroundColor(CarColor.GREEN)
                 .setOnClickListener {
                     val stamp = DevicePrefs.getDeviceStamp(carContext)
-                    if (LocalFolderStore.isLocalLayerId(pin.layerId)) {
-                        LocalFolderStore.updatePinStatus(carContext, pin, "done", stamp)
-                    } else {
-                        repo.updatePinStatus(pin, "done", stamp)
-                    }
+                    repository.savePinStatus(pin, "done", stamp)
                     currentStatus = "done"
                     currentReason = ""
                     onMarkedDone()
