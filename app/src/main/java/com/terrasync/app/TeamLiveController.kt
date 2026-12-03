@@ -3,6 +3,7 @@ package com.terrasync.app
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Handler
@@ -14,6 +15,8 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -141,7 +144,7 @@ class TeamLiveController(
         val newest = HashMap<String, TeamMemberPosition>()
         for (list in positionsByLayer.values) {
             for (pos in list) {
-                if (pos.uid == me || pos.updatedAtMs < cutoff) continue
+                if (pos.uid == me || pos.updatedAtMs < cutoff || !pos.sharing) continue
                 val cur = newest[pos.uid]
                 if (cur == null || pos.updatedAtMs > cur.updatedAtMs) newest[pos.uid] = pos
             }
@@ -167,14 +170,81 @@ class TeamLiveController(
             AppToast.show(activity, "Allow location first, then switch sharing on", long = true)
             return
         }
-        val start = PinEditHistoryAudit.formatMinutes(DevicePrefs.getWorkStartMinutes(activity))
-        val end = PinEditHistoryAudit.formatMinutes(DevicePrefs.getWorkEndMinutes(activity))
+        if (LiveTeam.isWithinWorkHours(activity)) {
+            val start = PinEditHistoryAudit.formatMinutes(DevicePrefs.getWorkStartMinutes(activity))
+            val end = PinEditHistoryAudit.formatMinutes(DevicePrefs.getWorkEndMinutes(activity))
+            showThemedDialog(
+                themedDialogBuilder(AppStrings.shareLiveConfirmTitle(activity))
+                    .setMessage(AppStrings.shareLiveConfirmBody(activity, layer.name, start, end))
+                    .setPositiveButton(AppStrings.shareAction(activity)) { _, _ ->
+                        ensureNotificationPermission()
+                        val expiresAt = LiveTeam.nextWorkEndEpochMs(activity)
+                        DevicePrefs.setLiveShare(activity, layer.id, true, expiresAt)
+                        LiveLocationService.sync(activity)
+                        onChanged()
+                        maybePromptBackgroundAndBattery()
+                    }
+                    .setNegativeButton(AppStrings.cancel(activity), null)
+                    .create(),
+                false
+            )
+            return
+        }
+
+        val p = currentPalette()
+        val durationMinutes = intArrayOf(30, 60, 120, 240)
+        val durationLabels = arrayOf(
+            AppStrings.duration30Min(activity),
+            AppStrings.duration1Hour(activity),
+            AppStrings.duration2Hours(activity),
+            AppStrings.duration4Hours(activity)
+        )
+        var selectedIdx = 1 // Default to 1 hour
+        val body = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        body.addView(TextView(activity).apply {
+            text = AppStrings.shareAfterHoursBody(activity, layer.name)
+            textSize = 14f
+            setTextColor(p.textSecondary)
+            setPadding(0, 0, 0, dp(10))
+        })
+        val radioGroup = RadioGroup(activity).apply {
+            orientation = RadioGroup.VERTICAL
+        }
+        val tintList = ColorStateList.valueOf(p.accentPrimary)
+        durationLabels.forEachIndexed { idx, label ->
+            val rb = RadioButton(activity).apply {
+                id = View.generateViewId()
+                text = label
+                textSize = 15f
+                setTextColor(p.textPrimary)
+                buttonTintList = tintList
+                isChecked = idx == selectedIdx
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+            }
+            radioGroup.addView(rb)
+            if (idx == selectedIdx) radioGroup.check(rb.id)
+        }
+        radioGroup.setOnCheckedChangeListener { group, checkedId ->
+            for (i in 0 until group.childCount) {
+                if (group.getChildAt(i).id == checkedId) {
+                    selectedIdx = i
+                    break
+                }
+            }
+        }
+        body.addView(radioGroup)
+
         showThemedDialog(
-            themedDialogBuilder(AppStrings.shareLiveConfirmTitle(activity))
-                .setMessage(AppStrings.shareLiveConfirmBody(activity, layer.name, start, end))
+            themedDialogBuilder(AppStrings.shareAfterHoursTitle(activity))
+                .setView(body)
                 .setPositiveButton(AppStrings.shareAction(activity)) { _, _ ->
                     ensureNotificationPermission()
-                    DevicePrefs.setLiveShare(activity, layer.id, true)
+                    val chosenMinutes = durationMinutes[selectedIdx]
+                    val expiresAt = System.currentTimeMillis() + chosenMinutes * 60_000L
+                    DevicePrefs.setLiveShare(activity, layer.id, true, expiresAt)
                     LiveLocationService.sync(activity)
                     onChanged()
                     maybePromptBackgroundAndBattery()

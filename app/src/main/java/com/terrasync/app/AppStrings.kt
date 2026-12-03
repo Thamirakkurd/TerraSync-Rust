@@ -101,7 +101,31 @@ object AppStrings {
         "خودانێ فۆلدەری هەر خولەکەکێ جهێ تە دبینیت، $start–$end.",
         "يرى مالك المجلد موقعك كل دقيقة، $start–$end."
     )
-    fun liveSharePausedTitle(ctx: Context) = tr(ctx, "Live location paused", "شوێنی ڕاستەوخۆ ڕاگیراوە", "جهێ ڕاستەوخۆ هاتیە ڕاگرتن", "الموقع المباشر متوقف مؤقتًا")
+    fun liveShareNotifUntilBody(ctx: Context, untilTime: String) = tr(
+        ctx,
+        "Sharing until $untilTime",
+        "هاوبەشکردن تا کاتژمێر $untilTime",
+        "پارڤەکرن هەتا دەمژمێر $untilTime",
+        "المشاركة نشطة حتى الساعة $untilTime"
+    )
+    fun shareAfterHoursTitle(ctx: Context) = tr(
+        ctx,
+        "Share after work hours?",
+        "هاوبەشکردن لە دەرەوەی کاتی کار؟",
+        "پارڤەکرن دەرڤەی دەمێ کاری؟",
+        "المشاركة خارج ساعات العمل؟"
+    )
+    fun shareAfterHoursBody(ctx: Context, folder: String) = tr(
+        ctx,
+        "Work hours have ended. Are you sure you want to share your live location with \"$folder\"? Choose for how long:",
+        "کاتی کار کۆتایی هاتووە. دڵنیایت دەتەوێت شوێنی ڕاستەوخۆت لەگەڵ \"$folder\" هاوبەش بکەیت؟ ماوەکە هەڵبژێرە:",
+        "دەمێ کاری ب دوماهی هات. تو پشتراستی تە دڤێت جهێ خۆ یێ ڕاستەوخۆ دگەل \"$folder\" پارڤە بکەی؟ ماوەی هەلبژێرە:",
+        "انتهت ساعات العمل. هل أنت متأكد من مشاركة موقعك المباشر مع \"$folder\"؟ اختر المدة:"
+    )
+    fun duration30Min(ctx: Context) = tr(ctx, "30 minutes", "٣٠ خولەک", "٣٠ خولەک", "30 دقيقة")
+    fun duration1Hour(ctx: Context) = tr(ctx, "1 hour", "١ کاتژمێر", "١ دەمژمێر", "ساعة واحدة")
+    fun duration2Hours(ctx: Context) = tr(ctx, "2 hours", "٢ کاتژمێر", "٢ دەمژمێر", "ساعتان")
+    fun duration4Hours(ctx: Context) = tr(ctx, "4 hours", "٤ کاتژمێر", "٤ دەمژمێر", "4 ساعات")
     fun liveSharePausedBody(ctx: Context, start: String) = tr(
         ctx,
         "Outside working hours. Sharing resumes at $start.",
@@ -123,10 +147,10 @@ object AppStrings {
     fun shareLiveConfirmTitle(ctx: Context) = tr(ctx, "Share your live location?", "شوێنی ڕاستەوخۆت هاوبەش بکەیت؟", "جهێ خۆ یێ ڕاستەوخۆ پارڤە بکەی؟", "مشاركة موقعك المباشر؟")
     fun shareLiveConfirmBody(ctx: Context, folder: String, start: String, end: String) = tr(
         ctx,
-        "The owner of \"$folder\" will see where you are every minute during working hours ($start–$end), even when the app is closed. A notification stays on while you share, and you can stop at any time.",
-        "خاوەنی \"$folder\" لە کاتی کاردا ($start–$end) هەموو خولەکێک شوێنەکەت دەبینێت، تەنانەت کاتێک ئەپەکە داخراوە. تا هاوبەشی دەکەیت ئاگادارکردنەوەیەک دەمێنێت و هەر کاتێک بتەوێت دەتوانیت ڕایبگریت.",
-        "خودانێ \"$folder\" د دەمێ کاری دا ($start–$end) هەر خولەکەکێ جهێ تە دبینیت، هەتا دەمێ ئەپ گرتی ژی. هەتا تو پارڤە دکەی ئاگەهدارییەک دمینیت و تو دشێی هەر دەمەکێ ڕاوەستینی.",
-        "سيرى مالك \"$folder\" موقعك كل دقيقة خلال ساعات العمل ($start–$end) حتى عند إغلاق التطبيق. يبقى إشعار ظاهرًا أثناء المشاركة ويمكنك الإيقاف في أي وقت."
+        "The owner of \"$folder\" will see where you are every minute during working hours ($start–$end), even when the app is closed. Sharing turns off automatically at $end, and you can stop at any time.",
+        "خاوەنی \"$folder\" لە کاتی کاردا ($start–$end) هەموو خولەکێک شوێنەکەت دەبینێت، تەنانەت کاتێک ئەپەکە داخراوە. لە کاتژمێر $end بە شێوەی خۆکار دەوەستێت و هەر کاتێک بتەوێت دەتوانیت ڕایبگریت.",
+        "خودانێ \"$folder\" د دەمێ کاری دا ($start–$end) هەر خولەکەکێ جهێ تە دبینیت، هەتا دەمێ ئەپ گرتی ژی. ل دەمژمێر $end ب شێوەیەکێ خۆکار دێ ڕاوەستیت و تو دشێی هەر دەمەکێ ڕاوەستینی.",
+        "سيرى مالك \"$folder\" موقعك كل دقيقة خلال ساعات العمل ($start–$end) حتى عند إغلاق التطبيق. تتوقف المشاركة تلقائيًا الساعة $end ويمكنك الإيقاف في أي وقت."
     )
     fun shareAction(ctx: Context) = tr(ctx, "Share", "هاوبەشکردن", "پارڤەکرن", "مشاركة")
     fun teamLiveLocations(ctx: Context) = tr(ctx, "Team live locations", "شوێنی ڕاستەوخۆی تیم", "جهێ ڕاستەوخۆ یێ تیمی", "مواقع الفريق المباشرة")
@@ -1073,5 +1097,40 @@ object AppStrings {
         "نەتوانرا نوێکردنەوە دابگیرێت",
         "نویبوون نەهاتە داگرتن",
         "تعذّر تنزيل التحديث"
+    )
+    fun checkForUpdateTitle(ctx: Context) = tr(
+        ctx,
+        "Check for Update",
+        "پشکنین بۆ نوێکردنەوە",
+        "پشکنین بۆ نویبوونێ",
+        "التحقق من وجود تحديثات"
+    )
+    fun checkForUpdateSub(ctx: Context) = tr(
+        ctx,
+        "Download the latest release if available",
+        "داگرتنی دوایین وەشان ئەگەر بەردەست بێت",
+        "داگرتنا دوماهی وەشانێ ئەگەر بەردەست بیت",
+        "تنزيل أحدث إصدار إن توفر"
+    )
+    fun checkingForUpdates(ctx: Context) = tr(
+        ctx,
+        "Checking for updates...",
+        "پشکنین بۆ نوێکردنەوە...",
+        "پشکنین بۆ نویبوونێ...",
+        "جارٍ التحقق من التحديثات..."
+    )
+    fun alreadyOnLatestVersion(ctx: Context) = tr(
+        ctx,
+        "You are already on the latest version",
+        "تۆ لەسەر دوایین وەشانیت",
+        "تو ل سەر دوماهی وەشانێ یی",
+        "أنت تستخدم أحدث إصدار بالفعل"
+    )
+    fun noInternetConnection(ctx: Context) = tr(
+        ctx,
+        "No internet connection",
+        "هێڵی ئینتەرنێت نییە",
+        "ئینتەرنێت نینە",
+        "لا يوجد اتصال بالإنترنت"
     )
 }

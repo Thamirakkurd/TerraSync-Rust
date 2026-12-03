@@ -164,6 +164,9 @@ object BackupManager {
             if (!extractedDb.exists() || extractedDb.length() < 100L) {
                 error("Backup archive is missing database data")
             }
+            runCatching {
+                LocalFolderStore.exportDatabaseSnapshot(appCtx, File(appCtx.filesDir, "auto_pre_restore.db"))
+            }
             val restoredDb = LocalFolderStore.restoreDatabaseSnapshot(appCtx, extractedDb)
             if (!restoredDb) {
                 error("Backup database failed integrity verification")

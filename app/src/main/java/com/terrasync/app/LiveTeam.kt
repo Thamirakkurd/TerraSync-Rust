@@ -52,6 +52,29 @@ object LiveTeam {
         return if (start < end) m in start until end else m >= start || m < end
     }
 
+    /** Epoch millis of the current shift's end time (or +12h when start == end). */
+    fun nextWorkEndEpochMs(ctx: Context, nowMs: Long = System.currentTimeMillis()): Long {
+        val start = DevicePrefs.getWorkStartMinutes(ctx)
+        val end = DevicePrefs.getWorkEndMinutes(ctx)
+        if (start == end) return nowMs + 12L * 3600_000L
+        val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
+        val currentMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        cal.set(Calendar.HOUR_OF_DAY, end / 60)
+        cal.set(Calendar.MINUTE, end % 60)
+        cal.set(Calendar.SECOND, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        if (start < end) {
+            if (cal.timeInMillis <= nowMs) cal.add(Calendar.DAY_OF_YEAR, 1)
+        } else {
+            if (currentMinutes >= start) {
+                cal.add(Calendar.DAY_OF_YEAR, 1)
+            } else if (cal.timeInMillis <= nowMs) {
+                cal.add(Calendar.DAY_OF_YEAR, 1)
+            }
+        }
+        return cal.timeInMillis
+    }
+
     fun publishPosition(ctx: Context, layerIds: Collection<String>, lat: Double, lng: Double, accuracyM: Float) {
         val db = db() ?: return
         val uid = currentUid() ?: return

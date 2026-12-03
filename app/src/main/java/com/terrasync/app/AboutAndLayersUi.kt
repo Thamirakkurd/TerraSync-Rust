@@ -379,21 +379,39 @@ internal fun MainActivity.buildAboutPage(): View {
     val linksCard = DesignSystem.createGroupedCard(
         this, p, radiusDp = 16f, paddingHDp = 0, paddingVDp = 2, bottomMarginDp = 14
     )
+    data class AboutLinkRow(val title: String, val sub: String, val iconRes: Int, val onClick: () -> Unit)
+    val openUrl: (String) -> () -> Unit = { url ->
+        { safeStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "No browser app installed") }
+    }
     val linkSpecs = listOf(
-        listOf(AppStrings.aboutGithubProfile(this), "@Thamirakkurd", GITHUB_PROFILE_URL, R.drawable.ic_info),
-        listOf(AppStrings.aboutRepoTitle(this), AppStrings.aboutRepoSub(this), GITHUB_REPO_URL, R.drawable.ic_layers),
-        listOf(AppStrings.aboutReleasesTitle(this), AppStrings.aboutReleasesSub(this), GITHUB_RELEASES_URL, R.drawable.ic_download),
+        AboutLinkRow(
+            title = AppStrings.checkForUpdateTitle(this),
+            sub = AppStrings.checkForUpdateSub(this),
+            iconRes = R.drawable.ic_download,
+            onClick = {
+                AppUpdateChecker.checkForUpdate(
+                    activity = this@buildAboutPage,
+                    themedDialogBuilder = ::themedDialogBuilder,
+                    showThemedDialog = { dlg, destructive -> showThemedDialog(dlg, destructive) },
+                    isActivityAlive = { !isFinishing && !isDestroyed },
+                    force = true,
+                    currentPalette = ::currentPalette
+                )
+            }
+        ),
+        AboutLinkRow(AppStrings.aboutGithubProfile(this), "@Thamirakkurd", R.drawable.ic_info, openUrl(GITHUB_PROFILE_URL)),
+        AboutLinkRow(AppStrings.aboutRepoTitle(this), AppStrings.aboutRepoSub(this), R.drawable.ic_layers, openUrl(GITHUB_REPO_URL)),
+        AboutLinkRow(AppStrings.aboutReleasesTitle(this), AppStrings.aboutReleasesSub(this), R.drawable.ic_download, openUrl(GITHUB_RELEASES_URL)),
         // Credit required by the OpenStreetMap tile usage policy (and Esri for satellite imagery).
-        listOf("© OpenStreetMap contributors", "Map data (ODbL) · Mapsforge · Imagery © Esri", OSM_COPYRIGHT_URL, R.drawable.ic_map)
+        AboutLinkRow("© OpenStreetMap contributors", "Map data (ODbL) · Mapsforge · Imagery © Esri", R.drawable.ic_map, openUrl(OSM_COPYRIGHT_URL))
     )
     linkSpecs.forEachIndexed { idx, spec ->
         if (idx > 0) {
             linksCard.addView(DesignSystem.createHairlineDivider(this, p, 62, 14))
         }
-        val titleText = spec[0] as String
-        val subText = spec[1] as String
-        val url = spec[2] as String
-        val iconRes = spec[3] as Int
+        val titleText = spec.title
+        val subText = spec.sub
+        val iconRes = spec.iconRes
 
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -402,9 +420,7 @@ internal fun MainActivity.buildAboutPage(): View {
             setPadding(dp(14), dp(10), dp(14), dp(10))
             UiAnimations.applyRowRipple(this@buildAboutPage, this, p.isDark)
             UiAnimations.attachSnappyPress(this, 0.985f)
-            setOnClickListener {
-                safeStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "No browser app installed")
-            }
+            setOnClickListener { spec.onClick() }
         }
         val badge = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(12) }

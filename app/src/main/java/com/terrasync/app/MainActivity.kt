@@ -1131,7 +1131,8 @@ class MainActivity : AppCompatActivity() {
                 activity = this,
                 themedDialogBuilder = ::themedDialogBuilder,
                 showThemedDialog = { dlg, destructive -> showThemedDialog(dlg, destructive) },
-                isActivityAlive = { !isFinishing && !isDestroyed }
+                isActivityAlive = { !isFinishing && !isDestroyed },
+                currentPalette = ::currentPalette
             )
         }
     }
@@ -2700,6 +2701,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         AppToast.attach(this) { isDarkMapUi() }
         super.onResume()
+        AppUpdateChecker.resumePendingInstallIfAllowed(this)
         isActivityResumed = true
         UiAnimations.refreshReducedMotionCache(this)
         backCallback?.isEnabled = true

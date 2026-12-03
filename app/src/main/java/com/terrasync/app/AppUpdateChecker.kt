@@ -2,6 +2,7 @@ package com.terrasync.app
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -12,14 +13,16 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
+import okhttp3.Call
+import okhttp3.Request
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Selective, non-forced in-app updater.
@@ -37,44 +40,83 @@ object AppUpdateChecker {
     private const val CHECK_INTERVAL_MS = 6L * 3600_000L
 
     private val checkInFlight = AtomicBoolean(false)
+    @Volatile private var pendingInstallApkPath: String? = null
+
+    fun resumePendingInstallIfAllowed(activity: AppCompatActivity) {
+        val path = pendingInstallApkPath ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !activity.packageManager.canRequestPackageInstalls()
+        ) {
+            return
+        }
+        pendingInstallApkPath = null
+        val file = File(path)
+        if (!file.exists()) return
+        launchPackageInstaller(activity, file)
+    }
 
     fun checkForUpdate(
         activity: AppCompatActivity,
         themedDialogBuilder: (String) -> AlertDialog.Builder,
         showThemedDialog: (AlertDialog, Boolean) -> AlertDialog,
-        isActivityAlive: () -> Boolean
+        isActivityAlive: () -> Boolean,
+        force: Boolean = false,
+        currentPalette: () -> ThemePalette = { DesignSystem.palette(false) }
     ) {
         val appCtx = activity.applicationContext
+        if (!NetworkState.hasValidatedInternet(appCtx)) {
+            if (force) {
+                AppExecutors.postMain {
+                    if (isActivityAlive()) {
+                        AppToast.show(activity, AppStrings.noInternetConnection(activity))
+                    }
+                }
+            }
+            return
+        }
         val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val lastCheck = prefs.getLong(KEY_LAST_CHECK_MS, 0L)
-        if (now - lastCheck < CHECK_INTERVAL_MS) return
+        if (!force && now - lastCheck < CHECK_INTERVAL_MS) return
         if (!checkInFlight.compareAndSet(false, true)) return
+        if (force) {
+            AppExecutors.postMain {
+                if (isActivityAlive()) {
+                    AppToast.show(activity, AppStrings.checkingForUpdates(activity))
+                }
+            }
+        }
 
         AppExecutors.batchIoExecutor.execute {
             try {
-                prefs.edit().putLong(KEY_LAST_CHECK_MS, System.currentTimeMillis()).apply()
-                val conn = (URL(UPDATE_JSON_URL).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 8_000
-                    readTimeout = 8_000
-                    instanceFollowRedirects = true
-                    requestMethod = "GET"
-                }
-                val body = try {
-                    if (conn.responseCode != HttpURLConnection.HTTP_OK) return@execute
-                    conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                } finally {
-                    conn.disconnect()
+                val req = Request.Builder().url(UPDATE_JSON_URL).get().build()
+                val body = RoutingEngine.sharedOkHttpClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@execute
+                    resp.body?.string() ?: return@execute
                 }
                 val json = JSONObject(body)
+                prefs.edit().putLong(KEY_LAST_CHECK_MS, System.currentTimeMillis()).apply()
+
                 val remoteCode = json.optInt("versionCode", 0)
                 val versionName = json.optString("versionName", "").trim()
                 val apkUrl = json.optString("apkUrl", "").trim()
                 val notes = json.optString("notes", "").trim()
+                val expectedSha = json.optString("sha256", "").trim().lowercase(Locale.US)
 
-                if (remoteCode <= BuildConfig.VERSION_CODE || apkUrl.isBlank()) return@execute
-                val dismissedCode = prefs.getInt(KEY_DISMISSED_CODE, 0)
-                if (remoteCode == dismissedCode) return@execute
+                if (remoteCode <= BuildConfig.VERSION_CODE || apkUrl.isBlank()) {
+                    if (force) {
+                        AppExecutors.postMain {
+                            if (isActivityAlive()) {
+                                AppToast.show(activity, AppStrings.alreadyOnLatestVersion(activity))
+                            }
+                        }
+                    }
+                    return@execute
+                }
+                if (!force) {
+                    val dismissedCode = prefs.getInt(KEY_DISMISSED_CODE, 0)
+                    if (remoteCode == dismissedCode) return@execute
+                }
 
                 AppExecutors.postMain {
                     if (!isActivityAlive()) return@postMain
@@ -93,9 +135,11 @@ object AppUpdateChecker {
                         downloadAndInstallApk(
                             activity = activity,
                             apkUrl = apkUrl,
+                            expectedSha = expectedSha,
                             themedDialogBuilder = themedDialogBuilder,
                             showThemedDialog = showThemedDialog,
-                            isActivityAlive = isActivityAlive
+                            isActivityAlive = isActivityAlive,
+                            currentPalette = currentPalette
                         )
                     }
                     builder.setNegativeButton(AppStrings.laterBtn(activity)) { _, _ ->
@@ -114,18 +158,24 @@ object AppUpdateChecker {
     private fun downloadAndInstallApk(
         activity: AppCompatActivity,
         apkUrl: String,
+        expectedSha: String,
         themedDialogBuilder: (String) -> AlertDialog.Builder,
         showThemedDialog: (AlertDialog, Boolean) -> AlertDialog,
-        isActivityAlive: () -> Boolean
+        isActivityAlive: () -> Boolean,
+        currentPalette: () -> ThemePalette
     ) {
         if (!isActivityAlive()) return
         val cancelled = AtomicBoolean(false)
+        val activeCall = AtomicReference<Call?>(null)
         val density = activity.resources.displayMetrics.density
         fun dp(v: Int): Int = (v * density + 0.5f).toInt()
+        val p = currentPalette()
 
         val progressBar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
             isIndeterminate = true
             max = 100
+            indeterminateTintList = ColorStateList.valueOf(p.accentPrimary)
+            progressTintList = ColorStateList.valueOf(p.accentPrimary)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -134,6 +184,7 @@ object AppUpdateChecker {
         val tvStatus = TextView(activity).apply {
             text = AppStrings.downloadingUpdateIndeterminate(activity, "0.0")
             textSize = 13f
+            setTextColor(p.textSecondary)
         }
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -145,11 +196,17 @@ object AppUpdateChecker {
             themedDialogBuilder(AppStrings.downloadingUpdateTitle(activity))
                 .setView(box)
                 .setCancelable(true)
-                .setNegativeButton(AppStrings.cancel(activity)) { _, _ -> cancelled.set(true) }
+                .setNegativeButton(AppStrings.cancel(activity)) { _, _ ->
+                    cancelled.set(true)
+                    activeCall.get()?.cancel()
+                }
                 .create(),
             false
         ).apply {
-            setOnCancelListener { cancelled.set(true) }
+            setOnCancelListener {
+                cancelled.set(true)
+                activeCall.get()?.cancel()
+            }
         }
 
         val appCtx = activity.applicationContext
@@ -161,53 +218,66 @@ object AppUpdateChecker {
             apkFile.delete()
 
             val result = runCatching {
-                val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 15_000
-                    readTimeout = 30_000
-                    instanceFollowRedirects = true
-                    requestMethod = "GET"
-                }
+                val call = RoutingEngine.sharedOkHttpClient.newCall(
+                    Request.Builder().url(apkUrl).get().build()
+                )
+                activeCall.set(call)
                 try {
-                    if (conn.responseCode != HttpURLConnection.HTTP_OK) {
-                        error("HTTP ${conn.responseCode}")
-                    }
-                    val totalBytes = conn.contentLengthLong
-                    var downloaded = 0L
-                    var lastUiMs = 0L
-                    BufferedInputStream(conn.inputStream, 32 * 1024).use { input ->
-                        FileOutputStream(tmpFile).use { output ->
-                            val buf = ByteArray(16 * 1024)
-                            while (true) {
-                                if (cancelled.get()) error("cancelled")
-                                val read = input.read(buf)
-                                if (read <= 0) break
-                                output.write(buf, 0, read)
-                                downloaded += read
-                                val now = System.currentTimeMillis()
-                                if (now - lastUiMs >= 150L) {
-                                    lastUiMs = now
-                                    val snapDone = downloaded
-                                    AppExecutors.postMain {
-                                        if (!isActivityAlive() || !progressDialog.isShowing) return@postMain
-                                        val mbDone = String.format(Locale.US, "%.1f", snapDone / (1024.0 * 1024.0))
-                                        if (totalBytes > 0L) {
-                                            val pct = ((snapDone * 100L) / totalBytes).toInt().coerceIn(0, 100)
-                                            val mbTotal = String.format(Locale.US, "%.1f", totalBytes / (1024.0 * 1024.0))
-                                            progressBar.isIndeterminate = false
-                                            progressBar.progress = pct
-                                            tvStatus.text = AppStrings.downloadingUpdateProgress(activity, pct, mbDone, mbTotal)
-                                        } else {
-                                            progressBar.isIndeterminate = true
-                                            tvStatus.text = AppStrings.downloadingUpdateIndeterminate(activity, mbDone)
+                    call.execute().use { resp ->
+                        if (!resp.isSuccessful) {
+                            error("HTTP ${resp.code}")
+                        }
+                        val respBody = resp.body ?: error("Empty response body")
+                        val totalBytes = respBody.contentLength()
+                        val digest = if (expectedSha.length == 64) {
+                            MessageDigest.getInstance("SHA-256")
+                        } else {
+                            null
+                        }
+                        var downloaded = 0L
+                        var lastUiMs = 0L
+                        BufferedInputStream(respBody.byteStream(), 32 * 1024).use { input ->
+                            FileOutputStream(tmpFile).use { output ->
+                                val buf = ByteArray(16 * 1024)
+                                while (true) {
+                                    if (cancelled.get()) error("cancelled")
+                                    val read = input.read(buf)
+                                    if (read <= 0) break
+                                    output.write(buf, 0, read)
+                                    digest?.update(buf, 0, read)
+                                    downloaded += read
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastUiMs >= 150L) {
+                                        lastUiMs = now
+                                        val snapDone = downloaded
+                                        AppExecutors.postMain {
+                                            if (!isActivityAlive() || !progressDialog.isShowing) return@postMain
+                                            val mbDone = String.format(Locale.US, "%.1f", snapDone / (1024.0 * 1024.0))
+                                            if (totalBytes > 0L) {
+                                                val pct = ((snapDone * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                                                val mbTotal = String.format(Locale.US, "%.1f", totalBytes / (1024.0 * 1024.0))
+                                                progressBar.isIndeterminate = false
+                                                progressBar.progress = pct
+                                                tvStatus.text = AppStrings.downloadingUpdateProgress(activity, pct, mbDone, mbTotal)
+                                            } else {
+                                                progressBar.isIndeterminate = true
+                                                tvStatus.text = AppStrings.downloadingUpdateIndeterminate(activity, mbDone)
+                                            }
                                         }
                                     }
                                 }
+                                output.flush()
                             }
-                            output.flush()
+                        }
+                        if (digest != null) {
+                            val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
+                            if (actualSha != expectedSha) {
+                                error("SHA-256 mismatch")
+                            }
                         }
                     }
                 } finally {
-                    conn.disconnect()
+                    activeCall.set(null)
                 }
                 if (!tmpFile.renameTo(apkFile)) {
                     tmpFile.copyTo(apkFile, overwrite = true)
@@ -239,6 +309,7 @@ object AppUpdateChecker {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !activity.packageManager.canRequestPackageInstalls()
         ) {
+            pendingInstallApkPath = apkFile.absolutePath
             AppToast.show(activity, AppStrings.allowUnknownAppInstallsHint(activity), long = true)
             val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
                 data = Uri.parse("package:${activity.packageName}")
@@ -246,6 +317,7 @@ object AppUpdateChecker {
             runCatching { activity.startActivity(intent) }
             return
         }
+        pendingInstallApkPath = null
         val authority = "${BuildConfig.APPLICATION_ID}.fileprovider"
         val uri = FileProvider.getUriForFile(activity, authority, apkFile)
         val installIntent = Intent(Intent.ACTION_VIEW).apply {

@@ -80,6 +80,7 @@ object DevicePrefs {
     private const val KEY_CUSTOM_NAME = "custom_device_name"
     private const val KEY_JOINED_LAYERS = "joined_layer_ids"
     private const val KEY_LIVE_SHARE_LAYERS = "live_share_layer_ids"
+    private const val KEY_LIVE_SHARE_EXPIRES = "live_share_expires_at"
     private const val KEY_TEAM_HIDDEN_LAYERS = "team_hidden_layer_ids"
     private const val KEY_MEMBER_REGISTERED = "live_member_registered"
     private const val KEY_HIDDEN_LAYERS = "hidden_layer_ids"
@@ -190,11 +191,14 @@ object DevicePrefs {
         val next = getJoinedLayerIds(ctx).toMutableSet().apply { remove(layerId) }
         val nextHidden = getHiddenLayerIds(ctx).toMutableSet().apply { remove(layerId) }
         val nextPinned = getPinnedLayerIds(ctx).toMutableSet().apply { remove(layerId) }
+        val nextExpires = (prefs(ctx).getStringSet(KEY_LIVE_SHARE_EXPIRES, emptySet()) ?: emptySet())
+            .filterNotTo(LinkedHashSet()) { it.startsWith("$layerId|") }
         prefs(ctx).edit()
             .putStringSet(KEY_JOINED_LAYERS, next)
             .putStringSet(KEY_HIDDEN_LAYERS, nextHidden)
             .putStringSet(KEY_PINNED_LAYERS, nextPinned)
             .putStringSet(KEY_LIVE_SHARE_LAYERS, getLiveShareLayerIds(ctx) - layerId)
+            .putStringSet(KEY_LIVE_SHARE_EXPIRES, nextExpires)
             .apply()
     }
 
@@ -202,13 +206,31 @@ object DevicePrefs {
     fun getLiveShareLayerIds(ctx: Context): Set<String> =
         prefs(ctx).getStringSet(KEY_LIVE_SHARE_LAYERS, emptySet())?.toSet() ?: emptySet()
 
-    fun setLiveShare(ctx: Context, layerId: String, enabled: Boolean) {
+    fun getLiveShareExpiresAt(ctx: Context, layerId: String): Long {
+        val entries = prefs(ctx).getStringSet(KEY_LIVE_SHARE_EXPIRES, emptySet()) ?: return 0L
+        val prefix = "$layerId|"
+        val raw = entries.firstOrNull { it.startsWith(prefix) } ?: return 0L
+        return raw.substring(prefix.length).toLongOrNull() ?: 0L
+    }
+
+    fun setLiveShare(ctx: Context, layerId: String, enabled: Boolean, expiresAtMs: Long = 0L) {
         val cur = getLiveShareLayerIds(ctx)
-        prefs(ctx).edit().putStringSet(KEY_LIVE_SHARE_LAYERS, if (enabled) cur + layerId else cur - layerId).apply()
+        val nextExpires = (prefs(ctx).getStringSet(KEY_LIVE_SHARE_EXPIRES, emptySet()) ?: emptySet())
+            .filterNotTo(LinkedHashSet()) { it.startsWith("$layerId|") }
+        if (enabled && expiresAtMs > 0L) {
+            nextExpires.add("$layerId|$expiresAtMs")
+        }
+        prefs(ctx).edit()
+            .putStringSet(KEY_LIVE_SHARE_LAYERS, if (enabled) cur + layerId else cur - layerId)
+            .putStringSet(KEY_LIVE_SHARE_EXPIRES, nextExpires)
+            .apply()
     }
 
     fun clearLiveShare(ctx: Context) {
-        prefs(ctx).edit().putStringSet(KEY_LIVE_SHARE_LAYERS, emptySet()).apply()
+        prefs(ctx).edit()
+            .putStringSet(KEY_LIVE_SHARE_LAYERS, emptySet())
+            .putStringSet(KEY_LIVE_SHARE_EXPIRES, emptySet())
+            .apply()
     }
 
     /** Owner side: whether a folder's team is drawn on the map (on by default). */

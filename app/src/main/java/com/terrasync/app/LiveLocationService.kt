@@ -75,7 +75,7 @@ class LiveLocationService : Service(), LocationListener {
     private var lastFix: Location? = null
     private var lastPublishMs = 0L
     private var layerIds: Set<String> = emptySet()
-    private var wasInsideHours: Boolean? = null
+    private var lastNotifUntil: String? = null
 
     private val tick = object : Runnable {
         override fun run() {
@@ -95,7 +95,8 @@ class LiveLocationService : Service(), LocationListener {
         if (intent?.action == ACTION_STOP_ALL) {
             if (!isRunning && hasLocationPerm(this)) {
                 runCatching {
-                    ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(inside = false), type)
+                    val stopUntil = TimeFormatters.hourMinute(System.currentTimeMillis())
+                    ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(stopUntil), type)
                 }
             }
             val ids = activeLayerIds(this)
@@ -105,42 +106,64 @@ class LiveLocationService : Service(), LocationListener {
             return START_NOT_STICKY
         }
         // startForegroundService() requires startForeground() even when we are about to stop.
-        val inside = LiveTeam.isWithinWorkHours(this)
+        layerIds = activeLayerIds(this)
+        val untilStr = TimeFormatters.hourMinute(maxActiveExpiryMs(layerIds))
         val started = hasLocationPerm(this) && runCatching {
-            ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(inside), type)
+            ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(untilStr), type)
             true
         }.getOrDefault(false)
-        layerIds = activeLayerIds(this)
         if (!started || layerIds.isEmpty()) {
             shutdown()
             return START_NOT_STICKY
         }
+        lastNotifUntil = untilStr
         isRunning = true
         handler.removeCallbacks(tick)
         handler.post(tick)
         return START_STICKY
     }
 
-    /** Runs every minute: GPS on and publish inside working hours, GPS off outside them. */
+    private fun maxActiveExpiryMs(ids: Collection<String>, now: Long = System.currentTimeMillis()): Long {
+        var maxExp = 0L
+        for (id in ids) {
+            val exp = DevicePrefs.getLiveShareExpiresAt(this, id)
+            if (exp > maxExp) maxExp = exp
+        }
+        return if (maxExp > 0L) maxExp else LiveTeam.nextWorkEndEpochMs(this, now)
+    }
+
+    /** Runs every minute: expires finished layers, stops service when none remain, and publishes fixes. */
     private fun evaluate() {
+        val now = System.currentTimeMillis()
+        val current = activeLayerIds(this)
+        if (current.isEmpty()) {
+            shutdown()
+            return
+        }
+        val expiredIds = current.filter { id ->
+            val expiresAt = DevicePrefs.getLiveShareExpiresAt(this, id)
+            (expiresAt > 0L && now >= expiresAt) ||
+                (expiresAt <= 0L && !LiveTeam.isWithinWorkHours(this, now))
+        }
+        if (expiredIds.isNotEmpty()) {
+            for (id in expiredIds) {
+                DevicePrefs.setLiveShare(this, id, false)
+            }
+            LiveTeam.markStopped(expiredIds)
+        }
         layerIds = activeLayerIds(this)
         if (layerIds.isEmpty()) {
             shutdown()
             return
         }
-        val inside = LiveTeam.isWithinWorkHours(this)
-        if (inside) {
-            startUpdates()
-            publishIfDue(force = false)
-        } else {
-            stopUpdates()
-            if (wasInsideHours == true) LiveTeam.markStopped(layerIds)
-        }
-        if (inside != wasInsideHours) {
-            wasInsideHours = inside
+        startUpdates()
+        publishIfDue(force = false)
+        val untilStr = TimeFormatters.hourMinute(maxActiveExpiryMs(layerIds, now))
+        if (untilStr != lastNotifUntil) {
+            lastNotifUntil = untilStr
             runCatching {
                 (getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
-                    ?.notify(NOTIF_ID, buildNotification(inside))
+                    ?.notify(NOTIF_ID, buildNotification(untilStr))
             }
         }
     }
@@ -192,7 +215,7 @@ class LiveLocationService : Service(), LocationListener {
             location.time - prev.time > 45_000L ||
             (location.hasAccuracy() && (!prev.hasAccuracy() || location.accuracy <= prev.accuracy))
         if (better) lastFix = location
-        if (LiveTeam.isWithinWorkHours(this)) publishIfDue(force = false)
+        if (layerIds.isNotEmpty()) publishIfDue(force = false)
     }
 
     @Deprecated("Deprecated in Java")
@@ -217,9 +240,7 @@ class LiveLocationService : Service(), LocationListener {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun buildNotification(inside: Boolean): Notification {
-        val start = PinEditHistoryAudit.formatMinutes(DevicePrefs.getWorkStartMinutes(this))
-        val end = PinEditHistoryAudit.formatMinutes(DevicePrefs.getWorkEndMinutes(this))
+    private fun buildNotification(untilTimeStr: String): Notification {
         val openIntent = PendingIntent.getActivity(
             this, 31,
             Intent(this, MainActivity::class.java).apply {
@@ -232,8 +253,8 @@ class LiveLocationService : Service(), LocationListener {
             Intent(this, LiveLocationService::class.java).apply { action = ACTION_STOP_ALL },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val title = if (inside) AppStrings.liveShareNotifTitle(this) else AppStrings.liveSharePausedTitle(this)
-        val body = if (inside) AppStrings.liveShareNotifBody(this, start, end) else AppStrings.liveSharePausedBody(this, start)
+        val title = AppStrings.liveShareNotifTitle(this)
+        val body = AppStrings.liveShareNotifUntilBody(this, untilTimeStr)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setContentTitle(title)
