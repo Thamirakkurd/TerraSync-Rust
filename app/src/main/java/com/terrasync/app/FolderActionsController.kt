@@ -1,5 +1,8 @@
 package com.terrasync.app
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Typeface
@@ -17,6 +20,8 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
@@ -156,6 +161,103 @@ class FolderActionsController(
             name = "Visible Folders (${visibleLayers.size})"
         )
         showDailyReport(syntheticLayer, scopedPins, scopedTracks, syncBadge)
+    }
+
+    /**
+     * Builds a compact WhatsApp-ready daily progress summary from precomputed
+     * [FolderIndexSnapshot.statusCountsByLayerId] counts for a single folder or all visible folders.
+     */
+    fun showDailyProgressSummaryDialog(singleLayer: LayerItem? = null) {
+        val snap = viewModel.folderSnapshot
+        val targetLayers = if (singleLayer != null) {
+            listOf(singleLayer)
+        } else {
+            val hiddenIds = DevicePrefs.getHiddenLayerIds(activity)
+            snap.layers.filter { it.id !in hiddenIds }
+        }
+        if (targetLayers.isEmpty()) {
+            AppToast.show(activity, AppStrings.noVisibleFoldersForSummary(activity))
+            return
+        }
+
+        val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        var totalDone = 0
+        var totalIssue = 0
+        var totalPending = 0
+        val breakdownLines = ArrayList<String>(targetLayers.size)
+        for (layer in targetLayers) {
+            val c = snap.statusCountsByLayerId[layer.id] ?: LayerStatusCounts()
+            val layerTotal = c.done + c.issue + c.pending
+            val pct = if (layerTotal > 0) (c.done * 100) / layerTotal else 0
+            totalDone += c.done
+            totalIssue += c.issue
+            totalPending += c.pending
+            breakdownLines.add("• ${layer.name}: ✓${c.done} | !${c.issue} | •${c.pending} ($pct%)")
+        }
+        val grandTotal = totalDone + totalIssue + totalPending
+        val grandPct = if (grandTotal > 0) (totalDone * 100) / grandTotal else 0
+
+        val reportText = buildString {
+            append("📅 TerraSync Daily Summary — ").append(dateStr).append('\n')
+            append("Total: ").append(grandTotal).append(" pins | ")
+            append("✓ ").append(totalDone).append(" Done | ")
+            append("! ").append(totalIssue).append(" Issue | ")
+            append("• ").append(totalPending).append(" Pending (").append(grandPct).append("%)")
+            if (breakdownLines.isNotEmpty()) {
+                append("\n\n")
+                breakdownLines.forEachIndexed { idx, line ->
+                    if (idx > 0) append('\n')
+                    append(line)
+                }
+            }
+        }
+
+        val p = currentPalette()
+        val scroll = ScrollView(activity).apply {
+            setPadding(dp(20), dp(10), dp(20), dp(6))
+        }
+        val tvReport = TextView(activity).apply {
+            text = reportText
+            textSize = 13f
+            setTextColor(p.textPrimary)
+            setLineSpacing(dp(2).toFloat(), 1.1f)
+            DesignSystem.applyTabularNumerals(this)
+            setTextIsSelectable(true)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = DesignSystem.buildOpaqueDrawable(
+                ctx = activity,
+                fillColor = p.surfaceTonal,
+                radiusDp = 12f,
+                strokeColor = p.borderSubtle,
+                strokeDp = 1f
+            )
+        }
+        scroll.addView(tvReport)
+
+        showThemedDialog(
+            themedDialogBuilder(AppStrings.dailySummaryTitle(activity))
+                .setView(scroll)
+                .setPositiveButton(AppStrings.copyReportBtn(activity)) { _, _ ->
+                    val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText(AppStrings.dailySummaryTitle(activity), reportText))
+                    AppToast.show(activity, AppStrings.reportCopied(activity))
+                }
+                .setNeutralButton(AppStrings.share(activity)) { _, _ ->
+                    safeStartActivity(
+                        Intent.createChooser(
+                            Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, reportText)
+                            },
+                            AppStrings.dailySummaryTitle(activity)
+                        ),
+                        AppStrings.noAppAvailable(activity)
+                    )
+                }
+                .setNegativeButton(AppStrings.closeWord(activity), null)
+                .create(),
+            false
+        )
     }
 
     fun showRenameFolderDialog(layer: LayerItem) {

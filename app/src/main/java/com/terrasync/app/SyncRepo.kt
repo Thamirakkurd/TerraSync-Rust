@@ -1216,7 +1216,66 @@ class SyncRepo(context: Context? = null) {
         )
     }
 
+    data class PendingWriteItem(
+        val layerId: String,
+        val layerName: String,
+        val pinId: String,
+        val pinName: String,
+        val status: String
+    )
+
     fun pendingUploadCount(): Int = pendingWritesByLayer.values.sum()
+
+    fun isOnlineNow(): Boolean = isOnline()
+
+    fun pendingWriteItems(limit: Int = 50): Pair<Int, List<PendingWriteItem>> {
+        synchronized(stateLock) {
+            var total = 0
+            val out = ArrayList<PendingWriteItem>()
+            for ((layerId, pinIds) in pendingPinIdsByLayer) {
+                if (pinIds.isEmpty()) continue
+                val layerName = layerMap[layerId]?.name ?: layerId
+                val pinMap = pinDocsByLayer[layerId]
+                for (pinId in pinIds) {
+                    total++
+                    if (out.size < limit) {
+                        val pin = pinMap?.get(pinId)
+                        out.add(
+                            PendingWriteItem(
+                                layerId = layerId,
+                                layerName = layerName,
+                                pinId = pinId,
+                                pinName = pin?.name?.ifBlank { pinId } ?: pinId,
+                                status = pin?.status ?: "pending"
+                            )
+                        )
+                    }
+                }
+            }
+            return total to out
+        }
+    }
+
+    fun retryPendingSync(onResult: ((Boolean) -> Unit)? = null) {
+        if (!isOnline()) {
+            mainHandler.post { onResult?.invoke(false) }
+            return
+        }
+        ensureAuthenticated {
+            runCatching {
+                db.enableNetwork()
+                db.waitForPendingWrites()
+                    .addOnSuccessListener {
+                        mainHandler.post { onResult?.invoke(true) }
+                    }
+                    .addOnFailureListener {
+                        mainHandler.post { onResult?.invoke(false) }
+                    }
+            }.onFailure {
+                mainHandler.post { onResult?.invoke(false) }
+            }
+        }
+    }
 
     fun restorePinStatusSnapshot(previousPin: PinItem, onError: ((String) -> Unit)? = null): PinItem {
         val now = System.currentTimeMillis()

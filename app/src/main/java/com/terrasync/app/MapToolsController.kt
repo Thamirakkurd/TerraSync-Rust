@@ -94,6 +94,52 @@ class MapToolsController(
         }
     }
 
+    /**
+     * Jumps smoothly to the closest pending pin in currently visible layers relative to the
+     * latest GPS fix (falling back to the current map center if GPS is unavailable).
+     */
+    fun jumpToNearestPendingPin(excludePinId: String? = null) {
+        val snap = viewModel.folderSnapshot
+        val hiddenLayerIds = DevicePrefs.getHiddenLayerIds(activity)
+        val sentIds = if (viewModel.hideSentPins) DevicePrefs.getLocalSentPinIds(activity) else emptySet()
+        val teamFilter = viewModel.selectedTeamFilter.trim()
+
+        val anchor: Pair<Double, Double> = gpsController.currentLocation?.let { it.latitude to it.longitude }
+            ?: getBackend()?.getCenterLatLng()
+            ?: run {
+                AppToast.show(activity, AppStrings.noPendingPinsInVisible(activity))
+                return
+            }
+
+        var bestPin: PinItem? = null
+        var bestDistMeters = Double.POSITIVE_INFINITY
+        for (pin in snap.pins) {
+            if (pin.id == excludePinId) continue
+            if (pin.layerId in hiddenLayerIds) continue
+            if (PinStatus.fromRaw(pin.status) != PinStatus.PENDING) continue
+            if (pin.id in sentIds) continue
+            if (teamFilter.isNotEmpty() && !pin.assignedTeam.equals(teamFilter, ignoreCase = true)) continue
+            if (!pin.lat.isFinite() || !pin.lng.isFinite()) continue
+            val d = RoutingEngine.haversineMeters(anchor.first, anchor.second, pin.lat, pin.lng)
+            if (d < bestDistMeters) {
+                bestDistMeters = d
+                bestPin = pin
+            }
+        }
+
+        val target = bestPin
+        if (target == null) {
+            AppToast.show(activity, AppStrings.noPendingPinsInVisible(activity))
+            return
+        }
+
+        val targetZoom = maxOf(getBackend()?.getZoom() ?: 16.0, 16.5)
+        getBackend()?.setCamera(target.lat, target.lng, targetZoom, animate = true)
+        selectPinAndOpenCard(target, zoomIfFar = false)
+        val distText = formatDistanceShort(bestDistMeters, getSpeedUnit())
+        AppToast.show(activity, AppStrings.jumpedToNearestPending(activity, target.name, distText))
+    }
+
     fun handleSyncedSnapshotForDeepLinkAndAutoZoom(snap: FolderIndexSnapshot) {
         val waitingId = viewModel.pendingSharedPinId
         if (waitingId != null) {

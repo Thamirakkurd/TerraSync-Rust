@@ -179,6 +179,7 @@ class MainActivity : AppCompatActivity() {
     internal lateinit var folderActionsController: FolderActionsController
     private lateinit var bookmarksPageController: BookmarksPageController
     private lateinit var pinsListController: PinsListController
+    private lateinit var syncQueueSheetController: SyncQueueSheetController
 
     internal val layers: List<LayerItem> get() = viewModel.folderSnapshot.layers
     internal val pins: List<PinItem> get() = viewModel.folderSnapshot.pins
@@ -750,7 +751,11 @@ class MainActivity : AppCompatActivity() {
                     openFullPage { buildEditHistoryPage(layer, onlyPinId = pin.id) }
                 }
             }
-        )
+        ).apply {
+            onJumpToNearestPending = { excludeId ->
+                mapToolsController.jumpToNearestPendingPin(excludeId)
+            }
+        }
 
         placeDialogController = PlaceAndPinDialogController(
             activity = this,
@@ -902,6 +907,16 @@ class MainActivity : AppCompatActivity() {
             renderMapData = ::renderMapData,
             collectLayerLatLngs = ::collectLayerLatLngs,
             zoomToKmlBounds = { pts, layerId -> zoomToKmlBounds(pts, layerId) },
+            refreshJoinedSync = ::refreshJoinedSync
+        )
+
+        syncQueueSheetController = SyncQueueSheetController(
+            activity = this,
+            viewModel = viewModel,
+            repository = repository,
+            dp = ::dp,
+            currentPalette = ::currentPalette,
+            isActivityAlive = { !isFinishing && !isDestroyed },
             refreshJoinedSync = ::refreshJoinedSync
         )
 
@@ -1839,12 +1854,7 @@ class MainActivity : AppCompatActivity() {
         btnSyncStatus.setOnClickListener {
             UiAnimations.hapticTick(btnSyncStatus)
             UiAnimations.animatePulseBump(btnSyncStatus)
-            val state = if (isLiveConnected) AppStrings.cloudSynced(this) else AppStrings.offlineCache(this)
-            val pendingUploads = repo.pendingUploadCount()
-            val pendingPart = if (pendingUploads > 0) AppStrings.pendingUploadCount(this, pendingUploads) else AppStrings.allSynced(this)
-            val localCnt = layers.count { LocalFolderStore.isLocalLayerId(it.id) }
-            val cloudCnt = layers.size - localCnt
-            AppToast.show(this, "$state • $pendingPart • $cloudCnt cloud, $localCnt local • ${pins.size} pins")
+            syncQueueSheetController.show()
         }
 
         btnCompass.setOnClickListener {

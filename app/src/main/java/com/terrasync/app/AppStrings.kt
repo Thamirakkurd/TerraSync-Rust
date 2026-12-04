@@ -1483,4 +1483,119 @@ object AppStrings {
         "التوجيه خطوة بخطوة نشط"
     )
     fun stopBtn(ctx: Context) = tr(ctx, "Stop", "وەستاندن", "ڕاوەستاندن", "إيقاف")
+
+    // Batch 7: Sync Queue Sheet, Next Nearest Pending Jump, and Daily Progress Summary (4-language)
+    fun syncStatusTitle(ctx: Context) = tr(
+        ctx,
+        "Sync Status",
+        "دۆخی هاوکاتکردن",
+        "بارودۆخێ هەڤدەمکرنێ",
+        "حالة المزامنة"
+    )
+    fun syncStateSyncing(ctx: Context) = tr(
+        ctx,
+        "Syncing",
+        "هاوکاتدەکرێت",
+        "دهێتە هەڤدەمکرن",
+        "جارٍ المزامنة"
+    )
+    fun syncFoldersSummary(ctx: Context, cloudCount: Int, localCount: Int, pinCount: Int) = tr(
+        ctx,
+        "$cloudCount cloud • $localCount local • $pinCount pins",
+        "$cloudCount هەور • $localCount ناوخۆیی • $pinCount نیشانە",
+        "$cloudCount عەور • $localCount ناڤخۆیی • $pinCount نیشان",
+        "$cloudCount سحابي • $localCount محلي • $pinCount نقطة"
+    )
+    fun pendingQueueHeader(ctx: Context, count: Int) = tr(
+        ctx,
+        "Pending Uploads ($count)",
+        "بارکردنە چاوەڕوانکراوەکان ($count)",
+        "بلندکرنێن چاڤەڕێکری ($count)",
+        "عمليات الرفع المعلقة ($count)"
+    )
+    fun plusMoreItems(ctx: Context, extra: Int) = tr(
+        ctx,
+        "+$extra more",
+        "+$extra زیاتر",
+        "+$extra زێدەتر",
+        "+$extra أخرى"
+    )
+    fun retrySyncNowBtn(ctx: Context) = tr(
+        ctx,
+        "Retry Sync Now",
+        "دووبارە هەوڵدانی هاوکاتکردن",
+        "دیسا هەڤدەمکرنێ تاقی بکە",
+        "إعادة المزامنة الآن"
+    )
+    fun syncingNow(ctx: Context) = tr(
+        ctx,
+        "Syncing...",
+        "هاوکاتدەکرێت...",
+        "دهێتە هەڤدەمکرن...",
+        "جارٍ المزامنة..."
+    )
+    fun syncFlushedToast(ctx: Context) = tr(
+        ctx,
+        "Sync refreshed",
+        "هاوکاتکردن نوێکرایەوە",
+        "هەڤدەمکرن هاتە نویکرن",
+        "تم تحديث المزامنة"
+    )
+    fun nextNearestPending(ctx: Context) = tr(
+        ctx,
+        "Next Nearest",
+        "نزیکترین داهاتوو",
+        "نێزیکترین یێ بهێت",
+        "أقرب نقطة تالية"
+    )
+    fun noPendingPinsInVisible(ctx: Context) = tr(
+        ctx,
+        "No pending pins in visible folders",
+        "هیچ نیشانەیەکی چاوەڕوان لە فۆڵدەرە پیشاندراوەکاندا نییە",
+        "چو نیشانێن چاڤەڕێ د فۆلدەرێن دیارکری دا نینن",
+        "لا توجد نقاط معلقة في المجلدات الظاهرة"
+    )
+    fun jumpedToNearestPending(ctx: Context, name: String, dist: String) = tr(
+        ctx,
+        "Next: $name ($dist)",
+        "داهاتوو: $name ($dist)",
+        "یێ بهێت: $name ($dist)",
+        "التالي: $name ($dist)"
+    )
+    fun dailySummaryTitle(ctx: Context) = tr(
+        ctx,
+        "Daily Summary",
+        "پوختەی ڕۆژانە",
+        "پوختەیا ڕۆژانە",
+        "الملخص اليومي"
+    )
+    fun dailySummarySub(ctx: Context) = tr(
+        ctx,
+        "Copyable WhatsApp progress report",
+        "ڕاپۆرتی پێشکەوتن بۆ کۆپیکردن لە واتساپ",
+        "ڕاپۆرتا پێشکەفتنێ بو کۆپیکرنێ د واتساپ دا",
+        "تقرير تقدم قابل للنسخ ومشاركته عبر واتساب"
+    )
+    fun copyReportBtn(ctx: Context) = tr(
+        ctx,
+        "Copy Report",
+        "کۆپیکردنی ڕاپۆرت",
+        "کۆپیکرنا ڕاپۆرتێ",
+        "نسخ التقرير"
+    )
+    fun reportCopied(ctx: Context) = tr(
+        ctx,
+        "Daily summary copied",
+        "پوختەی ڕۆژانە کۆپیکرا",
+        "پوختەیا ڕۆژانە هاتە کۆپیکرن",
+        "تم نسخ الملخص اليومي"
+    )
+    fun noVisibleFoldersForSummary(ctx: Context) = tr(
+        ctx,
+        "No visible folders for summary",
+        "هیچ فۆڵدەرێکی پیشاندراو نییە بۆ پوختە",
+        "چو فۆلدەرێن دیارکری نینن بو پوختەی",
+        "لا توجد مجلدات ظاهرة لإعداد الملخص"
+    )
+    fun closeWord(ctx: Context) = tr(ctx, "Close", "داخستن", "دائێخستن", "إغلاق")
 }

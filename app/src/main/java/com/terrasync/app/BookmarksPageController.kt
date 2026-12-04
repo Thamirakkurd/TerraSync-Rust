@@ -193,7 +193,12 @@ class BookmarksPageController(
                             title = AppStrings.dailyReportTitle(activity),
                             subtitle = AppStrings.dailyReportSub(activity),
                             iconRes = R.drawable.ic_report
-                        ) { folderActions.showVisibleFoldersDailyReportDialog() }
+                        ) { folderActions.showVisibleFoldersDailyReportDialog() },
+                        SheetActionItem(
+                            title = AppStrings.dailySummaryTitle(activity),
+                            subtitle = AppStrings.dailySummarySub(activity),
+                            iconRes = R.drawable.ic_copy
+                        ) { folderActions.showDailyProgressSummaryDialog(null) }
                         // "Nearest Pending" is on the Search page (one place).
                     )
                 )
@@ -761,6 +766,16 @@ class BookmarksPageController(
                         KmlCsvExporter.exportAndShareCsv(activity, layer, freshPins)
                     })
                     listCol.addView(exportRow)
+                    listCol.addView(LinearLayout(activity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = dp(8) }
+                        addView(buildExportPill(AppStrings.dailySummaryTitle(activity), R.drawable.ic_copy, addEndGap = false) {
+                            folderActions.showDailyProgressSummaryDialog(layer)
+                        })
+                    })
 
                     // 5. Folder Management grouped card (Pin/Protect + Rename + Leave)
                     addSectionLabel(AppStrings.folderLabel(activity), topDp = 12)

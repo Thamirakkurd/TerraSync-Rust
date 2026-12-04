@@ -74,6 +74,8 @@ class PinCardSheetController(
         }
     }
 
+    var onJumpToNearestPending: ((String) -> Unit)? = null
+
     fun showPinCard(pin: PinItem, animateSwap: Boolean = false, swapForward: Boolean = true) {
         hideSoftKeyboard()
         clearQuickSelectPinId()
@@ -289,6 +291,11 @@ class PinCardSheetController(
         fun openMoreSheet() {
             val actions = mutableListOf(
                 SheetActionItem(
+                    title = AppStrings.nextNearestPending(activity),
+                    subtitle = AppStrings.nearestPendingSub(activity),
+                    iconRes = R.drawable.ic_my_location
+                ) { onJumpToNearestPending?.invoke(pin.id) },
+                SheetActionItem(
                     title = AppStrings.routeFromHere(activity),
                     iconRes = R.drawable.ic_my_location
                 ) { setRouteOrigin(pin.lat, pin.lng, pin.name) },
@@ -451,6 +458,35 @@ class PinCardSheetController(
             })
         }
         sheetContent.addView(statusRow)
+
+        if ((pinStatus == PinStatus.DONE || pinStatus == PinStatus.ISSUE) && onJumpToNearestPending != null) {
+            sheetContent.addView(MaterialButton(activity).apply {
+                text = AppStrings.nextNearestPending(activity)
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                isAllCaps = false
+                setSingleLine(true)
+                ellipsize = TextUtils.TruncateAt.END
+                insetTop = 0
+                insetBottom = 0
+                cornerRadius = dp(18)
+                DesignSystem.applySecondaryTonalButton(this, p)
+                setIconResource(R.drawable.ic_my_location)
+                iconSize = dp(16)
+                iconPadding = dp(6)
+                iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
+                iconTint = ColorStateList.valueOf(p.textPrimary)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(40)
+                ).apply { bottomMargin = dp(10) }
+                UiAnimations.attachSnappyPress(this)
+                setOnClickListener {
+                    UiAnimations.hapticTick(this)
+                    onJumpToNearestPending?.invoke(pin.id)
+                }
+            })
+        }
 
         if (pinStatus == PinStatus.ISSUE && pin.issueReason.isNotBlank()) {
             sheetContent.addView(CardKit.noteBox(
