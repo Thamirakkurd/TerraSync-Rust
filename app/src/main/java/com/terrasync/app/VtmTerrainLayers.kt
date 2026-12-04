@@ -50,6 +50,7 @@ import kotlin.math.tan
 object VtmTerrariumCache {
     private const val DISK_CACHE_MAX_BYTES = 40L * 1024L * 1024L
     private val diskLock = Any()
+    private val writeCounter = AtomicInteger(0)
 
     private fun cacheDir(ctx: Context): File = File(ctx.cacheDir, "terrarium_dem").apply { mkdirs() }
 
@@ -76,13 +77,15 @@ object VtmTerrariumCache {
                 val tmp = File(dir, "${z}_${x}_${y}.png.tmp")
                 FileOutputStream(tmp).use { it.write(bytes); it.flush() }
                 if (!tmp.renameTo(file)) { tmp.copyTo(file, overwrite = true); tmp.delete() }
-                val all = dir.listFiles { f -> f.isFile && f.name.endsWith(".png") } ?: return@runCatching
-                var total = all.sumOf { it.length() }
-                if (total > DISK_CACHE_MAX_BYTES) {
-                    for (old in all.sortedBy { it.lastModified() }) {
-                        if (total <= (DISK_CACHE_MAX_BYTES * 3L) / 4L) break
-                        val len = old.length()
-                        if (old.delete()) total -= len
+                if (writeCounter.incrementAndGet() % 16 == 0) {
+                    val all = dir.listFiles { f -> f.isFile && f.name.endsWith(".png") } ?: return@runCatching
+                    var total = all.sumOf { it.length() }
+                    if (total > DISK_CACHE_MAX_BYTES) {
+                        for (old in all.sortedBy { it.lastModified() }) {
+                            if (total <= (DISK_CACHE_MAX_BYTES * 3L) / 4L) break
+                            val len = old.length()
+                            if (old.delete()) total -= len
+                        }
                     }
                 }
             }

@@ -677,7 +677,6 @@ class RegionMapStore private constructor(context: Context) {
                 sideTmp.renameTo(side)
                 progress.remove(entry.id)
                 retireLegacyIfReplaced()
-                installed = scanInstalled()
                 retireOldRoadPacks()
                 recentlyFinished[entry.id] = SystemClock.elapsedRealtime()
                 rescanInstalled()

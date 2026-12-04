@@ -186,10 +186,10 @@ class LiveLocationService : Service(), LocationListener {
         val providers = lm.getProviders(true)
         runCatching {
             if (LocationManager.GPS_PROVIDER in providers) {
-                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 30_000L, 0f, this, Looper.getMainLooper())
+                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 30_000L, 5f, this, Looper.getMainLooper())
             }
             if (LocationManager.NETWORK_PROVIDER in providers) {
-                lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 60_000L, 0f, this, Looper.getMainLooper())
+                lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 60_000L, 10f, this, Looper.getMainLooper())
             }
             updatesOn = true
         }

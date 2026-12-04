@@ -57,6 +57,7 @@ class VtmPinLabelLayer(
     private val labelCache = object : LruCache<String, Bitmap>(6 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
+    private val sizeCache = LruCache<String, Long>(2048)
     private var lastKey = ""
     /** Zoom the shown labels were placed for. */
     private var placedZoom = 0.0
@@ -140,11 +141,14 @@ class VtmPinLabelLayer(
         val chosen = ArrayList<Pair<PinItem, Bitmap>>(MAX_LABELS)
 
         fun place(p: PinItem, sx: Float, sy: Float) {
-            val bmp = labelBitmap(p, dark)
-            val left = sx - bmp.width / 2f
+            val packed = measureLabelSize(p.name)
+            val bw = (packed ushr 32).toInt()
+            val bh = packed.toInt()
+            val left = sx - bw / 2f
             val top = sy
-            val rect = floatArrayOf(left, top, left + bmp.width, top + bmp.height)
+            val rect = floatArrayOf(left, top, left + bw, top + bh)
             if (placed.any { r -> r[0] < rect[2] && rect[0] < r[2] && r[1] < rect[3] && rect[1] < r[3] }) return
+            val bmp = labelBitmap(p, dark)
             placed.add(rect)
             chosen.add(p to bmp)
         }
@@ -210,6 +214,32 @@ class VtmPinLabelLayer(
         layer.removeAllItems(false)
         layer.addItems(items)
         vtmMap.updateMap(true)
+    }
+
+    private fun measureLabelSize(name: String): Long {
+        sizeCache.get(name)?.let { return it }
+        val (first, rest) = PinText.labelLines(name)
+        val text1 = TextUtils.ellipsize(
+            DesignSystem.isolateBidi(first), fillPaint, MAX_WIDTH_DP * density, TextUtils.TruncateAt.END
+        ).toString()
+        val text2 = rest?.let {
+            TextUtils.ellipsize(
+                DesignSystem.isolateBidi(it), fill2Paint, MAX_WIDTH_LINE2_DP * density, TextUtils.TruncateAt.END
+            ).toString()
+        }
+        val halo = haloPaint.strokeWidth
+        val topPad = TOP_GAP_DP * density
+        val fm1 = fillPaint.fontMetrics
+        val fm2 = fill2Paint.fontMetrics
+        val w1 = fillPaint.measureText(text1)
+        val w2 = text2?.let { fill2Paint.measureText(it) } ?: 0f
+        val line1H = fm1.descent - fm1.ascent
+        val line2H = if (text2 != null) (fm2.descent - fm2.ascent) + LINE_GAP_DP * density else 0f
+        val bw = (max(w1, w2) + halo * 2f + 2f).toInt().coerceAtLeast(1)
+        val bh = (topPad + line1H + line2H + halo * 2f + 2f).toInt().coerceAtLeast(1)
+        val packed = (bw.toLong() shl 32) or (bh.toLong() and 0xFFFFFFFFL)
+        sizeCache.put(name, packed)
+        return packed
     }
 
     /**

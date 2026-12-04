@@ -22,15 +22,55 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import java.util.Locale
+
+private sealed interface FolderListRow {
+    val stableId: String
+
+    data class Header(val title: String) : FolderListRow {
+        override val stableId: String = "header"
+    }
+
+    data object EmptyState : FolderListRow {
+        override val stableId: String = "empty"
+    }
+
+    data class StarredRow(
+        val pinCount: Int,
+        val isFirst: Boolean,
+        val isLast: Boolean
+    ) : FolderListRow {
+        override val stableId: String = "starred"
+    }
+
+    data class FolderRow(
+        val layer: LayerItem,
+        val pinCount: Int,
+        val trackCount: Int,
+        val doneCnt: Int,
+        val issueCnt: Int,
+        val pendingCnt: Int,
+        val visible: Boolean,
+        val isPinned: Boolean,
+        val isLocal: Boolean,
+        val isCreator: Boolean,
+        val isSelectionMode: Boolean,
+        val isSelected: Boolean,
+        val isFirst: Boolean,
+        val isLast: Boolean
+    ) : FolderListRow {
+        override val stableId: String = "folder:${layer.id}"
+    }
+}
 
 /**
  * Owns the full-screen Bookmarks & Folders page (master visibility switches,
@@ -373,15 +413,974 @@ class BookmarksPageController(
         searchWrap.addView(btnClearSearch)
         outer.addView(searchWrap)
 
-        val scroll = ScrollView(activity).apply {
+        val selCbTint = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf(-android.R.attr.state_checked)),
+            intArrayOf(p.accentPrimary, p.iconMuted)
+        )
+
+        var syncMasterVisibilitySwitchRef: () -> Unit = {}
+
+        fun toggleFolderSelection(layerId: String) {
+            if (!isSelectionMode) isSelectionMode = true
+            if (!selectedFolderIds.add(layerId)) {
+                selectedFolderIds.remove(layerId)
+            }
+            if (selectedFolderIds.isEmpty()) isSelectionMode = false
+            syncSelectionChrome()
+            renderFoldersRef(currentSearchQuery())
+        }
+
+        fun showFolderActionsSheet(item: FolderListRow.FolderRow) {
+            val layer = item.layer
+            val doneCnt = item.doneCnt
+            val pendingCnt = item.pendingCnt
+            val issueCnt = item.issueCnt
+            val isLocal = item.isLocal
+            val isCreator = item.isCreator
+            val isPinned = item.isPinned
+            DesignSystem.showActionBottomSheet(
+                ctx = activity,
+                palette = p,
+                title = layer.name,
+                subtitle = AppStrings.pinsCount(activity, item.pinCount),
+                actions = emptyList(),
+                headerContent = { listCol, dismissSheet ->
+                    fun tileRippleBg(fill: Int, stroke: Int, radiusDp: Float): RippleDrawable {
+                        val content = DesignSystem.buildOpaqueDrawable(
+                            ctx = activity,
+                            fillColor = fill,
+                            radiusDp = radiusDp,
+                            strokeColor = stroke,
+                            strokeDp = if (stroke == Color.TRANSPARENT) 0f else 1f
+                        )
+                        val ripple = Color.parseColor(if (night) "#2AFFFFFF" else "#1A1C1E1B")
+                        val mask = GradientDrawable().apply {
+                            setColor(Color.WHITE)
+                            cornerRadius = dp(radiusDp.toInt()).toFloat()
+                        }
+                        return RippleDrawable(ColorStateList.valueOf(ripple), content, mask)
+                    }
+
+                    fun makeStatusPill(label: String, hexColor: String): TextView {
+                        val c = Color.parseColor(hexColor)
+                        val softBg = Color.argb(if (night) 46 else 28, Color.red(c), Color.green(c), Color.blue(c))
+                        return TextView(activity).apply {
+                            text = label
+                            textSize = 11.5f
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(c)
+                            DesignSystem.applyTabularNumerals(this)
+                            setPadding(dp(9), dp(4), dp(9), dp(4))
+                            background = GradientDrawable().apply {
+                                setColor(softBg)
+                                cornerRadius = dp(10).toFloat()
+                            }
+                            layoutParams = LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT
+                            ).apply { marginEnd = dp(6) }
+                        }
+                    }
+
+                    fun addSectionLabel(label: String, topDp: Int = 10) {
+                        listCol.addView(TextView(activity).apply {
+                            text = label
+                            textSize = 11f
+                            letterSpacing = 0.06f
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(txtSub)
+                            setPadding(dp(2), dp(topDp), dp(2), dp(6))
+                        })
+                    }
+
+                    fun buildGridTile(
+                        label: String,
+                        iconRes: Int,
+                        heightDp: Int = 50,
+                        highlight: Boolean = false,
+                        addEndGap: Boolean = true,
+                        onTap: () -> Unit
+                    ): LinearLayout = LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER
+                        isClickable = true
+                        isFocusable = true
+                        setPadding(dp(8), dp(5), dp(8), dp(5))
+                        background = tileRippleBg(
+                            fill = if (highlight) p.accentPrimarySoft else p.surfaceTonal,
+                            stroke = if (highlight) Color.TRANSPARENT else p.borderSubtle,
+                            radiusDp = 15f
+                        )
+                        layoutParams = LinearLayout.LayoutParams(0, dp(heightDp), 1f).apply {
+                            if (addEndGap) marginEnd = dp(8)
+                        }
+                        val fg = if (highlight) p.accentPrimary else txtPrimary
+                        addView(ImageView(activity).apply {
+                            setImageResource(iconRes)
+                            setColorFilter(fg)
+                            scaleType = ImageView.ScaleType.FIT_CENTER
+                            layoutParams = LinearLayout.LayoutParams(dp(19), dp(19)).apply { bottomMargin = dp(3) }
+                        })
+                        addView(TextView(activity).apply {
+                            text = label
+                            textSize = 12f
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(fg)
+                            maxLines = 1
+                            ellipsize = TextUtils.TruncateAt.END
+                            gravity = Gravity.CENTER
+                        })
+                        UiAnimations.attachSnappyPress(this, 0.97f)
+                        setOnClickListener {
+                            dismissSheet()
+                            onTap()
+                        }
+                    }
+
+                    fun buildExportPill(
+                        label: String,
+                        iconRes: Int,
+                        addEndGap: Boolean = true,
+                        onTap: () -> Unit
+                    ): LinearLayout = LinearLayout(activity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER
+                        isClickable = true
+                        isFocusable = true
+                        setPadding(dp(10), 0, dp(10), 0)
+                        background = tileRippleBg(p.surfaceTonal, p.borderSubtle, 14f)
+                        layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply {
+                            if (addEndGap) marginEnd = dp(8)
+                        }
+                        addView(ImageView(activity).apply {
+                            setImageResource(iconRes)
+                            setColorFilter(txtPrimary)
+                            scaleType = ImageView.ScaleType.FIT_CENTER
+                            layoutParams = LinearLayout.LayoutParams(dp(17), dp(17)).apply { marginEnd = dp(7) }
+                        })
+                        addView(TextView(activity).apply {
+                            text = label
+                            textSize = 12.5f
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(txtPrimary)
+                            maxLines = 1
+                            ellipsize = TextUtils.TruncateAt.END
+                        })
+                        UiAnimations.attachSnappyPress(this, 0.97f)
+                        setOnClickListener {
+                            dismissSheet()
+                            onTap()
+                        }
+                    }
+
+                    fun buildGroupedRow(
+                        titleText: String,
+                        subText: String?,
+                        iconRes: Int,
+                        checkedBadge: Boolean = false,
+                        onTap: () -> Unit
+                    ): LinearLayout = LinearLayout(activity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        isClickable = true
+                        isFocusable = true
+                        minimumHeight = dp(48)
+                        setPadding(dp(14), dp(10), dp(12), dp(10))
+                        UiAnimations.applyRowRipple(activity, this, night)
+                        addView(ImageView(activity).apply {
+                            setImageResource(iconRes)
+                            setColorFilter(if (checkedBadge) p.accentPrimary else txtPrimary)
+                            scaleType = ImageView.ScaleType.FIT_CENTER
+                            layoutParams = LinearLayout.LayoutParams(dp(19), dp(19)).apply { marginEnd = dp(12) }
+                        })
+                        val textCol = LinearLayout(activity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        }
+                        textCol.addView(TextView(activity).apply {
+                            text = titleText
+                            textSize = 14f
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(txtPrimary)
+                        })
+                        if (!subText.isNullOrBlank()) {
+                            textCol.addView(TextView(activity).apply {
+                                text = subText
+                                textSize = 11.5f
+                                setTextColor(txtSub)
+                                setPadding(0, dp(1), 0, 0)
+                            })
+                        }
+                        addView(textCol)
+                        addView(ImageView(activity).apply {
+                            setImageResource(R.drawable.ic_ts_chevron_right)
+                            setColorFilter(p.iconMuted)
+                            layoutParams = LinearLayout.LayoutParams(dp(18), dp(18))
+                        })
+                        setOnClickListener {
+                            dismissSheet()
+                            onTap()
+                        }
+                    }
+
+                    // 1. Color-coded status mini-pills (Green Done, Red Pending, Purple Issue)
+                    val statusPillRow = LinearLayout(activity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { bottomMargin = dp(10) }
+                    }
+                    statusPillRow.addView(makeStatusPill("✓ $doneCnt Done", PinStatus.DONE.colorHex))
+                    statusPillRow.addView(makeStatusPill("● $pendingCnt Pending", PinStatus.PENDING.colorHex))
+                    statusPillRow.addView(makeStatusPill("! $issueCnt Issue", PinStatus.ISSUE.colorHex))
+                    listCol.addView(statusPillRow)
+
+                    // 2. Primary row
+                    val row1 = LinearLayout(activity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        )
+                    }
+                    if (isLocal) {
+                        row1.addView(buildGridTile(AppStrings.uploadCloud(activity), R.drawable.ic_upload_cloud, heightDp = 54, highlight = true) {
+                            val freshSnap = viewModel.folderSnapshot
+                            folderActions.confirmUploadLocalToCloud(
+                                layer,
+                                freshSnap.pinsByLayerId[layer.id].orEmpty(),
+                                freshSnap.tracksByLayerId[layer.id].orEmpty()
+                            )
+                        })
+                    } else {
+                        row1.addView(buildGridTile(AppStrings.shareCodeBtn(activity, layer.shareCode), R.drawable.ic_share, heightDp = 54, highlight = true) {
+                            folderActions.shareLayerLink(layer)
+                        })
+                    }
+                    row1.addView(buildGridTile(AppStrings.zoomMap(activity), R.drawable.ic_my_location, heightDp = 54, addEndGap = false) {
+                        val freshSnap = viewModel.folderSnapshot
+                        val freshPins = freshSnap.pinsByLayerId[layer.id].orEmpty()
+                        val freshTracks = freshSnap.tracksByLayerId[layer.id].orEmpty()
+                        closeFullPage()
+                        zoomToKmlBounds(collectLayerLatLngs(freshPins, freshTracks), layer.id)
+                    })
+                    listCol.addView(row1)
+
+                    // 3. Supervisor Tools section (distinct icons, compact 50dp tiles)
+                    addSectionLabel(AppStrings.supervisorToolsLabel(activity), topDp = 12)
+                    val rowSup1 = LinearLayout(activity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { bottomMargin = dp(7) }
+                    }
+                    rowSup1.addView(buildGridTile(AppStrings.teamReport(activity), R.drawable.ic_report) {
+                        val freshSnap = viewModel.folderSnapshot
+                        showDailyReport(
+                            layer,
+                            freshSnap.pinsByLayerId[layer.id].orEmpty(),
+                            freshSnap.tracksByLayerId[layer.id].orEmpty()
+                        )
+                    })
+                    rowSup1.addView(buildGridTile(AppStrings.shiftPace(activity), R.drawable.ic_ts_shift_pace, addEndGap = false) {
+                        val freshSnap = viewModel.folderSnapshot
+                        val freshPins = freshSnap.pinsByLayerId[layer.id].orEmpty()
+                        val pCnt = freshSnap.statusCountsByLayerId[layer.id]?.pending
+                            ?: freshPins.count { PinStatus.fromRaw(it.status) == PinStatus.PENDING }
+                        val builder = onOpenShiftDashboard ?: return@buildGridTile
+                        pushSubPage({ popSubPage(::buildBookmarksAndTracksPage) }) {
+                            builder(layer.name, freshPins, pCnt) {
+                                popSubPage(::buildBookmarksAndTracksPage)
+                            }
+                        }
+                    })
+                    listCol.addView(rowSup1)
+
+                    val rowSup2 = LinearLayout(activity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { bottomMargin = dp(7) }
+                    }
+                    rowSup2.addView(buildGridTile(AppStrings.smartRouteBtn(activity), R.drawable.ic_ts_smart_route) {
+                        val freshPins = viewModel.folderSnapshot.pinsByLayerId[layer.id].orEmpty()
+                        onOptimizeFolderRoute?.invoke(layer, freshPins)
+                    })
+                    rowSup2.addView(buildGridTile(AppStrings.splitTeamsBtn(activity), R.drawable.ic_ts_split_teams, addEndGap = false) {
+                        val freshPins = viewModel.folderSnapshot.pinsByLayerId[layer.id].orEmpty()
+                        onSplitFolderTeams?.invoke(layer, freshPins)
+                    })
+                    listCol.addView(rowSup2)
+
+                    val rowSup3 = LinearLayout(activity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        )
+                    }
+                    rowSup3.addView(buildGridTile(AppStrings.editHistory(activity), R.drawable.ic_history) {
+                        pushSubPage({ popSubPage(::buildBookmarksAndTracksPage) }) {
+                            openEditHistoryPage(layer)
+                        }
+                    })
+                    rowSup3.addView(buildGridTile(AppStrings.auditBtn(activity), R.drawable.ic_ts_audit_shield, addEndGap = false) {
+                        val freshPins = viewModel.folderSnapshot.pinsByLayerId[layer.id].orEmpty()
+                        val builder = onOpenAuditAnomalies ?: return@buildGridTile
+                        pushSubPage({ popSubPage(::buildBookmarksAndTracksPage) }) {
+                            builder(layer.name, freshPins) {
+                                popSubPage(::buildBookmarksAndTracksPage)
+                            }
+                        }
+                    })
+                    listCol.addView(rowSup3)
+
+                    // 4. Export section
+                    addSectionLabel(AppStrings.exportLabel(activity), topDp = 12)
+                    val exportRow = LinearLayout(activity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        )
+                    }
+                    exportRow.addView(buildExportPill(AppStrings.exportKmlBtn(activity), R.drawable.ic_download) {
+                        val freshSnap = viewModel.folderSnapshot
+                        folderActions.showExportKmlDialog(
+                            layer,
+                            freshSnap.pinsByLayerId[layer.id].orEmpty(),
+                            freshSnap.tracksByLayerId[layer.id].orEmpty()
+                        )
+                    })
+                    exportRow.addView(buildExportPill(AppStrings.exportCsvBtn(activity), R.drawable.ic_import_file, addEndGap = false) {
+                        val freshPins = viewModel.folderSnapshot.pinsByLayerId[layer.id].orEmpty()
+                        KmlCsvExporter.exportAndShareCsv(activity, layer, freshPins)
+                    })
+                    listCol.addView(exportRow)
+
+                    // 5. Folder Management grouped card (Pin/Protect + Rename + Leave)
+                    addSectionLabel(AppStrings.folderLabel(activity), topDp = 12)
+                    val manageCard = LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        background = DesignSystem.buildOpaqueDrawable(
+                            ctx = activity,
+                            fillColor = p.surfaceTonal,
+                            radiusDp = 16f,
+                            strokeColor = p.borderSubtle,
+                            strokeDp = 1f
+                        )
+                        clipToOutline = true
+                    }
+                    var mgmtCount = 0
+                    fun addMgmtDivider() {
+                        if (mgmtCount > 0) {
+                            manageCard.addView(View(activity).apply {
+                                setBackgroundColor(dividerColor)
+                                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+                                    marginStart = dp(44)
+                                    marginEnd = dp(12)
+                                }
+                            })
+                        }
+                        mgmtCount++
+                    }
+
+                    addMgmtDivider()
+                    manageCard.addView(buildGroupedRow(
+                        titleText = if (isPinned) AppStrings.unpinFolder(activity) else AppStrings.pinProtectFolder(activity),
+                        subText = if (isPinned) AppStrings.protectedSub(activity) else null,
+                        iconRes = R.drawable.ic_pin_lock,
+                        checkedBadge = isPinned
+                    ) {
+                        val nowPinned = DevicePrefs.toggleLayerPinned(activity, layer.id)
+                        AppToast.show(activity, if (nowPinned) "Pinned & protected \"${layer.name}\"" else "Unpinned \"${layer.name}\"")
+                        renderFoldersRef(currentSearchQuery())
+                    })
+
+                    val team = teamLive
+                    if (!isLocal && team != null && repository.canViewTeam(layer)) {
+                        addMgmtDivider()
+                        manageCard.addView(buildGroupedRow(
+                            titleText = AppStrings.teamLiveLocations(activity),
+                            subText = AppStrings.teamLiveLocationsSub(activity),
+                            iconRes = R.drawable.ic_ts_split_teams
+                        ) {
+                            pushSubPage({ popSubPage(::buildBookmarksAndTracksPage) }) {
+                                team.buildTeamPage(layer) { popSubPage(::buildBookmarksAndTracksPage) }
+                            }
+                        })
+                    }
+                    if (!isLocal && team != null && !isCreator) {
+                        val sharing = team.isSharing(layer.id)
+                        addMgmtDivider()
+                        manageCard.addView(buildGroupedRow(
+                            titleText = if (sharing) AppStrings.stopSharingMyLiveLocation(activity) else AppStrings.shareMyLiveLocation(activity),
+                            subText = (if (sharing) AppStrings.liveShareOnPrefix(activity) + " · " else "") + AppStrings.shareMyLiveLocationSub(
+                                activity,
+                                PinEditHistoryAudit.formatMinutes(DevicePrefs.getWorkStartMinutes(activity)),
+                                PinEditHistoryAudit.formatMinutes(DevicePrefs.getWorkEndMinutes(activity))
+                            ),
+                            iconRes = R.drawable.ic_my_location,
+                            checkedBadge = sharing
+                        ) {
+                            team.toggleSharing(layer) {
+                                val on = team.isSharing(layer.id)
+                                AppToast.show(activity, if (on) "Sharing your live location with \"${layer.name}\"" else "Stopped sharing with \"${layer.name}\"")
+                            }
+                        })
+                    }
+
+                    if (isCreator) {
+                        addMgmtDivider()
+                        manageCard.addView(buildGroupedRow(
+                            titleText = AppStrings.renameFolder(activity),
+                            subText = null,
+                            iconRes = R.drawable.ic_edit
+                        ) {
+                            folderActions.showRenameFolderDialog(layer)
+                        })
+                    }
+
+                    if (!isLocal) {
+                        addMgmtDivider()
+                        manageCard.addView(buildGroupedRow(
+                            titleText = AppStrings.leaveFolderPhone(activity),
+                            subText = if (isPinned) AppStrings.unpinFirstLeaveSub(activity) else null,
+                            iconRes = R.drawable.ic_close
+                        ) {
+                            if (isPinned) {
+                                AppToast.show(activity, "Folder is pinned. Unpin it first to leave.", long = true)
+                            } else {
+                                val leftPinIds = viewModel.folderSnapshot.pinsByLayerId[layer.id]?.map { it.id }.orEmpty()
+                                val wasSharing = DevicePrefs.getLiveShareLayerIds(activity).contains(layer.id)
+                                DevicePrefs.removeJoinedLayerId(activity, layer.id)
+                                DevicePrefs.removePinReferences(activity, leftPinIds)
+                                if (wasSharing) {
+                                    LiveTeam.markStopped(listOf(layer.id))
+                                    LiveLocationService.sync(activity)
+                                }
+                                refreshJoinedSync()
+                                AppToast.show(activity, "Left \"${layer.name}\"")
+                            }
+                        })
+                    }
+                    listCol.addView(manageCard)
+
+                    // 6. Separated destructive action card
+                    if (isLocal || isCreator) {
+                        val delTitle = if (isLocal) AppStrings.deleteLocalFolder(activity) else AppStrings.deleteFromCloudAll(activity)
+                        val delSub = if (isPinned) {
+                            AppStrings.unpinFirstDeleteSub(activity)
+                        } else if (isLocal) {
+                            AppStrings.removesFromPhoneSub(activity)
+                        } else {
+                            AppStrings.permDeleteAllSub(activity)
+                        }
+                        val delCard = LinearLayout(activity).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            isClickable = true
+                            isFocusable = true
+                            setPadding(dp(14), dp(12), dp(14), dp(12))
+                            background = tileRippleBg(p.redSoft, Color.TRANSPARENT, 16f)
+                            layoutParams = LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT
+                            ).apply { topMargin = dp(12) }
+                            UiAnimations.attachSnappyPress(this, 0.98f)
+                            setOnClickListener {
+                                dismissSheet()
+                                if (isPinned) {
+                                    AppToast.show(activity, "Folder is pinned. Unpin it first to delete.", long = true)
+                                } else if (isLocal) {
+                                    val freshCount = viewModel.folderSnapshot.pinsByLayerId[layer.id]?.size ?: 0
+                                    folderActions.showDeleteLocalDialog(layer, freshCount)
+                                } else {
+                                    val freshSnap = viewModel.folderSnapshot
+                                    val freshPins = freshSnap.pinsByLayerId[layer.id].orEmpty()
+                                    val freshTracks = freshSnap.tracksByLayerId[layer.id].orEmpty()
+                                    folderActions.showDeleteCloudDialog(layer, freshPins, freshTracks)
+                                }
+                            }
+                        }
+                        val iconWrap = FrameLayout(activity).apply {
+                            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(12) }
+                            background = GradientDrawable().apply {
+                                setColor(Color.argb(if (night) 55 else 34, Color.red(p.red), Color.green(p.red), Color.blue(p.red)))
+                                cornerRadius = dp(17).toFloat()
+                            }
+                        }
+                        iconWrap.addView(ImageView(activity).apply {
+                            setImageResource(R.drawable.ic_trash)
+                            setColorFilter(p.red)
+                            layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
+                        })
+                        delCard.addView(iconWrap)
+                        val delTextCol = LinearLayout(activity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        }
+                        delTextCol.addView(TextView(activity).apply {
+                            text = delTitle
+                            textSize = 14f
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(p.red)
+                        })
+                        delTextCol.addView(TextView(activity).apply {
+                            text = delSub
+                            textSize = 11.5f
+                            setTextColor(p.red)
+                            alpha = 0.82f
+                            setPadding(0, dp(1), 0, 0)
+                        })
+                        delCard.addView(delTextCol)
+                        listCol.addView(delCard)
+                    }
+                }
+            )
+        }
+
+        class SimpleVH(val view: View) : RecyclerView.ViewHolder(view)
+        class StarredVH(
+            val cardWrap: LinearLayout,
+            val topDivider: View,
+            val starRow: LinearLayout,
+            val tvCount: TextView
+        ) : RecyclerView.ViewHolder(cardWrap)
+        class FolderVH(
+            val cardWrap: LinearLayout,
+            val topDivider: View,
+            val row: LinearLayout,
+            val cbSelect: CheckBox,
+            val btnEye: ImageButton,
+            val infoCol: LinearLayout,
+            val tvName: TextView,
+            val badgeLocal: TextView,
+            val badgePinned: TextView,
+            val tvStats: TextView,
+            val bar: LinearLayout,
+            val barDone: View,
+            val barPending: View,
+            val barIssue: View,
+            val btnMore: ImageButton
+        ) : RecyclerView.ViewHolder(cardWrap)
+
+        val folderAdapter = object : ListAdapter<FolderListRow, RecyclerView.ViewHolder>(
+            object : DiffUtil.ItemCallback<FolderListRow>() {
+                override fun areItemsTheSame(oldItem: FolderListRow, newItem: FolderListRow): Boolean =
+                    oldItem.stableId == newItem.stableId
+                override fun areContentsTheSame(oldItem: FolderListRow, newItem: FolderListRow): Boolean =
+                    oldItem == newItem
+            }
+        ) {
+            override fun getItemViewType(position: Int): Int = when (getItem(position)) {
+                is FolderListRow.Header -> 0
+                is FolderListRow.EmptyState -> 1
+                is FolderListRow.StarredRow -> 2
+                is FolderListRow.FolderRow -> 3
+            }
+
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                return when (viewType) {
+                    0 -> SimpleVH(TextView(activity).apply {
+                        textSize = 12.5f
+                        letterSpacing = 0.04f
+                        setTextColor(txtSub)
+                        setTypeface(null, Typeface.BOLD)
+                        DesignSystem.applyTabularNumerals(this)
+                        setPadding(dp(4), dp(4), dp(4), dp(8))
+                        layoutParams = RecyclerView.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        )
+                    })
+                    1 -> {
+                        val emptyCard = DesignSystem.createGroupedCard(activity, p, radiusDp = 16f, paddingHDp = 16, paddingVDp = 18)
+                        emptyCard.layoutParams = RecyclerView.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        )
+                        emptyCard.addView(TextView(activity).apply {
+                            text = AppStrings.noFoldersYet(activity)
+                            textSize = 16f
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(txtPrimary)
+                        })
+                        emptyCard.addView(TextView(activity).apply {
+                            text = AppStrings.noFoldersHelp(activity)
+                            textSize = 13.5f
+                            setLineSpacing(dp(2).toFloat(), 1.08f)
+                            setTextColor(txtSub)
+                            setPadding(0, dp(6), 0, dp(14))
+                        })
+                        val emptyBtnRow = LinearLayout(activity).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            isBaselineAligned = false
+                            gravity = Gravity.CENTER_VERTICAL
+                        }
+                        emptyBtnRow.addView(MaterialButton(activity).apply {
+                            text = AppStrings.importKmlKmz(activity)
+                            textSize = 13f
+                            isAllCaps = false
+                            setSingleLine(true)
+                            ellipsize = TextUtils.TruncateAt.END
+                            gravity = Gravity.CENTER
+                            insetTop = 0
+                            insetBottom = 0
+                            minWidth = 0
+                            minimumWidth = 0
+                            minHeight = 0
+                            minimumHeight = 0
+                            setPadding(dp(10), 0, dp(10), 0)
+                            DesignSystem.applyPrimaryCtaButton(this, p)
+                            cornerRadius = dp(12)
+                            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) }
+                            UiAnimations.attachSnappyPress(this)
+                            setOnClickListener {
+                                closeFullPage()
+                                launchKmlPicker()
+                            }
+                        })
+                        emptyBtnRow.addView(MaterialButton(activity).apply {
+                            text = AppStrings.joinByCode(activity)
+                            textSize = 13f
+                            isAllCaps = false
+                            setSingleLine(true)
+                            ellipsize = TextUtils.TruncateAt.END
+                            gravity = Gravity.CENTER
+                            insetTop = 0
+                            insetBottom = 0
+                            minWidth = 0
+                            minimumWidth = 0
+                            minHeight = 0
+                            minimumHeight = 0
+                            setPadding(dp(10), 0, dp(10), 0)
+                            DesignSystem.applySecondaryTonalButton(this, p)
+                            cornerRadius = dp(12)
+                            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
+                            UiAnimations.attachSnappyPress(this)
+                            setOnClickListener { folderActions.showJoinCodeDialog() }
+                        })
+                        emptyCard.addView(emptyBtnRow)
+                        SimpleVH(emptyCard)
+                    }
+                    2 -> {
+                        val cardWrap = LinearLayout(activity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            layoutParams = RecyclerView.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT
+                            )
+                            clipToOutline = true
+                        }
+                        val topDivider = DesignSystem.createHairlineDivider(activity, p, 18, 18)
+                        val starRow = LinearLayout(activity).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            setPadding(dp(14), dp(14), dp(10), dp(14))
+                            UiAnimations.applyRowRipple(activity, this, night)
+                        }
+                        starRow.addView(ImageView(activity).apply {
+                            setImageResource(R.drawable.ic_star_filled)
+                            layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(14) }
+                        })
+                        val col = LinearLayout(activity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        }
+                        col.addView(TextView(activity).apply {
+                            text = AppStrings.starred(activity)
+                            textSize = 15.5f
+                            setTextColor(txtPrimary)
+                            setTypeface(null, Typeface.BOLD)
+                        })
+                        val tvCount = TextView(activity).apply {
+                            textSize = 12.5f
+                            setTextColor(txtSub)
+                        }
+                        col.addView(tvCount)
+                        starRow.addView(col)
+                        cardWrap.addView(topDivider)
+                        cardWrap.addView(starRow)
+                        StarredVH(cardWrap, topDivider, starRow, tvCount)
+                    }
+                    else -> {
+                        val cardWrap = LinearLayout(activity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            layoutParams = RecyclerView.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT
+                            )
+                            clipToOutline = true
+                        }
+                        val topDivider = DesignSystem.createHairlineDivider(activity, p, 18, 18)
+                        val row = LinearLayout(activity).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            // Folder rows keep the English layout in every language (eye on the left, menu on
+                            // the right, bar filling from the left); the rest of the page stays mirrored.
+                            layoutDirection = View.LAYOUT_DIRECTION_LTR
+                            setPadding(dp(8), dp(12), dp(6), dp(12))
+                        }
+                        val cbSelect = CheckBox(activity).apply {
+                            isClickable = false
+                            isFocusable = false
+                            buttonTintList = selCbTint
+                            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+                                marginStart = dp(4)
+                            }
+                        }
+                        val btnEye = ImageButton(activity).apply {
+                            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+                            setPadding(dp(12), dp(12), dp(12), dp(12))
+                            scaleType = ImageView.ScaleType.FIT_CENTER
+                            UiAnimations.applyRowRipple(activity, this, night)
+                            UiAnimations.attachSnappyPress(this)
+                        }
+                        val infoCol = LinearLayout(activity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                                marginStart = dp(6)
+                                marginEnd = dp(4)
+                            }
+                        }
+                        val titleRow = LinearLayout(activity).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                        }
+                        val tvName = TextView(activity).apply {
+                            textSize = 15.5f
+                            textDirection = View.TEXT_DIRECTION_LTR
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(txtPrimary)
+                            // Two lines: folders often differ only at the end ("… - Team 1", "… - Team 2").
+                            maxLines = 2
+                            ellipsize = TextUtils.TruncateAt.END
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        }
+                        val badgeLocal = TextView(activity).apply {
+                            text = AppStrings.localBadge(activity)
+                            textSize = 10f
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(p.accentPrimary)
+                            setPadding(dp(7), dp(2), dp(7), dp(2))
+                            background = GradientDrawable().apply {
+                                setColor(p.accentPrimarySoft)
+                                cornerRadius = dp(8).toFloat()
+                            }
+                            layoutParams = LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT
+                            ).apply { marginStart = dp(6) }
+                        }
+                        val badgePinned = TextView(activity).apply {
+                            text = AppStrings.pinnedBadge(activity)
+                            textSize = 10f
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(p.amber)
+                            setPadding(dp(6), dp(2), dp(6), dp(2))
+                            background = GradientDrawable().apply {
+                                setColor(p.amberSoft)
+                                cornerRadius = dp(6).toFloat()
+                            }
+                            layoutParams = LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT
+                            ).apply { marginStart = dp(6) }
+                        }
+                        titleRow.addView(tvName)
+                        titleRow.addView(badgeLocal)
+                        titleRow.addView(badgePinned)
+                        val tvStats = TextView(activity).apply {
+                            textDirection = View.TEXT_DIRECTION_LTR
+                            textSize = 12.5f
+                            setTextColor(txtSub)
+                            DesignSystem.applyTabularNumerals(this)
+                            setPadding(0, dp(2), 0, dp(5))
+                        }
+                        val bar = LinearLayout(activity).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4))
+                            background = GradientDrawable().apply {
+                                setColor(dividerColor)
+                                cornerRadius = dp(2).toFloat()
+                            }
+                            clipToOutline = true
+                        }
+                        val barDone = View(activity).apply {
+                            setBackgroundColor(p.green)
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0f)
+                        }
+                        val barPending = View(activity).apply {
+                            setBackgroundColor(DesignSystem.statusColor(p, PinStatus.PENDING))
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0f)
+                        }
+                        val barIssue = View(activity).apply {
+                            setBackgroundColor(DesignSystem.statusColor(p, PinStatus.ISSUE))
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0f)
+                        }
+                        bar.addView(barDone)
+                        bar.addView(barPending)
+                        bar.addView(barIssue)
+                        infoCol.addView(titleRow)
+                        infoCol.addView(tvStats)
+                        infoCol.addView(bar)
+                        val btnMore = ImageButton(activity).apply {
+                            setImageResource(R.drawable.ic_more_vert)
+                            setColorFilter(p.iconMuted)
+                            layoutParams = LinearLayout.LayoutParams(dp(44), dp(48))
+                            setPadding(dp(10), dp(12), dp(10), dp(12))
+                            scaleType = ImageView.ScaleType.FIT_CENTER
+                            UiAnimations.applyRowRipple(activity, this, night)
+                        }
+                        row.addView(cbSelect)
+                        row.addView(btnEye)
+                        row.addView(infoCol)
+                        row.addView(btnMore)
+                        cardWrap.addView(topDivider)
+                        cardWrap.addView(row)
+                        FolderVH(
+                            cardWrap, topDivider, row, cbSelect, btnEye, infoCol,
+                            tvName, badgeLocal, badgePinned, tvStats,
+                            bar, barDone, barPending, barIssue, btnMore
+                        )
+                    }
+                }
+            }
+
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                when (val item = getItem(position)) {
+                    is FolderListRow.Header -> {
+                        ((holder as SimpleVH).view as TextView).text = item.title
+                    }
+                    is FolderListRow.EmptyState -> Unit
+                    is FolderListRow.StarredRow -> {
+                        val vh = holder as StarredVH
+                        vh.topDivider.visibility = if (item.isFirst) View.GONE else View.VISIBLE
+                        vh.cardWrap.background = DesignSystem.createGroupedRowBackground(activity, p, item.isFirst, item.isLast, 16f)
+                        vh.tvCount.text = "${item.pinCount} pins"
+                        vh.starRow.setOnClickListener {
+                            val ids = DevicePrefs.getBookmarks(activity)
+                            val starredPins = viewModel.folderSnapshot.pins.filter { it.id in ids }
+                            pushSubPage({ popSubPage(::buildBookmarksAndTracksPage) }) {
+                                openPinsListPage("Starred", starredPins, null)
+                            }
+                        }
+                    }
+                    is FolderListRow.FolderRow -> {
+                        val vh = holder as FolderVH
+                        val layer = item.layer
+                        vh.topDivider.visibility = if (item.isFirst) View.GONE else View.VISIBLE
+                        vh.cardWrap.background = DesignSystem.createGroupedRowBackground(activity, p, item.isFirst, item.isLast, 16f)
+                        if (item.isSelected) {
+                            vh.row.setBackgroundColor(p.accentPrimarySoft)
+                        } else {
+                            UiAnimations.applyRowRipple(activity, vh.row, night)
+                        }
+                        vh.row.setOnClickListener {
+                            if (isSelectionMode) toggleFolderSelection(layer.id)
+                        }
+                        vh.row.setOnLongClickListener { v ->
+                            UiAnimations.hapticLongPress(v)
+                            UiAnimations.hapticTick(v)
+                            toggleFolderSelection(layer.id)
+                            true
+                        }
+
+                        if (item.isSelectionMode) {
+                            vh.cbSelect.visibility = View.VISIBLE
+                            vh.cbSelect.isChecked = item.isSelected
+                            vh.btnEye.visibility = View.GONE
+                        } else {
+                            vh.cbSelect.visibility = View.GONE
+                            vh.btnEye.visibility = View.VISIBLE
+                            val visibleNow = DevicePrefs.isLayerVisible(activity, layer.id)
+                            vh.btnEye.setImageResource(if (visibleNow) R.drawable.ic_eye_on else R.drawable.ic_eye_off)
+                            vh.btnEye.setColorFilter(if (visibleNow) p.accent else p.iconMuted)
+                            vh.btnEye.setOnClickListener {
+                                val next = !DevicePrefs.isLayerVisible(activity, layer.id)
+                                DevicePrefs.setLayerVisible(activity, layer.id, next)
+                                UiAnimations.animateIconSwap(
+                                    vh.btnEye,
+                                    if (next) R.drawable.ic_eye_on else R.drawable.ic_eye_off,
+                                    newTint = if (next) p.accent else p.iconMuted
+                                )
+                                syncMasterVisibilitySwitchRef()
+                                renderMapData()
+                            }
+                        }
+
+                        vh.infoCol.setOnClickListener {
+                            if (isSelectionMode) {
+                                toggleFolderSelection(layer.id)
+                            } else {
+                                val freshPins = viewModel.folderSnapshot.pinsByLayerId[layer.id].orEmpty()
+                                pushSubPage({ popSubPage(::buildBookmarksAndTracksPage) }) {
+                                    openPinsListPage(layer.name, freshPins, layer)
+                                }
+                            }
+                        }
+                        vh.infoCol.setOnLongClickListener { v ->
+                            UiAnimations.hapticLongPress(v)
+                            UiAnimations.hapticTick(v)
+                            toggleFolderSelection(layer.id)
+                            true
+                        }
+
+                        vh.tvName.text = layer.name
+                        vh.badgeLocal.visibility = if (item.isLocal) View.VISIBLE else View.GONE
+                        vh.badgePinned.visibility = if (item.isPinned) View.VISIBLE else View.GONE
+
+                        val trackStr = if (item.trackCount > 0) " • ${AppStrings.tracksCount(activity, item.trackCount)}" else ""
+                        // "21 نیشان" keeps its own order; the mark after it keeps "✓0 •21 !0" left to right.
+                        val head = DesignSystem.markBidi("${AppStrings.pinsCount(activity, item.pinCount)}$trackStr")
+                        val sb = SpannableStringBuilder("$head\u200E   ")
+                        fun appendColoredStat(token: String, color: Int) {
+                            val start = sb.length
+                            sb.append(token)
+                            sb.setSpan(ForegroundColorSpan(color), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            sb.setSpan(StyleSpan(Typeface.BOLD), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        }
+                        appendColoredStat("✓${item.doneCnt}", p.green)
+                        sb.append("  ")
+                        appendColoredStat("•${item.pendingCnt}", DesignSystem.statusColor(p, PinStatus.PENDING))
+                        sb.append("  ")
+                        appendColoredStat("!${item.issueCnt}", DesignSystem.statusColor(p, PinStatus.ISSUE))
+                        vh.tvStats.text = sb
+
+                        if (item.pinCount > 0) {
+                            vh.bar.visibility = View.VISIBLE
+                            vh.barDone.visibility = if (item.doneCnt > 0) View.VISIBLE else View.GONE
+                            (vh.barDone.layoutParams as LinearLayout.LayoutParams).weight = item.doneCnt.toFloat()
+                            vh.barPending.visibility = if (item.pendingCnt > 0) View.VISIBLE else View.GONE
+                            (vh.barPending.layoutParams as LinearLayout.LayoutParams).weight = item.pendingCnt.toFloat()
+                            vh.barIssue.visibility = if (item.issueCnt > 0) View.VISIBLE else View.GONE
+                            (vh.barIssue.layoutParams as LinearLayout.LayoutParams).weight = item.issueCnt.toFloat()
+                            vh.bar.requestLayout()
+                        } else {
+                            vh.bar.visibility = View.GONE
+                        }
+
+                        vh.btnMore.visibility = if (item.isSelectionMode) View.GONE else View.VISIBLE
+                        vh.btnMore.setOnClickListener { showFolderActionsSheet(item) }
+                    }
+                }
+            }
+        }
+
+        val folderRecycler = RecyclerView(activity).apply {
+            layoutManager = LinearLayoutManager(activity)
+            adapter = folderAdapter
+            itemAnimator = null
+            clipToPadding = false
+            setPadding(dp(16), dp(4), dp(16), dp(16))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
-        val body = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(4), dp(16), dp(16))
-        }
-        scroll.addView(body)
-        outer.addView(scroll)
+        outer.addView(folderRecycler)
 
         val bmSearchAdapter = searchController.createSearchAdapter(p)
         val searchRecycler = RecyclerView(activity).apply {
@@ -474,6 +1473,7 @@ class BookmarksPageController(
             swShowAll.isChecked = allVisible
             suppressAllSwitch = false
         }
+        syncMasterVisibilitySwitchRef = ::syncMasterVisibilitySwitch
 
         var bookmarkSearchSeq = 0
 
@@ -483,9 +1483,9 @@ class BookmarksPageController(
             val ver = snap.dataVersion
             val layersSnap = snap.layers
             val pinsSnap = snap.pins
-            val tracksSnap = snap.tracks
             val pinsByLayerSnap = snap.pinsByLayerId
             val tracksByLayerSnap = snap.tracksByLayerId
+            val statusCountsSnap = snap.statusCountsByLayerId
             val folderNameById = layersSnap.associate { it.id to it.name }
             tvTotalBookmarksCount.text = AppStrings.pinsCount(activity, pinsSnap.size)
             val trimmed = query.trim()
@@ -521,7 +1521,7 @@ class BookmarksPageController(
                     }
                     AppExecutors.postMain {
                         if (!isActivityAlive() || mySeq != bookmarkSearchSeq) return@postMain
-                        scroll.visibility = View.GONE
+                        folderRecycler.visibility = View.GONE
                         searchRecycler.visibility = View.VISIBLE
                         bmSearchAdapter.submitList(rows)
                     }
@@ -530,877 +1530,60 @@ class BookmarksPageController(
             }
 
             searchRecycler.visibility = View.GONE
-            scroll.visibility = View.VISIBLE
-            body.removeAllViews()
+            folderRecycler.visibility = View.VISIBLE
 
             val bookmarkedIds = DevicePrefs.getBookmarks(activity)
-            val bookmarkedPins = pinsSnap.filter { it.id in bookmarkedIds }
+            val bookmarkedCount = pinsSnap.count { it.id in bookmarkedIds }
 
-            body.addView(TextView(activity).apply {
-                text = AppStrings.foldersCount(activity, layersSnap.size)
-                textSize = 12.5f
-                letterSpacing = 0.04f
-                setTextColor(txtSub)
-                setTypeface(null, Typeface.BOLD)
-                DesignSystem.applyTabularNumerals(this)
-                setPadding(dp(4), dp(4), dp(4), dp(8))
-            })
+            val rows = ArrayList<FolderListRow>(layersSnap.size + 2)
+            rows.add(FolderListRow.Header(AppStrings.foldersCount(activity, layersSnap.size)))
 
-            if (layersSnap.isEmpty() && bookmarkedPins.isEmpty()) {
-                val emptyCard = DesignSystem.createGroupedCard(activity, p, radiusDp = 16f, paddingHDp = 16, paddingVDp = 18)
-                emptyCard.addView(TextView(activity).apply {
-                    text = AppStrings.noFoldersYet(activity)
-                    textSize = 16f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(txtPrimary)
-                })
-                emptyCard.addView(TextView(activity).apply {
-                    text = AppStrings.noFoldersHelp(activity)
-                    textSize = 13.5f
-                    setLineSpacing(dp(2).toFloat(), 1.08f)
-                    setTextColor(txtSub)
-                    setPadding(0, dp(6), 0, dp(14))
-                })
-                val emptyBtnRow = LinearLayout(activity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    isBaselineAligned = false
-                    gravity = Gravity.CENTER_VERTICAL
-                }
-                emptyBtnRow.addView(MaterialButton(activity).apply {
-                    text = AppStrings.importKmlKmz(activity)
-                    textSize = 13f
-                    isAllCaps = false
-                    setSingleLine(true)
-                    ellipsize = TextUtils.TruncateAt.END
-                    gravity = Gravity.CENTER
-                    insetTop = 0
-                    insetBottom = 0
-                    minWidth = 0
-                    minimumWidth = 0
-                    minHeight = 0
-                    minimumHeight = 0
-                    setPadding(dp(10), 0, dp(10), 0)
-                    DesignSystem.applyPrimaryCtaButton(this, p)
-                    cornerRadius = dp(12)
-                    layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) }
-                    UiAnimations.attachSnappyPress(this)
-                    setOnClickListener {
-                        closeFullPage()
-                        launchKmlPicker()
-                    }
-                })
-                emptyBtnRow.addView(MaterialButton(activity).apply {
-                    text = AppStrings.joinByCode(activity)
-                    textSize = 13f
-                    isAllCaps = false
-                    setSingleLine(true)
-                    ellipsize = TextUtils.TruncateAt.END
-                    gravity = Gravity.CENTER
-                    insetTop = 0
-                    insetBottom = 0
-                    minWidth = 0
-                    minimumWidth = 0
-                    minHeight = 0
-                    minimumHeight = 0
-                    setPadding(dp(10), 0, dp(10), 0)
-                    DesignSystem.applySecondaryTonalButton(this, p)
-                    cornerRadius = dp(12)
-                    layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
-                    UiAnimations.attachSnappyPress(this)
-                    setOnClickListener { folderActions.showJoinCodeDialog() }
-                })
-                emptyCard.addView(emptyBtnRow)
-                body.addView(emptyCard)
+            if (layersSnap.isEmpty() && bookmarkedCount == 0) {
+                rows.add(FolderListRow.EmptyState)
+                folderAdapter.submitList(rows)
                 return
-            }
-
-            val listCard = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                DesignSystem.applyGroupedCardSurface(activity, this, p, radiusDp = 16f)
-            }
-
-            var rowIndex = 0
-            fun addDividerIfNeeded() {
-                if (rowIndex > 0) {
-                    listCard.addView(View(activity).apply {
-                        setBackgroundColor(dividerColor)
-                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
-                            marginStart = dp(18)
-                            marginEnd = dp(18)
-                        }
-                    })
-                }
-                rowIndex++
-            }
-
-            if (bookmarkedPins.isNotEmpty()) {
-                addDividerIfNeeded()
-                val starRow = LinearLayout(activity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(14), dp(14), dp(10), dp(14))
-                    UiAnimations.applyRowRipple(activity, this, night)
-                    setOnClickListener {
-                        pushSubPage({ popSubPage(::buildBookmarksAndTracksPage) }) {
-                            openPinsListPage("Starred", bookmarkedPins, null)
-                        }
-                    }
-                }
-                starRow.addView(ImageView(activity).apply {
-                    setImageResource(R.drawable.ic_star_filled)
-                    layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(14) }
-                })
-                val col = LinearLayout(activity).apply {
-                    orientation = LinearLayout.VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                }
-                col.addView(TextView(activity).apply {
-                    text = AppStrings.starred(activity)
-                    textSize = 15.5f
-                    setTextColor(txtPrimary)
-                    setTypeface(null, Typeface.BOLD)
-                })
-                col.addView(TextView(activity).apply {
-                    text = "${bookmarkedPins.size} pins"
-                    textSize = 12.5f
-                    setTextColor(txtSub)
-                })
-                starRow.addView(col)
-                listCard.addView(starRow)
             }
 
             val hiddenLayerIds = DevicePrefs.getHiddenLayerIds(activity)
             val pinnedLayerIds = DevicePrefs.getPinnedLayerIds(activity)
             val orderedLayers = layersSnap.sortedByDescending { it.id in pinnedLayerIds }
-            val selCbTint = ColorStateList(
-                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf(-android.R.attr.state_checked)),
-                intArrayOf(p.accentPrimary, p.iconMuted)
-            )
-            fun toggleFolderSelection(layerId: String) {
-                if (!isSelectionMode) isSelectionMode = true
-                if (!selectedFolderIds.add(layerId)) {
-                    selectedFolderIds.remove(layerId)
-                }
-                if (selectedFolderIds.isEmpty()) isSelectionMode = false
-                syncSelectionChrome()
-                renderFoldersOrSearch(etFolderSearch.text?.toString() ?: "")
-            }
-            orderedLayers.forEach { layer ->
-                addDividerIfNeeded()
-                val layerPins = pinsByLayerSnap[layer.id].orEmpty()
-                val layerTracks = tracksByLayerSnap[layer.id].orEmpty()
-                val visible = layer.id !in hiddenLayerIds
-                val isPinned = layer.id in pinnedLayerIds
-                val isLocal = LocalFolderStore.isLocalLayerId(layer.id)
-                val isCreator = repository.isLayerOwner(layer)
+            val hasStarred = bookmarkedCount > 0
 
-                var doneCnt = 0
-                var issueCnt = 0
-                var pendingCnt = 0
-                for (item in layerPins) {
-                    when (PinStatus.fromRaw(item.status)) {
-                        PinStatus.DONE -> doneCnt++
-                        PinStatus.ISSUE -> issueCnt++
-                        else -> pendingCnt++
-                    }
-                }
-
-                val isSelected = isSelectionMode && layer.id in selectedFolderIds
-                val row = LinearLayout(activity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    // Folder rows keep the English layout in every language (eye on the left, menu on
-                    // the right, bar filling from the left); the rest of the page stays mirrored.
-                    layoutDirection = View.LAYOUT_DIRECTION_LTR
-                    setPadding(dp(8), dp(12), dp(6), dp(12))
-                    if (isSelected) {
-                        setBackgroundColor(p.accentPrimarySoft)
-                    } else {
-                        UiAnimations.applyRowRipple(activity, this, night)
-                    }
-                    setOnClickListener {
-                        if (isSelectionMode) toggleFolderSelection(layer.id)
-                    }
-                    setOnLongClickListener { v -> UiAnimations.hapticLongPress(v);
-                        UiAnimations.hapticTick(v)
-                        toggleFolderSelection(layer.id)
-                        true
-                    }
-                }
-
-                if (isSelectionMode) {
-                    row.addView(CheckBox(activity).apply {
-                        isChecked = isSelected
-                        isClickable = false
-                        isFocusable = false
-                        buttonTintList = selCbTint
-                        layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply {
-                            marginStart = dp(4)
-                        }
-                    })
-                } else {
-                    row.addView(ImageButton(activity).apply {
-                        setImageResource(if (visible) R.drawable.ic_eye_on else R.drawable.ic_eye_off)
-                        setColorFilter(if (visible) p.accent else p.iconMuted)
-                        layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-                        setPadding(dp(12), dp(12), dp(12), dp(12))
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                        UiAnimations.applyRowRipple(activity, this, night)
-                        UiAnimations.attachSnappyPress(this)
-                        setOnClickListener {
-                            val next = !DevicePrefs.isLayerVisible(activity, layer.id)
-                            DevicePrefs.setLayerVisible(activity, layer.id, next)
-                            UiAnimations.animateIconSwap(
-                                this,
-                                if (next) R.drawable.ic_eye_on else R.drawable.ic_eye_off,
-                                newTint = if (next) p.accent else p.iconMuted
-                            )
-                            syncMasterVisibilitySwitch()
-                            renderMapData()
-                        }
-                    })
-                }
-
-                val infoCol = LinearLayout(activity).apply {
-                    orientation = LinearLayout.VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        marginStart = dp(6)
-                        marginEnd = dp(4)
-                    }
-                    setOnClickListener {
-                        if (isSelectionMode) {
-                            toggleFolderSelection(layer.id)
-                        } else {
-                            pushSubPage({ popSubPage(::buildBookmarksAndTracksPage) }) {
-                                openPinsListPage(layer.name, layerPins, layer)
-                            }
-                        }
-                    }
-                    setOnLongClickListener { v -> UiAnimations.hapticLongPress(v);
-                        UiAnimations.hapticTick(v)
-                        toggleFolderSelection(layer.id)
-                        true
-                    }
-                }
-                val titleRow = LinearLayout(activity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                }
-                titleRow.addView(TextView(activity).apply {
-                    text = layer.name
-                    textSize = 15.5f
-                    textDirection = View.TEXT_DIRECTION_LTR
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(txtPrimary)
-                    // Two lines: folders often differ only at the end ("… - Team 1", "… - Team 2").
-                    maxLines = 2
-                    ellipsize = TextUtils.TruncateAt.END
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                })
-                if (isLocal) {
-                    titleRow.addView(TextView(activity).apply {
-                        text = AppStrings.localBadge(activity)
-                        textSize = 10f
-                        setTypeface(null, Typeface.BOLD)
-                        setTextColor(p.accentPrimary)
-                        setPadding(dp(7), dp(2), dp(7), dp(2))
-                        background = GradientDrawable().apply {
-                            setColor(p.accentPrimarySoft)
-                            cornerRadius = dp(8).toFloat()
-                        }
-                        layoutParams = LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT
-                        ).apply { marginStart = dp(6) }
-                    })
-                }
-                if (isPinned) {
-                    titleRow.addView(TextView(activity).apply {
-                        text = AppStrings.pinnedBadge(activity)
-                        textSize = 10f
-                        setTypeface(null, Typeface.BOLD)
-                        setTextColor(p.amber)
-                        setPadding(dp(6), dp(2), dp(6), dp(2))
-                        background = GradientDrawable().apply {
-                            setColor(p.amberSoft)
-                            cornerRadius = dp(6).toFloat()
-                        }
-                        layoutParams = LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT
-                        ).apply { marginStart = dp(6) }
-                    })
-                }
-                infoCol.addView(titleRow)
-                infoCol.addView(TextView(activity).apply {
-                    val trackStr = if (layerTracks.isNotEmpty()) " • ${AppStrings.tracksCount(activity, layerTracks.size)}" else ""
-                    // "21 نیشان" keeps its own order; the mark after it keeps "✓0 •21 !0" left to right.
-                    val head = DesignSystem.markBidi("${AppStrings.pinsCount(activity, layerPins.size)}$trackStr")
-                    val sb = SpannableStringBuilder("$head\u200E   ")
-                    textDirection = View.TEXT_DIRECTION_LTR
-                    fun appendColoredStat(token: String, color: Int) {
-                        val start = sb.length
-                        sb.append(token)
-                        sb.setSpan(ForegroundColorSpan(color), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                        sb.setSpan(StyleSpan(Typeface.BOLD), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    }
-                    appendColoredStat("✓$doneCnt", p.green)
-                    sb.append("  ")
-                    appendColoredStat("•$pendingCnt", DesignSystem.statusColor(p, PinStatus.PENDING))
-                    sb.append("  ")
-                    appendColoredStat("!$issueCnt", DesignSystem.statusColor(p, PinStatus.ISSUE))
-                    text = sb
-                    textSize = 12.5f
-                    setTextColor(txtSub)
-                    DesignSystem.applyTabularNumerals(this)
-                    setPadding(0, dp(2), 0, dp(5))
-                })
-
-                if (layerPins.isNotEmpty()) {
-                    val bar = LinearLayout(activity).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4))
-                        background = GradientDrawable().apply {
-                            setColor(dividerColor)
-                            cornerRadius = dp(2).toFloat()
-                        }
-                        clipToOutline = true
-                    }
-                    if (doneCnt > 0) bar.addView(View(activity).apply {
-                        setBackgroundColor(p.green)
-                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, doneCnt.toFloat())
-                    })
-                    if (pendingCnt > 0) bar.addView(View(activity).apply {
-                        setBackgroundColor(DesignSystem.statusColor(p, PinStatus.PENDING))
-                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, pendingCnt.toFloat())
-                    })
-                    if (issueCnt > 0) bar.addView(View(activity).apply {
-                        setBackgroundColor(DesignSystem.statusColor(p, PinStatus.ISSUE))
-                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, issueCnt.toFloat())
-                    })
-                    infoCol.addView(bar)
-                }
-                row.addView(infoCol)
-
-                row.addView(ImageButton(activity).apply {
-                    visibility = if (isSelectionMode) View.GONE else View.VISIBLE
-                    setImageResource(R.drawable.ic_more_vert)
-                    setColorFilter(p.iconMuted)
-                    layoutParams = LinearLayout.LayoutParams(dp(44), dp(48))
-                    setPadding(dp(10), dp(12), dp(10), dp(12))
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                    UiAnimations.applyRowRipple(activity, this, night)
-                    setOnClickListener {
-                        DesignSystem.showActionBottomSheet(
-                            ctx = activity,
-                            palette = p,
-                            title = layer.name,
-                            subtitle = AppStrings.pinsCount(activity, layerPins.size),
-                            actions = emptyList(),
-                            headerContent = { listCol, dismissSheet ->
-                                fun tileRippleBg(fill: Int, stroke: Int, radiusDp: Float): RippleDrawable {
-                                    val content = DesignSystem.buildOpaqueDrawable(
-                                        ctx = activity,
-                                        fillColor = fill,
-                                        radiusDp = radiusDp,
-                                        strokeColor = stroke,
-                                        strokeDp = if (stroke == Color.TRANSPARENT) 0f else 1f
-                                    )
-                                    val ripple = Color.parseColor(if (night) "#2AFFFFFF" else "#1A1C1E1B")
-                                    val mask = GradientDrawable().apply {
-                                        setColor(Color.WHITE)
-                                        cornerRadius = dp(radiusDp.toInt()).toFloat()
-                                    }
-                                    return RippleDrawable(ColorStateList.valueOf(ripple), content, mask)
-                                }
-
-                                fun makeStatusPill(label: String, hexColor: String): TextView {
-                                    val c = Color.parseColor(hexColor)
-                                    val softBg = Color.argb(if (night) 46 else 28, Color.red(c), Color.green(c), Color.blue(c))
-                                    return TextView(activity).apply {
-                                        text = label
-                                        textSize = 11.5f
-                                        setTypeface(null, Typeface.BOLD)
-                                        setTextColor(c)
-                                        DesignSystem.applyTabularNumerals(this)
-                                        setPadding(dp(9), dp(4), dp(9), dp(4))
-                                        background = GradientDrawable().apply {
-                                            setColor(softBg)
-                                            cornerRadius = dp(10).toFloat()
-                                        }
-                                        layoutParams = LinearLayout.LayoutParams(
-                                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                                            ViewGroup.LayoutParams.WRAP_CONTENT
-                                        ).apply { marginEnd = dp(6) }
-                                    }
-                                }
-
-                                fun addSectionLabel(label: String, topDp: Int = 10) {
-                                    listCol.addView(TextView(activity).apply {
-                                        text = label
-                                        textSize = 11f
-                                        letterSpacing = 0.06f
-                                        setTypeface(null, Typeface.BOLD)
-                                        setTextColor(txtSub)
-                                        setPadding(dp(2), dp(topDp), dp(2), dp(6))
-                                    })
-                                }
-
-                                fun buildGridTile(
-                                    label: String,
-                                    iconRes: Int,
-                                    heightDp: Int = 50,
-                                    highlight: Boolean = false,
-                                    addEndGap: Boolean = true,
-                                    onTap: () -> Unit
-                                ): LinearLayout = LinearLayout(activity).apply {
-                                    orientation = LinearLayout.VERTICAL
-                                    gravity = Gravity.CENTER
-                                    isClickable = true
-                                    isFocusable = true
-                                    setPadding(dp(8), dp(5), dp(8), dp(5))
-                                    background = tileRippleBg(
-                                        fill = if (highlight) p.accentPrimarySoft else p.surfaceTonal,
-                                        stroke = if (highlight) Color.TRANSPARENT else p.borderSubtle,
-                                        radiusDp = 15f
-                                    )
-                                    layoutParams = LinearLayout.LayoutParams(0, dp(heightDp), 1f).apply {
-                                        if (addEndGap) marginEnd = dp(8)
-                                    }
-                                    val fg = if (highlight) p.accentPrimary else txtPrimary
-                                    addView(ImageView(activity).apply {
-                                        setImageResource(iconRes)
-                                        setColorFilter(fg)
-                                        scaleType = ImageView.ScaleType.FIT_CENTER
-                                        layoutParams = LinearLayout.LayoutParams(dp(19), dp(19)).apply { bottomMargin = dp(3) }
-                                    })
-                                    addView(TextView(activity).apply {
-                                        text = label
-                                        textSize = 12f
-                                        setTypeface(null, Typeface.BOLD)
-                                        setTextColor(fg)
-                                        maxLines = 1
-                                        ellipsize = TextUtils.TruncateAt.END
-                                        gravity = Gravity.CENTER
-                                    })
-                                    UiAnimations.attachSnappyPress(this, 0.97f)
-                                    setOnClickListener {
-                                        dismissSheet()
-                                        onTap()
-                                    }
-                                }
-
-                                fun buildExportPill(
-                                    label: String,
-                                    iconRes: Int,
-                                    addEndGap: Boolean = true,
-                                    onTap: () -> Unit
-                                ): LinearLayout = LinearLayout(activity).apply {
-                                    orientation = LinearLayout.HORIZONTAL
-                                    gravity = Gravity.CENTER
-                                    isClickable = true
-                                    isFocusable = true
-                                    setPadding(dp(10), 0, dp(10), 0)
-                                    background = tileRippleBg(p.surfaceTonal, p.borderSubtle, 14f)
-                                    layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply {
-                                        if (addEndGap) marginEnd = dp(8)
-                                    }
-                                    addView(ImageView(activity).apply {
-                                        setImageResource(iconRes)
-                                        setColorFilter(txtPrimary)
-                                        scaleType = ImageView.ScaleType.FIT_CENTER
-                                        layoutParams = LinearLayout.LayoutParams(dp(17), dp(17)).apply { marginEnd = dp(7) }
-                                    })
-                                    addView(TextView(activity).apply {
-                                        text = label
-                                        textSize = 12.5f
-                                        setTypeface(null, Typeface.BOLD)
-                                        setTextColor(txtPrimary)
-                                        maxLines = 1
-                                        ellipsize = TextUtils.TruncateAt.END
-                                    })
-                                    UiAnimations.attachSnappyPress(this, 0.97f)
-                                    setOnClickListener {
-                                        dismissSheet()
-                                        onTap()
-                                    }
-                                }
-
-                                fun buildGroupedRow(
-                                    titleText: String,
-                                    subText: String?,
-                                    iconRes: Int,
-                                    checkedBadge: Boolean = false,
-                                    onTap: () -> Unit
-                                ): LinearLayout = LinearLayout(activity).apply {
-                                    orientation = LinearLayout.HORIZONTAL
-                                    gravity = Gravity.CENTER_VERTICAL
-                                    isClickable = true
-                                    isFocusable = true
-                                    minimumHeight = dp(48)
-                                    setPadding(dp(14), dp(10), dp(12), dp(10))
-                                    UiAnimations.applyRowRipple(activity, this, night)
-                                    addView(ImageView(activity).apply {
-                                        setImageResource(iconRes)
-                                        setColorFilter(if (checkedBadge) p.accentPrimary else txtPrimary)
-                                        scaleType = ImageView.ScaleType.FIT_CENTER
-                                        layoutParams = LinearLayout.LayoutParams(dp(19), dp(19)).apply { marginEnd = dp(12) }
-                                    })
-                                    val textCol = LinearLayout(activity).apply {
-                                        orientation = LinearLayout.VERTICAL
-                                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                                    }
-                                    textCol.addView(TextView(activity).apply {
-                                        text = titleText
-                                        textSize = 14f
-                                        setTypeface(null, Typeface.BOLD)
-                                        setTextColor(txtPrimary)
-                                    })
-                                    if (!subText.isNullOrBlank()) {
-                                        textCol.addView(TextView(activity).apply {
-                                            text = subText
-                                            textSize = 11.5f
-                                            setTextColor(txtSub)
-                                            setPadding(0, dp(1), 0, 0)
-                                        })
-                                    }
-                                    addView(textCol)
-                                    addView(ImageView(activity).apply {
-                                        setImageResource(R.drawable.ic_ts_chevron_right)
-                                        setColorFilter(p.iconMuted)
-                                        layoutParams = LinearLayout.LayoutParams(dp(18), dp(18))
-                                    })
-                                    setOnClickListener {
-                                        dismissSheet()
-                                        onTap()
-                                    }
-                                }
-
-                                // 1. Color-coded status mini-pills (Green Done, Red Pending, Purple Issue)
-                                val statusPillRow = LinearLayout(activity).apply {
-                                    orientation = LinearLayout.HORIZONTAL
-                                    gravity = Gravity.CENTER_VERTICAL
-                                    layoutParams = LinearLayout.LayoutParams(
-                                        ViewGroup.LayoutParams.MATCH_PARENT,
-                                        ViewGroup.LayoutParams.WRAP_CONTENT
-                                    ).apply { bottomMargin = dp(10) }
-                                }
-                                statusPillRow.addView(makeStatusPill("✓ $doneCnt Done", PinStatus.DONE.colorHex))
-                                statusPillRow.addView(makeStatusPill("● $pendingCnt Pending", PinStatus.PENDING.colorHex))
-                                statusPillRow.addView(makeStatusPill("! $issueCnt Issue", PinStatus.ISSUE.colorHex))
-                                listCol.addView(statusPillRow)
-
-                                // 2. Primary row
-                                val row1 = LinearLayout(activity).apply {
-                                    orientation = LinearLayout.HORIZONTAL
-                                    layoutParams = LinearLayout.LayoutParams(
-                                        ViewGroup.LayoutParams.MATCH_PARENT,
-                                        ViewGroup.LayoutParams.WRAP_CONTENT
-                                    )
-                                }
-                                if (isLocal) {
-                                    row1.addView(buildGridTile(AppStrings.uploadCloud(activity), R.drawable.ic_upload_cloud, heightDp = 54, highlight = true) {
-                                        val freshSnap = viewModel.folderSnapshot
-                                        folderActions.confirmUploadLocalToCloud(
-                                            layer,
-                                            freshSnap.pinsByLayerId[layer.id].orEmpty(),
-                                            freshSnap.tracksByLayerId[layer.id].orEmpty()
-                                        )
-                                    })
-                                } else {
-                                    row1.addView(buildGridTile(AppStrings.shareCodeBtn(activity, layer.shareCode), R.drawable.ic_share, heightDp = 54, highlight = true) {
-                                        folderActions.shareLayerLink(layer)
-                                    })
-                                }
-                                row1.addView(buildGridTile(AppStrings.zoomMap(activity), R.drawable.ic_my_location, heightDp = 54, addEndGap = false) {
-                                    val freshSnap = viewModel.folderSnapshot
-                                    val freshPins = freshSnap.pinsByLayerId[layer.id].orEmpty()
-                                    val freshTracks = freshSnap.tracksByLayerId[layer.id].orEmpty()
-                                    closeFullPage()
-                                    zoomToKmlBounds(collectLayerLatLngs(freshPins, freshTracks), layer.id)
-                                })
-                                listCol.addView(row1)
-
-                                // 3. Supervisor Tools section (distinct icons, compact 50dp tiles)
-                                addSectionLabel(AppStrings.supervisorToolsLabel(activity), topDp = 12)
-                                val rowSup1 = LinearLayout(activity).apply {
-                                    orientation = LinearLayout.HORIZONTAL
-                                    layoutParams = LinearLayout.LayoutParams(
-                                        ViewGroup.LayoutParams.MATCH_PARENT,
-                                        ViewGroup.LayoutParams.WRAP_CONTENT
-                                    ).apply { bottomMargin = dp(7) }
-                                }
-                                rowSup1.addView(buildGridTile(AppStrings.teamReport(activity), R.drawable.ic_report) {
-                                    val freshSnap = viewModel.folderSnapshot
-                                    showDailyReport(
-                                        layer,
-                                        freshSnap.pinsByLayerId[layer.id].orEmpty(),
-                                        freshSnap.tracksByLayerId[layer.id].orEmpty()
-                                    )
-                                })
-                                rowSup1.addView(buildGridTile(AppStrings.shiftPace(activity), R.drawable.ic_ts_shift_pace, addEndGap = false) {
-                                    val freshPins = viewModel.folderSnapshot.pinsByLayerId[layer.id].orEmpty()
-                                    val pCnt = freshPins.count { PinStatus.fromRaw(it.status) == PinStatus.PENDING }
-                                    val builder = onOpenShiftDashboard ?: return@buildGridTile
-                                    pushSubPage({ popSubPage(::buildBookmarksAndTracksPage) }) {
-                                        builder(layer.name, freshPins, pCnt) {
-                                            popSubPage(::buildBookmarksAndTracksPage)
-                                        }
-                                    }
-                                })
-                                listCol.addView(rowSup1)
-
-                                val rowSup2 = LinearLayout(activity).apply {
-                                    orientation = LinearLayout.HORIZONTAL
-                                    layoutParams = LinearLayout.LayoutParams(
-                                        ViewGroup.LayoutParams.MATCH_PARENT,
-                                        ViewGroup.LayoutParams.WRAP_CONTENT
-                                    ).apply { bottomMargin = dp(7) }
-                                }
-                                rowSup2.addView(buildGridTile(AppStrings.smartRouteBtn(activity), R.drawable.ic_ts_smart_route) {
-                                    val freshPins = viewModel.folderSnapshot.pinsByLayerId[layer.id].orEmpty()
-                                    onOptimizeFolderRoute?.invoke(layer, freshPins)
-                                })
-                                rowSup2.addView(buildGridTile(AppStrings.splitTeamsBtn(activity), R.drawable.ic_ts_split_teams, addEndGap = false) {
-                                    val freshPins = viewModel.folderSnapshot.pinsByLayerId[layer.id].orEmpty()
-                                    onSplitFolderTeams?.invoke(layer, freshPins)
-                                })
-                                listCol.addView(rowSup2)
-
-                                val rowSup3 = LinearLayout(activity).apply {
-                                    orientation = LinearLayout.HORIZONTAL
-                                    layoutParams = LinearLayout.LayoutParams(
-                                        ViewGroup.LayoutParams.MATCH_PARENT,
-                                        ViewGroup.LayoutParams.WRAP_CONTENT
-                                    )
-                                }
-                                rowSup3.addView(buildGridTile(AppStrings.editHistory(activity), R.drawable.ic_history) {
-                                    pushSubPage({ popSubPage(::buildBookmarksAndTracksPage) }) {
-                                        openEditHistoryPage(layer)
-                                    }
-                                })
-                                rowSup3.addView(buildGridTile(AppStrings.auditBtn(activity), R.drawable.ic_ts_audit_shield, addEndGap = false) {
-                                    val freshPins = viewModel.folderSnapshot.pinsByLayerId[layer.id].orEmpty()
-                                    val builder = onOpenAuditAnomalies ?: return@buildGridTile
-                                    pushSubPage({ popSubPage(::buildBookmarksAndTracksPage) }) {
-                                        builder(layer.name, freshPins) {
-                                            popSubPage(::buildBookmarksAndTracksPage)
-                                        }
-                                    }
-                                })
-                                listCol.addView(rowSup3)
-
-                                // 4. Export section
-                                addSectionLabel(AppStrings.exportLabel(activity), topDp = 12)
-                                val exportRow = LinearLayout(activity).apply {
-                                    orientation = LinearLayout.HORIZONTAL
-                                    layoutParams = LinearLayout.LayoutParams(
-                                        ViewGroup.LayoutParams.MATCH_PARENT,
-                                        ViewGroup.LayoutParams.WRAP_CONTENT
-                                    )
-                                }
-                                exportRow.addView(buildExportPill(AppStrings.exportKmlBtn(activity), R.drawable.ic_download) {
-                                    val freshSnap = viewModel.folderSnapshot
-                                    folderActions.showExportKmlDialog(
-                                        layer,
-                                        freshSnap.pinsByLayerId[layer.id].orEmpty(),
-                                        freshSnap.tracksByLayerId[layer.id].orEmpty()
-                                    )
-                                })
-                                exportRow.addView(buildExportPill(AppStrings.exportCsvBtn(activity), R.drawable.ic_import_file, addEndGap = false) {
-                                    val freshPins = viewModel.folderSnapshot.pinsByLayerId[layer.id].orEmpty()
-                                    KmlCsvExporter.exportAndShareCsv(activity, layer, freshPins)
-                                })
-                                listCol.addView(exportRow)
-
-                                // 5. Folder Management grouped card (Pin/Protect + Rename + Leave)
-                                addSectionLabel(AppStrings.folderLabel(activity), topDp = 12)
-                                val manageCard = LinearLayout(activity).apply {
-                                    orientation = LinearLayout.VERTICAL
-                                    background = DesignSystem.buildOpaqueDrawable(
-                                        ctx = activity,
-                                        fillColor = p.surfaceTonal,
-                                        radiusDp = 16f,
-                                        strokeColor = p.borderSubtle,
-                                        strokeDp = 1f
-                                    )
-                                    clipToOutline = true
-                                }
-                                var mgmtCount = 0
-                                fun addMgmtDivider() {
-                                    if (mgmtCount > 0) {
-                                        manageCard.addView(View(activity).apply {
-                                            setBackgroundColor(dividerColor)
-                                            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
-                                                marginStart = dp(44)
-                                                marginEnd = dp(12)
-                                            }
-                                        })
-                                    }
-                                    mgmtCount++
-                                }
-
-                                addMgmtDivider()
-                                manageCard.addView(buildGroupedRow(
-                                    titleText = if (isPinned) AppStrings.unpinFolder(activity) else AppStrings.pinProtectFolder(activity),
-                                    subText = if (isPinned) AppStrings.protectedSub(activity) else null,
-                                    iconRes = R.drawable.ic_pin_lock,
-                                    checkedBadge = isPinned
-                                ) {
-                                    val nowPinned = DevicePrefs.toggleLayerPinned(activity, layer.id)
-                                    AppToast.show(activity, if (nowPinned) "Pinned & protected \"${layer.name}\"" else "Unpinned \"${layer.name}\"")
-                                    renderFoldersOrSearch(etFolderSearch.text?.toString() ?: "")
-                                })
-
-                                val team = teamLive
-                                if (!isLocal && team != null && repository.canViewTeam(layer)) {
-                                    addMgmtDivider()
-                                    manageCard.addView(buildGroupedRow(
-                                        titleText = AppStrings.teamLiveLocations(activity),
-                                        subText = AppStrings.teamLiveLocationsSub(activity),
-                                        iconRes = R.drawable.ic_ts_split_teams
-                                    ) {
-                                        pushSubPage({ popSubPage(::buildBookmarksAndTracksPage) }) {
-                                            team.buildTeamPage(layer) { popSubPage(::buildBookmarksAndTracksPage) }
-                                        }
-                                    })
-                                }
-                                if (!isLocal && team != null && !isCreator) {
-                                    val sharing = team.isSharing(layer.id)
-                                    addMgmtDivider()
-                                    manageCard.addView(buildGroupedRow(
-                                        titleText = if (sharing) AppStrings.stopSharingMyLiveLocation(activity) else AppStrings.shareMyLiveLocation(activity),
-                                        subText = (if (sharing) AppStrings.liveShareOnPrefix(activity) + " · " else "") + AppStrings.shareMyLiveLocationSub(
-                                            activity,
-                                            PinEditHistoryAudit.formatMinutes(DevicePrefs.getWorkStartMinutes(activity)),
-                                            PinEditHistoryAudit.formatMinutes(DevicePrefs.getWorkEndMinutes(activity))
-                                        ),
-                                        iconRes = R.drawable.ic_my_location,
-                                        checkedBadge = sharing
-                                    ) {
-                                        team.toggleSharing(layer) {
-                                            val on = team.isSharing(layer.id)
-                                            AppToast.show(activity, if (on) "Sharing your live location with \"${layer.name}\"" else "Stopped sharing with \"${layer.name}\"")
-                                        }
-                                    }
-                                    )
-                                }
-
-                                if (isCreator) {
-                                    addMgmtDivider()
-                                    manageCard.addView(buildGroupedRow(
-                                        titleText = AppStrings.renameFolder(activity),
-                                        subText = null,
-                                        iconRes = R.drawable.ic_edit
-                                    ) {
-                                        folderActions.showRenameFolderDialog(layer)
-                                    })
-                                }
-
-                                if (!isLocal) {
-                                    addMgmtDivider()
-                                    manageCard.addView(buildGroupedRow(
-                                        titleText = AppStrings.leaveFolderPhone(activity),
-                                        subText = if (isPinned) AppStrings.unpinFirstLeaveSub(activity) else null,
-                                        iconRes = R.drawable.ic_close
-                                    ) {
-                                        if (isPinned) {
-                                            AppToast.show(activity, "Folder is pinned. Unpin it first to leave.", long = true)
-                                        } else {
-                                            val leftPinIds = viewModel.folderSnapshot.pinsByLayerId[layer.id]?.map { it.id }.orEmpty()
-                                            val wasSharing = DevicePrefs.getLiveShareLayerIds(activity).contains(layer.id)
-                                            DevicePrefs.removeJoinedLayerId(activity, layer.id)
-                                            DevicePrefs.removePinReferences(activity, leftPinIds)
-                                            if (wasSharing) {
-                                                LiveTeam.markStopped(listOf(layer.id))
-                                                LiveLocationService.sync(activity)
-                                            }
-                                            refreshJoinedSync()
-                                            AppToast.show(activity, "Left \"${layer.name}\"")
-                                        }
-                                    })
-                                }
-                                listCol.addView(manageCard)
-
-                                // 6. Separated destructive action card
-                                if (isLocal || isCreator) {
-                                    val delTitle = if (isLocal) AppStrings.deleteLocalFolder(activity) else AppStrings.deleteFromCloudAll(activity)
-                                    val delSub = if (isPinned) {
-                                        AppStrings.unpinFirstDeleteSub(activity)
-                                    } else if (isLocal) {
-                                        AppStrings.removesFromPhoneSub(activity)
-                                    } else {
-                                        AppStrings.permDeleteAllSub(activity)
-                                    }
-                                    val delCard = LinearLayout(activity).apply {
-                                        orientation = LinearLayout.HORIZONTAL
-                                        gravity = Gravity.CENTER_VERTICAL
-                                        isClickable = true
-                                        isFocusable = true
-                                        setPadding(dp(14), dp(12), dp(14), dp(12))
-                                        background = tileRippleBg(p.redSoft, Color.TRANSPARENT, 16f)
-                                        layoutParams = LinearLayout.LayoutParams(
-                                            ViewGroup.LayoutParams.MATCH_PARENT,
-                                            ViewGroup.LayoutParams.WRAP_CONTENT
-                                        ).apply { topMargin = dp(12) }
-                                        UiAnimations.attachSnappyPress(this, 0.98f)
-                                        setOnClickListener {
-                                            dismissSheet()
-                                            if (isPinned) {
-                                                AppToast.show(activity, "Folder is pinned. Unpin it first to delete.", long = true)
-                                            } else if (isLocal) {
-                                                val freshCount = viewModel.folderSnapshot.pinsByLayerId[layer.id]?.size ?: 0
-                                                folderActions.showDeleteLocalDialog(layer, freshCount)
-                                            } else {
-                                                val freshSnap = viewModel.folderSnapshot
-                                                val freshPins = freshSnap.pinsByLayerId[layer.id].orEmpty()
-                                                val freshTracks = freshSnap.tracksByLayerId[layer.id].orEmpty()
-                                                folderActions.showDeleteCloudDialog(layer, freshPins, freshTracks)
-                                            }
-                                        }
-                                    }
-                                    val iconWrap = FrameLayout(activity).apply {
-                                        layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(12) }
-                                        background = GradientDrawable().apply {
-                                            setColor(Color.argb(if (night) 55 else 34, Color.red(p.red), Color.green(p.red), Color.blue(p.red)))
-                                            cornerRadius = dp(17).toFloat()
-                                        }
-                                    }
-                                    iconWrap.addView(ImageView(activity).apply {
-                                        setImageResource(R.drawable.ic_trash)
-                                        setColorFilter(p.red)
-                                        layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
-                                    })
-                                    delCard.addView(iconWrap)
-                                    val delTextCol = LinearLayout(activity).apply {
-                                        orientation = LinearLayout.VERTICAL
-                                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                                    }
-                                    delTextCol.addView(TextView(activity).apply {
-                                        text = delTitle
-                                        textSize = 14f
-                                        setTypeface(null, Typeface.BOLD)
-                                        setTextColor(p.red)
-                                    })
-                                    delTextCol.addView(TextView(activity).apply {
-                                        text = delSub
-                                        textSize = 11.5f
-                                        setTextColor(p.red)
-                                        alpha = 0.82f
-                                        setPadding(0, dp(1), 0, 0)
-                                    })
-                                    delCard.addView(delTextCol)
-                                    listCol.addView(delCard)
-                                }
-                            }
-                        )
-                    }
-                })
-
-                listCard.addView(row)
+            if (hasStarred) {
+                rows.add(
+                    FolderListRow.StarredRow(
+                        pinCount = bookmarkedCount,
+                        isFirst = true,
+                        isLast = orderedLayers.isEmpty()
+                    )
+                )
             }
 
-            body.addView(listCard)
+            orderedLayers.forEachIndexed { idx, layer ->
+                val pinCount = pinsByLayerSnap[layer.id]?.size ?: 0
+                val trackCount = tracksByLayerSnap[layer.id]?.size ?: 0
+                val counts = statusCountsSnap[layer.id] ?: LayerStatusCounts()
+                rows.add(
+                    FolderListRow.FolderRow(
+                        layer = layer,
+                        pinCount = pinCount,
+                        trackCount = trackCount,
+                        doneCnt = counts.done,
+                        issueCnt = counts.issue,
+                        pendingCnt = counts.pending,
+                        visible = layer.id !in hiddenLayerIds,
+                        isPinned = layer.id in pinnedLayerIds,
+                        isLocal = LocalFolderStore.isLocalLayerId(layer.id),
+                        isCreator = repository.isLayerOwner(layer),
+                        isSelectionMode = isSelectionMode,
+                        isSelected = isSelectionMode && layer.id in selectedFolderIds,
+                        isFirst = !hasStarred && idx == 0,
+                        isLast = idx == orderedLayers.lastIndex
+                    )
+                )
+            }
+
+            folderAdapter.submitList(rows)
         }
 
         currentSearchQuery = { etFolderSearch.text?.toString() ?: "" }

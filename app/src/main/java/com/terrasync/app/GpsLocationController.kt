@@ -140,11 +140,14 @@ class GpsLocationController(
                 add(Triple(LocationManager.NETWORK_PROVIDER, 5000L, 5f))
             }
             GpsPollProfile.ACTIVE_MAP -> buildList {
-                add(Triple(LocationManager.GPS_PROVIDER, 2500L, 2f))
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val useFusedOnly = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    runCatching { lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) }.getOrDefault(false)
+                if (useFusedOnly) {
                     add(Triple(LocationManager.FUSED_PROVIDER, 3000L, 3f))
+                } else {
+                    add(Triple(LocationManager.GPS_PROVIDER, 2500L, 2f))
+                    add(Triple(LocationManager.NETWORK_PROVIDER, 15_000L, 15f))
                 }
-                add(Triple(LocationManager.NETWORK_PROVIDER, 15_000L, 15f))
             }
             GpsPollProfile.OFF -> emptyList()
         }

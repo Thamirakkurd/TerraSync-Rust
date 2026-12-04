@@ -4,6 +4,8 @@ import android.content.Context
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 
+data class LayerStatusCounts(val done: Int = 0, val issue: Int = 0, val pending: Int = 0)
+
 /**
  * Immutable indexed snapshot of merged local (SQLite WAL) and cloud (Firestore) folders,
  * pins, and tracks for O(1) lookup and stack spatial bucketing.
@@ -16,11 +18,26 @@ data class FolderIndexSnapshot(
     val pinById: Map<String, PinItem> = emptyMap(),
     val pinsByLayerId: Map<String, List<PinItem>> = emptyMap(),
     val tracksByLayerId: Map<String, List<TrackItem>> = emptyMap(),
+    val statusCountsByLayerId: Map<String, LayerStatusCounts> = emptyMap(),
     val dataVersion: Long = 0L,
     val isLiveConnected: Boolean = false
 )
 
 internal const val STACKED_CELL_SIZE = 0.00003
+
+internal fun computeLayerStatusCounts(pins: List<PinItem>): LayerStatusCounts {
+    var done = 0
+    var issue = 0
+    var pending = 0
+    for (item in pins) {
+        when (PinStatus.fromRaw(item.status)) {
+            PinStatus.DONE -> done++
+            PinStatus.ISSUE -> issue++
+            else -> pending++
+        }
+    }
+    return LayerStatusCounts(done = done, issue = issue, pending = pending)
+}
 
 internal fun buildFolderIndexSnapshot(
     mergedLayers: List<LayerItem>,
@@ -34,6 +51,10 @@ internal fun buildFolderIndexSnapshot(
     val pById = mergedPins.associateBy { it.id }
     val pByLayer = mergedPins.groupBy { it.layerId }
     val tByLayer = mergedTracks.groupBy { it.layerId }
+    val countsByLayer = HashMap<String, LayerStatusCounts>(pByLayer.size)
+    for ((lid, list) in pByLayer) {
+        countsByLayer[lid] = computeLayerStatusCounts(list)
+    }
     return FolderIndexSnapshot(
         layers = sortedLayers,
         pins = mergedPins,
@@ -42,6 +63,7 @@ internal fun buildFolderIndexSnapshot(
         pinById = pById,
         pinsByLayerId = pByLayer,
         tracksByLayerId = tByLayer,
+        statusCountsByLayerId = countsByLayer,
         dataVersion = version,
         isLiveConnected = isLiveConnected
     )
@@ -222,6 +244,7 @@ class TerraSyncRepository(
             }
             val nextPinById = HashMap<String, PinItem>(prev.pinById).apply { putAll(deltaMap) }
             val nextPinsByLayer = HashMap<String, List<PinItem>>(prev.pinsByLayerId)
+            val nextStatusCountsByLayer = HashMap<String, LayerStatusCounts>(prev.statusCountsByLayerId)
             for (lid in touchedLayers) {
                 val oldList = prev.pinsByLayerId[lid] ?: return null
                 val updatedList = ArrayList<PinItem>(oldList.size)
@@ -229,11 +252,13 @@ class TerraSyncRepository(
                     updatedList.add(deltaMap[item.id] ?: item)
                 }
                 nextPinsByLayer[lid] = updatedList
+                nextStatusCountsByLayer[lid] = computeLayerStatusCounts(updatedList)
             }
             return prev.copy(
                 pins = mergedPins,
                 pinById = nextPinById,
                 pinsByLayerId = nextPinsByLayer,
+                statusCountsByLayerId = nextStatusCountsByLayer,
                 dataVersion = nextVer
             )
         }
