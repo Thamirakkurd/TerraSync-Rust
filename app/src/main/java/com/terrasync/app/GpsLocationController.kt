@@ -86,12 +86,12 @@ class GpsLocationController(
         if (LocationManagerCompat.isLocationEnabled(lm)) return true
 
         showThemedDialog(
-            themedDialogBuilder("Location is turned off")
-                .setMessage("Turn on your phone's Location / GPS to find your position, measure speed, and start navigation.")
-                .setPositiveButton("Turn On") { _, _ ->
+            themedDialogBuilder(AppStrings.locationOffTitle(context))
+                .setMessage(AppStrings.locationOffMsg(context))
+                .setPositiveButton(AppStrings.turnOnBtn(context)) { _, _ ->
                     runCatching { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(AppStrings.cancel(context), null)
                 .create(),
             false
         )

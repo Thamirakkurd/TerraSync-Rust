@@ -104,15 +104,15 @@ class NavigationForegroundService : Service() {
             )
             return NotificationCompat.Builder(ctx, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_menu_directions)
-                .setContentTitle(title.ifBlank { "TerraSync Navigation" })
-                .setContentText(body.ifBlank { "Turn-by-turn guidance active" })
+                .setContentTitle(title.ifBlank { AppStrings.navServiceTitle(ctx) })
+                .setContentText(body.ifBlank { AppStrings.navServiceBody(ctx) })
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setSilent(true)
                 .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setContentIntent(openIntent)
-                .addAction(0, "Stop", stopIntent)
+                .addAction(0, AppStrings.stopBtn(ctx), stopIntent)
                 .build()
         }
     }
@@ -158,9 +158,9 @@ class NavigationForegroundService : Service() {
             return START_NOT_STICKY
         }
         val title = intent?.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() }
-            ?: lastTitle.ifBlank { "TerraSync Navigation" }
+            ?: lastTitle.ifBlank { AppStrings.navServiceTitle(this) }
         val body = intent?.getStringExtra(EXTRA_BODY)?.takeIf { it.isNotBlank() }
-            ?: lastBody.ifBlank { "Turn-by-turn guidance active" }
+            ?: lastBody.ifBlank { AppStrings.navServiceBody(this) }
         val notif = buildNotificationStatic(this, title, body)
         val started = runCatching {
             ServiceCompat.startForeground(this, NOTIF_ID, notif, serviceType)

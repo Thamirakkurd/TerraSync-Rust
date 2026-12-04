@@ -82,6 +82,8 @@ class NavigationController(
     private var isRerouting: Boolean = false
     private var navCurrentStepIdx: Int = 0
     private var lastSpokenStepIdx: Int = -1
+    private var lastRenderedNavStepIdx: Int = -1
+    private var lastRenderedRerouting: Boolean? = null
     private var lastRerouteTime: Long = 0L
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -510,6 +512,8 @@ class NavigationController(
         isRerouting = false
         navCurrentStepIdx = if (route.steps.size > 1) 1 else 0
         lastSpokenStepIdx = -1
+        lastRenderedNavStepIdx = -1
+        lastRenderedRerouting = null
 
         hideInScreenSheet()
         applyNavigationChrome(true)
@@ -573,9 +577,13 @@ class NavigationController(
 
         val unit = getCachedSpeedUnit()
         val nextInstr = if (isRerouting) AppStrings.recalculatingRoute(activity) else step.instruction
-        UiAnimations.animateCrossfadeText(tvNavArrow, step.arrow, slideDp = 4f)
+        if (navCurrentStepIdx != lastRenderedNavStepIdx || isRerouting != lastRenderedRerouting) {
+            lastRenderedNavStepIdx = navCurrentStepIdx
+            lastRenderedRerouting = isRerouting
+            UiAnimations.animateCrossfadeText(tvNavArrow, step.arrow, slideDp = 4f)
+            UiAnimations.animateCrossfadeText(tvNavInstruction, formatNavInstructionBidi(nextInstr), slideDp = 4f)
+        }
         tvNavStepDist.text = if (isRerouting) AppStrings.rerouting(activity) else formatDistanceShort(distToStep, unit)
-        UiAnimations.animateCrossfadeText(tvNavInstruction, formatNavInstructionBidi(nextInstr), slideDp = 4f)
         tvNavEta.text = formatEtaDuration(etaSec)
         val modeTag = if (route.engineLabel.contains("Offline", ignoreCase = true)) AppStrings.offlineWord(activity) else AppStrings.onlineWord(activity)
         tvNavMeta.text = "${formatDistanceShort(remainingRoadMeters, unit)} • $modeTag"
@@ -623,6 +631,8 @@ class NavigationController(
                     navLastSegIdx = 0
                     navCurrentStepIdx = if (newRoute.steps.size > 1) 1 else 0
                     lastSpokenStepIdx = -1
+                    lastRenderedNavStepIdx = -1
+                    lastRenderedRerouting = null
                     getBackend()?.syncOverlays()
                     gpsController.currentLocation?.let { latest ->
                         updateNavigationProgress(latest, newRoute, dest)
@@ -666,6 +676,8 @@ class NavigationController(
         isRerouting = false
         viewModel.previewRoute = null
         navCurrentStepIdx = 0
+        lastRenderedNavStepIdx = -1
+        lastRenderedRerouting = null
         applyKeepAwakeFlag()
         applyNavigationChrome(false)
         gpsController.syncGpsPollingProfile()

@@ -630,14 +630,19 @@ class SheetImportController(
                         filterKeyword.isNotBlank() -> "contains \"$filterKeyword\""
                         else -> AppStrings.all(activity)
                     }
-                    text = "${colLabel(filterCol)}: $vDesc"
+                    text = "${DesignSystem.isolateBidi(colLabel(filterCol))}: ${DesignSystem.isolateBidi(vDesc)}"
                     setTextColor(if (hasFilter) p.accentPrimary else p.textSecondary)
                     setTypeface(null, if (hasFilter) Typeface.BOLD else Typeface.NORMAL)
                 }
             }
             btnMapRows["extra"]?.apply {
                 val hasExtra = groupByCol >= 0 || teamCol >= 0 || statusCol >= 0
-                text = AppStrings.groupTeamStatusValue(activity, colLabel(groupByCol), colLabel(teamCol), colLabel(statusCol))
+                text = AppStrings.groupTeamStatusValue(
+                    activity,
+                    DesignSystem.isolateBidi(colLabel(groupByCol)),
+                    DesignSystem.isolateBidi(colLabel(teamCol)),
+                    DesignSystem.isolateBidi(colLabel(statusCol))
+                )
                 setTextColor(if (hasExtra) p.textPrimary else p.textSecondary)
                 setTypeface(null, if (hasExtra) Typeface.BOLD else Typeface.NORMAL)
             }
@@ -647,12 +652,16 @@ class SheetImportController(
                     setTextColor(p.textSecondary)
                     setTypeface(null, Typeface.NORMAL)
                 } else {
-                    val namesSummary = if (dispatchTeamNames.size <= 3) dispatchTeamNames.joinToString(", ") else "${AppStrings.teamsCountShort(activity, dispatchTeamNames.size)} (${dispatchTeamNames.take(2).joinToString(", ")}…)"
+                    val namesSummary = if (dispatchTeamNames.size <= 3) {
+                        dispatchTeamNames.joinToString(", ") { DesignSystem.isolateBidi(it) }
+                    } else {
+                        "${DesignSystem.isolateBidi(AppStrings.teamsCountShort(activity, dispatchTeamNames.size))} (${dispatchTeamNames.take(2).joinToString(", ") { DesignSystem.isolateBidi(it) }}…)"
+                    }
                     val extras = buildList {
                         if (dispatchSplitFolders) add(AppStrings.separateFolders(activity))
                         if (dispatchExportZip) add("+ ZIP")
-                    }.joinToString(" • ")
-                    text = if (extras.isNotEmpty()) "$namesSummary • $extras" else namesSummary
+                    }.joinToString(" • ") { DesignSystem.isolateBidi(it) }
+                    text = if (extras.isNotEmpty()) DesignSystem.joinBidi(namesSummary, extras) else namesSummary
                     setTextColor(p.accentPrimary)
                     setTypeface(null, Typeface.BOLD)
                 }
@@ -1181,7 +1190,7 @@ class SheetImportController(
                 val status = if (statusCol >= 0) parseStatusCell(r.getOrElse(statusCol) { "" }) else PinStatus.PENDING.key
                 val bucketTitle = when {
                     groupByCol < 0 -> baseTitle
-                    grpVal.isNotEmpty() -> if (prefixWithSheet) "$baseTitle - $grpVal" else grpVal
+                    grpVal.isNotEmpty() -> if (prefixWithSheet) DesignSystem.joinBidi(baseTitle, grpVal, sep = " - ") else grpVal
                     else -> AppStrings.otherGroupName(activity, baseTitle)
                 }
                 buckets.getOrPut(bucketTitle) { ArrayList() }.add(

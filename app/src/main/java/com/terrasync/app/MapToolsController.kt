@@ -282,27 +282,27 @@ class MapToolsController(
         updateSentToggleUi()
         updateLassoUi()
         getBackend()?.renderMapData()
-        AppToast.show(activity, "Undid ${lastBatch.size} sent pin${if (lastBatch.size == 1) "" else "s"}")
+        AppToast.show(activity, AppStrings.undidSentPins(activity, lastBatch.size))
     }
 
     fun confirmResetAllSentPins() {
         val active = activeLocalSentCount()
         val stored = DevicePrefs.getLocalSentPinIds(activity).size
         if (active == 0 && stored == 0) {
-            AppToast.show(activity, "No sent pins to reset")
+            AppToast.show(activity, AppStrings.noSentPinsToReset(activity))
             return
         }
         if (active == 0) {
             DevicePrefs.clearLocalSentPins(activity)
             viewModel.sentUndoStack.clear()
             updateLassoUi()
-            AppToast.show(activity, "Cleared old sent marks")
+            AppToast.show(activity, AppStrings.clearedOldSentMarks(activity))
             return
         }
         showThemedDialog(
-            themedDialogBuilder("Reset Sent Marks?")
-                .setMessage("Clear all $active local sent marks on this phone? All pins remain safely in your folders.")
-                .setPositiveButton("Reset") { _, _ ->
+            themedDialogBuilder(AppStrings.resetSentMarksTitle(activity))
+                .setMessage(AppStrings.resetSentMarksMsg(activity, active))
+                .setPositiveButton(AppStrings.reset(activity)) { _, _ ->
                     DevicePrefs.clearLocalSentPins(activity)
                     viewModel.sentUndoStack.clear()
                     viewModel.clearLassoSelection()
@@ -310,9 +310,9 @@ class MapToolsController(
                     updateSentToggleUi()
                     updateLassoUi()
                     getBackend()?.renderMapData()
-                    AppToast.show(activity, "Cleared all local sent marks")
+                    AppToast.show(activity, AppStrings.clearedAllLocalSentMarks(activity))
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(AppStrings.cancel(activity), null)
                 .create(),
             true
         )

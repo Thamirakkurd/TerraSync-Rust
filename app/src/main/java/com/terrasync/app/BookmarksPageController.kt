@@ -1154,7 +1154,7 @@ class BookmarksPageController(
                         }
                         val tvName = TextView(activity).apply {
                             textSize = 15.5f
-                            textDirection = View.TEXT_DIRECTION_LTR
+                            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
                             setTypeface(null, Typeface.BOLD)
                             setTextColor(txtPrimary)
                             // Two lines: folders often differ only at the end ("… - Team 1", "… - Team 2").
@@ -1262,12 +1262,12 @@ class BookmarksPageController(
                         val vh = holder as StarredVH
                         vh.topDivider.visibility = if (item.isFirst) View.GONE else View.VISIBLE
                         vh.cardWrap.background = DesignSystem.createGroupedRowBackground(activity, p, item.isFirst, item.isLast, 16f)
-                        vh.tvCount.text = "${item.pinCount} pins"
+                        vh.tvCount.text = AppStrings.pinsCount(activity, item.pinCount)
                         vh.starRow.setOnClickListener {
                             val ids = DevicePrefs.getBookmarks(activity)
                             val starredPins = viewModel.folderSnapshot.pins.filter { it.id in ids }
                             pushSubPage({ popSubPage(::buildBookmarksAndTracksPage) }) {
-                                openPinsListPage("Starred", starredPins, null)
+                                openPinsListPage(AppStrings.starred(activity), starredPins, null)
                             }
                         }
                     }

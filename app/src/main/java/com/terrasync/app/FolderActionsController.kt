@@ -164,22 +164,22 @@ class FolderActionsController(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(10), dp(22), dp(4))
         }
-        val etName = DesignSystem.createThemedEditText(activity, p, "Folder name", initialText = layer.name)
+        val etName = DesignSystem.createThemedEditText(activity, p, AppStrings.folderNameHint(activity), initialText = layer.name)
         box.addView(etName)
 
         showThemedDialog(
-            themedDialogBuilder("Rename Folder")
+            themedDialogBuilder(AppStrings.renameFolder(activity))
                 .setView(box)
-                .setPositiveButton("Save") { _, _ ->
+                .setPositiveButton(AppStrings.saveBtn(activity)) { _, _ ->
                     val next = etName.text.toString().trim()
                     if (next.isBlank()) {
-                        AppToast.show(activity, "Folder name cannot be empty")
+                        AppToast.show(activity, AppStrings.folderNameEmpty(activity))
                     } else {
                         repository.renameLayer(layer, next, notifySyncError)
-                        AppToast.show(activity, "Renamed to \"$next\"")
+                        AppToast.show(activity, AppStrings.renamedTo(activity, next))
                     }
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(AppStrings.cancel(activity), null)
                 .create(),
             false
         )
@@ -187,17 +187,17 @@ class FolderActionsController(
 
     fun showDeleteCloudDialog(layer: LayerItem, layerPins: List<PinItem>, layerTracks: List<TrackItem>) {
         showThemedDialog(
-            themedDialogBuilder("Delete \"${layer.name}\" from Cloud?")
-                .setMessage("This removes all ${layerPins.size} pins for the whole team.")
-                .setPositiveButton("Delete Cloud") { _, _ ->
+            themedDialogBuilder(AppStrings.deleteCloudFolderTitle(activity, layer.name))
+                .setMessage(AppStrings.deleteCloudFolderMsg(activity, layerPins.size))
+                .setPositiveButton(AppStrings.deleteCloudBtn(activity)) { _, _ ->
                     val deletedPinIds = layerPins.map { it.id }
                     DevicePrefs.removeJoinedLayerId(activity, layer.id)
                     DevicePrefs.removePinReferences(activity, deletedPinIds)
                     repository.syncRepo.deleteLayer(layer.id, deletedPinIds, layerTracks.map { it.id }, notifySyncError)
                     refreshJoinedSync()
-                    AppToast.show(activity, "Deleted \"${layer.name}\" from cloud")
+                    AppToast.show(activity, AppStrings.deletedFromCloud(activity, layer.name))
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(AppStrings.cancel(activity), null)
                 .create(),
             true
         )
@@ -205,13 +205,13 @@ class FolderActionsController(
 
     fun showDeleteLocalDialog(layer: LayerItem, pinCount: Int) {
         showThemedDialog(
-            themedDialogBuilder("Delete Local Folder \"${layer.name}\"?")
-                .setMessage("Removes all $pinCount pins stored locally on this phone.")
-                .setPositiveButton("Delete") { _, _ ->
+            themedDialogBuilder(AppStrings.deleteLocalFolderTitle(activity, layer.name))
+                .setMessage(AppStrings.deleteLocalFolderMsg(activity, pinCount))
+                .setPositiveButton(AppStrings.delete(activity)) { _, _ ->
                     repository.deleteLocalLayer(layer.id)
-                    AppToast.show(activity, "Deleted local folder \"${layer.name}\"")
+                    AppToast.show(activity, AppStrings.deletedLocalFolder(activity, layer.name))
                 }
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(AppStrings.cancel(activity), null)
                 .create(),
             true
         )
@@ -224,7 +224,7 @@ class FolderActionsController(
         safeStartActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, msg)
-        }, "Share Folder"), "No app available to handle this action")
+        }, AppStrings.shareFolderTitle(activity)), AppStrings.noAppAvailable(activity))
     }
 
     fun joinShareCode(rawCode: String) {
@@ -247,16 +247,16 @@ class FolderActionsController(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(10), dp(22), dp(4))
         }
-        val input = DesignSystem.createThemedEditText(activity, p, "Enter 6-character code (e.g. AKR742)").apply {
+        val input = DesignSystem.createThemedEditText(activity, p, AppStrings.joinCodeHint(activity)).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
             imeOptions = EditorInfo.IME_ACTION_DONE
         }
         box.addView(input)
         showThemedDialog(
-            themedDialogBuilder("Join Shared Folder")
+            themedDialogBuilder(AppStrings.joinSharedFolderTitle(activity))
                 .setView(box)
-                .setPositiveButton("Join") { _, _ -> joinShareCode(input.text.toString()) }
-                .setNegativeButton("Cancel", null)
+                .setPositiveButton(AppStrings.joinBtn(activity)) { _, _ -> joinShareCode(input.text.toString()) }
+                .setNegativeButton(AppStrings.cancel(activity), null)
                 .create(),
             false
         )
@@ -622,18 +622,19 @@ class FolderActionsController(
 
     fun confirmUploadLocalToCloud(layer: LayerItem, layerPins: List<PinItem>, layerTracks: List<TrackItem>) {
         if (layer.id in uploadingLayerIds) {
-            AppToast.show(activity, "Already uploading \"${layer.name}\"...")
+            AppToast.show(activity, AppStrings.alreadyUploadingFolder(activity, layer.name))
             return
         }
         val large = layerPins.size > LARGE_CLOUD_FOLDER_PINS
-        val title = if (large) "Large folder: paid Firebase plan needed" else "Upload \"${layer.name}\" to Cloud?"
-        val message = if (large) {
-            "\"${layer.name}\" has ${String.format(Locale.US, "%,d", layerPins.size)} pins. The free Firebase plan allows 20,000 cloud writes " +
-                "a day (each pin is one), and every phone that opens the folder downloads all of its pins. " +
-                "A folder this big needs the paid plan (Blaze) on your Firebase project.\n\n" +
-                "Keep it as a local folder, or upload anyway if your project is on the paid plan."
+        val title = if (large) {
+            AppStrings.largeFolderPlanTitle(activity)
         } else {
-            "Creates a live shared folder with a 6-character code for your teams and replaces the local-only copy."
+            AppStrings.uploadFolderToCloudTitle(activity, layer.name)
+        }
+        val message = if (large) {
+            AppStrings.largeFolderPlanMsg(activity, layer.name, String.format(Locale.US, "%,d", layerPins.size))
+        } else {
+            AppStrings.uploadFolderToCloudMsg(activity)
         }
         val p = currentPalette()
         val box = LinearLayout(activity).apply {
@@ -650,8 +651,8 @@ class FolderActionsController(
             themedDialogBuilder(title)
                 .setMessage(message)
                 .setView(box)
-                .setPositiveButton(if (large) "Upload anyway" else "Upload", null)
-                .setNegativeButton(if (large) "Keep local" else "Cancel", null)
+                .setPositiveButton(if (large) AppStrings.uploadAnywayBtn(activity) else AppStrings.uploadBtn(activity), null)
+                .setNegativeButton(if (large) AppStrings.keepLocalBtn(activity) else AppStrings.cancel(activity), null)
                 .create(),
             false
         )
@@ -671,7 +672,7 @@ class FolderActionsController(
             etPassword.error = null
             dialog.dismiss()
             if (!uploadingLayerIds.add(layer.id)) return
-            AppToast.show(activity, "Uploading \"${layer.name}\" to cloud...")
+            AppToast.show(activity, AppStrings.uploadingToCloud(activity, layer.name))
             val newCloudId = UUID.randomUUID().toString()
             val stamp = DevicePrefs.getDeviceStamp(activity)
             val devId = DevicePrefs.getDeviceId(activity)

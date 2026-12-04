@@ -283,20 +283,20 @@ class MainActivity : AppCompatActivity() {
             AppExecutors.postMain {
                 if (isFinishing || isDestroyed) return@postMain
                 inspect.onFailure { e ->
-                    AppToast.show(this, e.message ?: "Invalid backup file", long = true)
+                    AppToast.show(this, e.message ?: AppStrings.invalidBackupFile(this), long = true)
                 }.onSuccess { info ->
                     val dateStr = if (info.exportedAt > 0L) {
                         java.text.SimpleDateFormat("dd MMM yyyy HH:mm", java.util.Locale.US)
                             .format(java.util.Date(info.exportedAt))
-                    } else "Unknown date"
+                    } else AppStrings.unknownDate(this)
                     val counts = if (info.layerCount >= 0 && info.pinCount >= 0) {
-                        "${info.layerCount} local folders • ${info.pinCount} pins"
-                    } else "Local folders & settings"
+                        AppStrings.backupCountsSummary(this, info.layerCount, info.pinCount)
+                    } else AppStrings.localFoldersAndSettings(this)
                     showThemedDialog(
-                        themedDialogBuilder("Restore TerraSync Backup?")
-                            .setMessage("Backup from $dateStr (v${info.appVersion})\n$counts\n\nThis will replace current local folders and settings.")
-                            .setPositiveButton("Restore") { _, _ ->
-                                AppToast.show(this, "Restoring backup...")
+                        themedDialogBuilder(AppStrings.restoreBackupTitle(this))
+                            .setMessage(AppStrings.restoreBackupMsg(this, dateStr, info.appVersion, counts))
+                            .setPositiveButton(AppStrings.restoreBtn(this)) { _, _ ->
+                                AppToast.show(this, AppStrings.restoringBackup(this))
                                 AppExecutors.batchIoExecutor.execute {
                                     val res = BackupManager.restoreFromUri(applicationContext, uri)
                                     AppExecutors.postMain {
@@ -456,7 +456,7 @@ class MainActivity : AppCompatActivity() {
         }
         LocalFolderStore.onWriteError = { err ->
             AppExecutors.postMain {
-                if (!isFinishing && !isDestroyed) AppToast.show(this, "Local save failed: $err", long = true)
+                if (!isFinishing && !isDestroyed) AppToast.show(this, AppStrings.localSaveFailed(this, err), long = true)
             }
         }
         LocalFolderStore.preloadAsync(applicationContext) {
@@ -2665,7 +2665,7 @@ class MainActivity : AppCompatActivity() {
     internal fun copyToClipboard(label: String, value: String) {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText(label, value))
-        AppToast.show(this, "$label copied")
+        AppToast.show(this, AppStrings.labelCopied(this, label))
     }
 
     private fun collectLayerLatLngs(layerPins: List<PinItem>, layerTracks: List<TrackItem>): List<LatLng> =

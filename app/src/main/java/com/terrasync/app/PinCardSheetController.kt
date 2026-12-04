@@ -126,7 +126,7 @@ class PinCardSheetController(
 
             if (stackedPins.size > 2) {
                 stackRow.addView(MaterialButton(activity).apply {
-                    text = "‹"
+                    text = if (AppStrings.isRtl(activity)) "›" else "‹"
                     textSize = 17f
                     setTypeface(null, Typeface.BOLD)
                     isAllCaps = false
@@ -280,7 +280,7 @@ class PinCardSheetController(
                 newTint = if (starred) null else p.iconMuted,
                 clearTint = starred
             )
-            AppToast.show(activity, if (starred) "Starred" else "Unstarred")
+            AppToast.show(activity, if (starred) AppStrings.starred(activity) else AppStrings.unstarredToast(activity))
         })
         headerRow.addView(DesignSystem.createSheetCloseButton(activity, p) { viewModel.clearSelection(); renderSelectedMarker(); hideInScreenSheet() })
         sheetContent.addView(headerRow)
@@ -298,7 +298,10 @@ class PinCardSheetController(
                 ) {
                     val label = Uri.encode(pin.name)
                     val geoUri = Uri.parse("geo:${pin.lat},${pin.lng}?q=${pin.lat},${pin.lng}($label)")
-                    safeStartActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, geoUri), "Open in"), "No external map app installed")
+                    safeStartActivity(
+                        Intent.createChooser(Intent(Intent.ACTION_VIEW, geoUri), AppStrings.openInChooser(activity)),
+                        AppStrings.noExternalMapApp(activity)
+                    )
                 },
                 SheetActionItem(
                     title = if (localSent) AppStrings.markedAsSent(activity) else AppStrings.markAsSent(activity),
@@ -310,7 +313,10 @@ class PinCardSheetController(
                     syncMeta()
                     updateSentToggleUi()
                     renderMapData()
-                    AppToast.show(activity, if (localSent) "Marked sent (local only)" else "Removed sent mark")
+                    AppToast.show(
+                        activity,
+                        if (localSent) AppStrings.markedSentLocalOnly(activity) else AppStrings.removedSentMark(activity)
+                    )
                     if (localSent && viewModel.hideSentPins) hideInScreenSheet()
                 }
             )
@@ -322,12 +328,12 @@ class PinCardSheetController(
                 ) {
                     showThemedDialog(
                         themedDialogBuilder("${AppStrings.resetToPending(activity)}?")
-                            .setMessage("Clears the current status and note while keeping \"${pin.name}\" on the map.")
+                            .setMessage(AppStrings.resetPinToPendingMsg(activity, pin.name))
                             .setPositiveButton(AppStrings.resetToPending(activity)) { _, _ ->
                                 val updated = repository.resetPinStatus(pin, notifySyncError)
                                 renderSelectedMarker()
                                 showPinCard(updated, animateSwap = true)
-                                AppToast.show(activity, "Status reset to Pending")
+                                AppToast.show(activity, AppStrings.statusResetToPending(activity))
                             }
                             .setNegativeButton(AppStrings.cancel(activity), null)
                             .create(),
@@ -342,12 +348,12 @@ class PinCardSheetController(
                     destructive = true
                 ) {
                     val delMsg = if (LocalFolderStore.isLocalLayerId(pin.layerId)) {
-                        "This removes the pin from this phone."
+                        AppStrings.deletePinLocalMsg(activity)
                     } else {
-                        "This removes the pin for everyone in this folder."
+                        AppStrings.deletePinCloudMsg(activity)
                     }
                     showThemedDialog(
-                        themedDialogBuilder("Delete \"${pin.name}\"?")
+                        themedDialogBuilder(AppStrings.deleteNamedItemTitle(activity, pin.name))
                             .setMessage(delMsg)
                             .setPositiveButton(AppStrings.delete(activity)) { _, _ ->
                                 repository.deletePin(pin, notifySyncError)

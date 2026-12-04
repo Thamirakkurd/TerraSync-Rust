@@ -440,12 +440,12 @@ class SupervisorOpsController(
         }
         btnAddRule.setOnClickListener {
             if (availableColumns.isEmpty()) {
-                AppToast.show(activity, "No filterable columns found")
+                AppToast.show(activity, AppStrings.noFilterableColumns(activity))
                 return@setOnClickListener
             }
             val colArray = availableColumns.toTypedArray()
             showThemedDialog(
-                themedDialogBuilder("Select Column to Filter")
+                themedDialogBuilder(AppStrings.selectColumnToFilter(activity))
                     .setItems(colArray) { _, colIdx ->
                         val chosenCol = colArray[colIdx]
                         val counts = HashMap<String, Int>()
@@ -465,11 +465,11 @@ class SupervisorOpsController(
                             ?.value.orEmpty()
                         val checked = BooleanArray(sortedVals.size) { i -> sortedVals[i] in existingExact }
                         showThemedDialog(
-                            themedDialogBuilder("Filter: $chosenCol")
+                            themedDialogBuilder(AppStrings.filterColumnTitle(activity, chosenCol))
                                 .setMultiChoiceItems(displayLabels, checked) { _, idx, isChecked ->
                                     checked[idx] = isChecked
                                 }
-                                .setPositiveButton("Apply Filter") { _, _ ->
+                                .setPositiveButton(AppStrings.applyFilter(activity)) { _, _ ->
                                     activeRules.removeAll { it.column.equals(chosenCol, ignoreCase = true) }
                                     for (i in sortedVals.indices) {
                                         if (checked[i]) {
@@ -479,18 +479,18 @@ class SupervisorOpsController(
                                     refreshFilterRuleUi()
                                     onRulesChanged?.invoke()
                                 }
-                                .setNeutralButton("Keyword") { _, _ ->
+                                .setNeutralButton(AppStrings.keywordBtn(activity)) { _, _ ->
                                     val etKw = EditText(activity).apply {
-                                        hint = "Type text to match (e.g. AKRE)"
+                                        hint = AppStrings.keywordFilterHint(activity)
                                         setText(existingKw)
                                         setTextColor(p.textPrimary)
                                         setHintTextColor(p.textSecondary)
                                         setPadding(dp(18), dp(14), dp(18), dp(14))
                                     }
                                     showThemedDialog(
-                                        themedDialogBuilder("Keyword Filter • $chosenCol")
+                                        themedDialogBuilder(AppStrings.keywordFilterTitle(activity, chosenCol))
                                             .setView(etKw)
-                                            .setPositiveButton("Apply") { _, _ ->
+                                            .setPositiveButton(AppStrings.applyBtn(activity)) { _, _ ->
                                                 val kw = etKw.text.toString().trim()
                                                 activeRules.removeAll { it.column.equals(chosenCol, ignoreCase = true) }
                                                 if (kw.isNotEmpty()) {
@@ -499,17 +499,17 @@ class SupervisorOpsController(
                                                 refreshFilterRuleUi()
                                                 onRulesChanged?.invoke()
                                             }
-                                            .setNeutralButton("Clear") { _, _ ->
+                                            .setNeutralButton(AppStrings.clearBtn(activity)) { _, _ ->
                                                 activeRules.removeAll { it.column.equals(chosenCol, ignoreCase = true) }
                                                 refreshFilterRuleUi()
                                                 onRulesChanged?.invoke()
                                             }
-                                            .setNegativeButton("Cancel", null)
+                                            .setNegativeButton(AppStrings.cancel(activity), null)
                                             .create(),
                                         false
                                     )
                                 }
-                                .setNegativeButton("Clear") { _, _ ->
+                                .setNegativeButton(AppStrings.clearBtn(activity)) { _, _ ->
                                     activeRules.removeAll { it.column.equals(chosenCol, ignoreCase = true) }
                                     refreshFilterRuleUi()
                                     onRulesChanged?.invoke()
@@ -518,7 +518,7 @@ class SupervisorOpsController(
                             false
                         )
                     }
-                    .setNegativeButton("Cancel", null)
+                    .setNegativeButton(AppStrings.cancel(activity), null)
                     .create(),
                 false
             )

@@ -1133,4 +1133,362 @@ object AppStrings {
         "ئینتەرنێت نینە",
         "لا يوجد اتصال بالإنترنت"
     )
+
+    // Batch 6: Core dialogs, toasts, and services (4-language)
+    fun folderNameHint(ctx: Context) = tr(ctx, "Folder name", "ناوی فۆڵدەر", "ناڤێ فۆلدەری", "اسم المجلد")
+    fun folderNameEmpty(ctx: Context) = tr(
+        ctx,
+        "Folder name cannot be empty",
+        "ناوی فۆڵدەر نابێت بەتاڵ بێت",
+        "ناڤێ فۆلدەری نابیت ڤاڵا بیت",
+        "لا يمكن أن يكون اسم المجلد فارغًا"
+    )
+    fun renamedTo(ctx: Context, name: String) = tr(
+        ctx,
+        "Renamed to \"$name\"",
+        "ناوی گۆڕدرا بۆ \"$name\"",
+        "ناڤ هاتە گوهارتن بو \"$name\"",
+        "تمت إعادة التسمية إلى \"$name\""
+    )
+    fun deleteCloudFolderTitle(ctx: Context, name: String) = tr(
+        ctx,
+        "Delete \"$name\" from Cloud?",
+        "سڕینەوەی \"$name\" لە هەور؟",
+        "ژێبرنا \"$name\" ژ عەوری؟",
+        "حذف \"$name\" من السحابة؟"
+    )
+    fun deleteCloudFolderMsg(ctx: Context, count: Int) = tr(
+        ctx,
+        "This removes all $count pins for the whole team.",
+        "ئەمە هەموو $count نیشانە بۆ هەموو تیمەکە دەسڕێتەوە.",
+        "ئەڤە هەمی $count نیشانان بو هەمی تیمی ژێدبەت.",
+        "سيؤدي هذا إلى حذف جميع النقاط ($count) للفريق بالكامل."
+    )
+    fun deleteCloudBtn(ctx: Context) = tr(ctx, "Delete Cloud", "سڕینەوە لە هەور", "ژێبرن ژ عەوری", "حذف من السحابة")
+    fun deletedFromCloud(ctx: Context, name: String) = tr(
+        ctx,
+        "Deleted \"$name\" from cloud",
+        "\"$name\" لە هەور سڕایەوە",
+        "\"$name\" ژ عەوری هاتە ژێبرن",
+        "تم حذف \"$name\" من السحابة"
+    )
+    fun deleteLocalFolderTitle(ctx: Context, name: String) = tr(
+        ctx,
+        "Delete Local Folder \"$name\"?",
+        "سڕینەوەی فۆڵدەری ناوخۆیی \"$name\"؟",
+        "ژێبرنا فۆلدەرێ ناڤخۆیی \"$name\"؟",
+        "حذف المجلد المحلي \"$name\"؟"
+    )
+    fun deleteLocalFolderMsg(ctx: Context, count: Int) = tr(
+        ctx,
+        "Removes all $count pins stored locally on this phone.",
+        "هەموو $count نیشانە پاشەکەوتکراوەکانی سەر ئەم مۆبایلە دەسڕێتەوە.",
+        "هەمی $count نیشانێن پاشکەفتکری لسەر ڤێ موبایلێ ژێدبەت.",
+        "يحذف جميع النقاط ($count) المحفوظة محليًا على هذا الهاتف."
+    )
+    fun deletedLocalFolder(ctx: Context, name: String) = tr(
+        ctx,
+        "Deleted local folder \"$name\"",
+        "فۆڵدەری ناوخۆیی \"$name\" سڕایەوە",
+        "فۆلدەرێ ناڤخۆیی \"$name\" هاتە ژێبرن",
+        "تم حذف المجلد المحلي \"$name\""
+    )
+    fun shareFolderTitle(ctx: Context) = tr(ctx, "Share Folder", "هاوبەشکردنی فۆڵدەر", "پارڤەکرنا فۆلدەری", "مشاركة المجلد")
+    fun noAppAvailable(ctx: Context) = tr(
+        ctx,
+        "No app available to handle this action",
+        "هیچ ئەپێک نییە بۆ جێبەجێکردنی ئەم کارە",
+        "چو ئەپ نینن بو جێبەجێکرنا ڤی کاری",
+        "لا يوجد تطبيق متاح لتنفيذ هذا الإجراء"
+    )
+    fun joinSharedFolderTitle(ctx: Context) = tr(ctx, "Join Shared Folder", "بەشداربوون لە فۆڵدەری هاوبەش", "پشکداربوون د فۆلدەرێ هەڤپشک دا", "الانضمام إلى مجلد مشترك")
+    fun joinCodeHint(ctx: Context) = tr(
+        ctx,
+        "Enter 6-character code (e.g. AKR742)",
+        "کۆدی ٦ پیتی بنووسە (نموونە: AKR742)",
+        "کۆدێ ٦ پیتی بنڤیسە (نموونە: AKR742)",
+        "أدخل الرمز المكون من 6 أحرف (مثل AKR742)"
+    )
+    fun joinBtn(ctx: Context) = tr(ctx, "Join", "بەشداربوون", "پشکداربوون", "انضمام")
+    fun alreadyUploadingFolder(ctx: Context, name: String) = tr(
+        ctx,
+        "Already uploading \"$name\"...",
+        "ئێستا \"$name\" باردەکرێت...",
+        "نوکە \"$name\" دهێتە بلندکرن...",
+        "جارٍ رفع \"$name\" بالفعل..."
+    )
+    fun largeFolderPlanTitle(ctx: Context) = tr(
+        ctx,
+        "Large folder: paid Firebase plan needed",
+        "فۆڵدەری گەورە: پلانی پارەیی Firebase پێویستە",
+        "فۆلدەرێ مەزن: پلانێ پارەیی یێ Firebase پێدڤی یە",
+        "مجلد كبير: يتطلب خطة Firebase مدفوعة"
+    )
+    fun uploadFolderToCloudTitle(ctx: Context, name: String) = tr(
+        ctx,
+        "Upload \"$name\" to Cloud?",
+        "بارکردنی \"$name\" بۆ هەور؟",
+        "بلندکرنا \"$name\" بو عەوری؟",
+        "رفع \"$name\" إلى السحابة؟"
+    )
+    fun largeFolderPlanMsg(ctx: Context, name: String, formattedCount: String) = tr(
+        ctx,
+        "\"$name\" has $formattedCount pins. The free Firebase plan allows 20,000 cloud writes a day (each pin is one), and every phone that opens the folder downloads all of its pins. A folder this big needs the paid plan (Blaze) on your Firebase project.\n\nKeep it as a local folder, or upload anyway if your project is on the paid plan.",
+        "\"$name\" $formattedCount نیشانەی تێدایە. پلانی خۆڕایی Firebase ڕێگە بە ٢٠,٠٠٠ نووسینی ڕۆژانە دەدات (هەر نیشانەیەک یەکێکە)، و هەر مۆبایلێک فۆڵدەرەکە بکاتەوە هەموو نیشانەکان دادەگرێت. فۆڵدەرێکی ئاوا گەورە پێویستی بە پلانی پارەیی (Blaze) هەیە.\n\nوەک فۆڵدەری ناوخۆیی بیهێڵەرەوە، یان بەهەرحاڵ باری بکە ئەگەر پڕۆژەکەت لەسەر پلانی پارەییە.",
+        "\"$name\" $formattedCount نیشان تێدانە. پلانێ بێ بەرامبەر یێ Firebase ڕێکێ ب ٢٠,٠٠٠ نڤیسینێن ڕۆژانە ددەت (هەر نیشانەک ئێکە)، و هەر موبایلەکا فۆلدەری ڤەکەت هەمی نیشانان دادگریت. فۆلدەرەکێ هوسا مەزن پێدڤی ب پلانێ پارەیی (Blaze) هەیە.\n\nوەک فۆلدەرێ ناڤخۆیی بهێلە، یان بلند بکە ئەگەر پڕۆژێ تە لسەر پلانێ پارەیی بیت.",
+        "يحتوي \"$name\" على $formattedCount نقطة. تسمح خطة Firebase المجانية بـ 20,000 عملية كتابة يوميًا (كل نقطة تُحسب عملية)، وكل هاتف يفتح المجلد ينزّل جميع نقاطه. يحتاج مجلد بهذا الحجم إلى الخطة المدفوعة (Blaze).\n\nأبقه كمجلد محلي، أو ارفعه على أي حال إذا كان مشروعك على الخطة المدفوعة."
+    )
+    fun uploadFolderToCloudMsg(ctx: Context) = tr(
+        ctx,
+        "Creates a live shared folder with a 6-character code for your teams and replaces the local-only copy.",
+        "فۆڵدەرێکی هاوبەشی ڕاستەوخۆ بە کۆدی ٦ پیتی بۆ تیمەکانت دروست دەکات و کۆپییە ناوخۆییەکە دەگۆڕێتەوە.",
+        "فۆلدەرەکێ هەڤپشک یێ ڕاستەوخۆ ب کۆدێ ٦ پیتی بو تیمێن تە دروست دکەت و کۆپییا ناڤخۆیی دگوهۆڕیت.",
+        "ينشئ مجلدًا مشتركًا مباشرًا برمز من 6 أحرف لفرقك ويستبدل النسخة المحلية."
+    )
+    fun uploadAnywayBtn(ctx: Context) = tr(ctx, "Upload anyway", "بەهەرحاڵ باری بکە", "هەر بلند بکە", "الرفع على أي حال")
+    fun keepLocalBtn(ctx: Context) = tr(ctx, "Keep local", "ناوخۆیی بیهێڵەرەوە", "ناڤخۆیی بهێلە", "الإبقاء محليًا")
+    fun uploadBtn(ctx: Context) = tr(ctx, "Upload", "بارکردن", "بلندکرن", "رفع")
+    fun uploadingToCloud(ctx: Context, name: String) = tr(
+        ctx,
+        "Uploading \"$name\" to cloud...",
+        "بارکردنی \"$name\" بۆ هەور...",
+        "بلندکرنا \"$name\" بو عەوری...",
+        "جارٍ رفع \"$name\" إلى السحابة..."
+    )
+
+    // Supervisor column filter dialog
+    fun noFilterableColumns(ctx: Context) = tr(
+        ctx,
+        "No filterable columns found",
+        "هیچ ستوونێکی پاڵاوتن نەدۆزرایەوە",
+        "چو ستوونێن فلتەرکرنێ نەهاتنە دیتن",
+        "لم يتم العثور على أعمدة قابلة للتصفية"
+    )
+    fun selectColumnToFilter(ctx: Context) = tr(
+        ctx,
+        "Select Column to Filter",
+        "ستوونێک بۆ پاڵاوتن هەڵبژێرە",
+        "ستوونەکێ بو فلتەرکرنێ هەلبژێرە",
+        "اختر عمودًا للتصفية"
+    )
+    fun filterColumnTitle(ctx: Context, col: String) = tr(
+        ctx,
+        "Filter: $col",
+        "پاڵاوتن: $col",
+        "فلتەر: $col",
+        "تصفية: $col"
+    )
+    fun keywordBtn(ctx: Context) = tr(ctx, "Keyword", "وشەی کلیل", "پەیڤا کلیل", "كلمة مفتاحية")
+    fun keywordFilterHint(ctx: Context) = tr(
+        ctx,
+        "Type text to match (e.g. AKRE)",
+        "دەق بنووسە بۆ گونجاندن (نموونە: AKRE)",
+        "دەقی بنڤیسە بو گونجاندنێ (نموونە: AKRE)",
+        "اكتب نصًا للمطابقة (مثل AKRE)"
+    )
+    fun keywordFilterTitle(ctx: Context, col: String) = tr(
+        ctx,
+        "Keyword Filter • $col",
+        "پاڵاوتنی وشەی کلیل • $col",
+        "فلتەرێ پەیڤا کلیل • $col",
+        "تصفية بالكلمة المفتاحية • $col"
+    )
+
+    // GPS Location service prompt
+    fun locationOffTitle(ctx: Context) = tr(
+        ctx,
+        "Location is turned off",
+        "شوێنپێهەڵگرتن کوژاوەتەوە",
+        "جهێ GPS یێ ڤەمری یە",
+        "خدمة الموقع متوقفة"
+    )
+    fun locationOffMsg(ctx: Context) = tr(
+        ctx,
+        "Turn on your phone's Location / GPS to find your position, measure speed, and start navigation.",
+        "شوێن / GPSـی مۆبایلەکەت هەڵبکە بۆ دۆزینەوەی شوێنەکەت، پێوانەی خێرایی، و دەستپێکردنی ڕێنمایی.",
+        "جهێ / GPSـێ موبایلا خۆ هەلکە بو دیتنا جهێ خۆ، پیڤانا لەزاتیێ، و دەستپێکرنا ڕێنیشاندانێ.",
+        "شغّل الموقع / GPS في هاتفك لتحديد موقعك وقياس السرعة وبدء الملاحة."
+    )
+    fun turnOnBtn(ctx: Context) = tr(ctx, "Turn On", "هەڵکردن", "هەلکرن", "تشغيل")
+
+    // Sent marks reset & undo
+    fun noSentPinsToReset(ctx: Context) = tr(
+        ctx,
+        "No sent pins to reset",
+        "هیچ نیشانەیەکی نێردراو نییە بۆ ڕێکخستنەوە",
+        "چو نیشانێن هنارتی نینن بو ژ نووی ڤەکرنێ",
+        "لا توجد نقاط مرسلة لإعادة تعيينها"
+    )
+    fun clearedOldSentMarks(ctx: Context) = tr(
+        ctx,
+        "Cleared old sent marks",
+        "نیشانە نێردراوە کۆنەکان پاککرانەوە",
+        "نیشانێن هنارتی یێن کەڤن هاتنە پاقژکرن",
+        "تم مسح علامات الإرسال القديمة"
+    )
+    fun resetSentMarksTitle(ctx: Context) = tr(
+        ctx,
+        "Reset Sent Marks?",
+        "نیشانە نێردراوەکان پاکبکرێنەوە؟",
+        "نیشانێن هنارتی بهێنە پاقژکرن؟",
+        "إعادة تعيين علامات الإرسال؟"
+    )
+    fun resetSentMarksMsg(ctx: Context, count: Int) = tr(
+        ctx,
+        "Clear all $count local sent marks on this phone? All pins remain safely in your folders.",
+        "هەموو $count نیشانەی نێردراوی ناوخۆیی لەم مۆبایلە پاکبکرێنەوە؟ هەموو نیشانەکان بە سەلامەتی لە فۆڵدەرەکانتدا دەمێننەوە.",
+        "هەمی $count نیشانێن هنارتی یێن ناڤخۆیی لسەر ڤێ موبایلێ بهێنە پاقژکرن؟ هەمی نیشان ب سەلامەتی د فۆلدەرێن تە دا دمینن.",
+        "مسح جميع علامات الإرسال المحلية ($count) على هذا الهاتف؟ ستبقى جميع النقاط بأمان في مجلداتك."
+    )
+    fun clearedAllLocalSentMarks(ctx: Context) = tr(
+        ctx,
+        "Cleared all local sent marks",
+        "هەموو نیشانە نێردراوە ناوخۆییەکان پاککرانەوە",
+        "هەمی نیشانێن هنارتی یێن ناڤخۆیی هاتنە پاقژکرن",
+        "تم مسح جميع علامات الإرسال المحلية"
+    )
+    fun undidSentPins(ctx: Context, count: Int) = tr(
+        ctx,
+        "Undid $count sent pin${if (count == 1) "" else "s"}",
+        "پاشگەزبوونەوە لە $count نیشانەی نێردراو",
+        "پاشگەزبوون ژ $count نیشانێن هنارتی",
+        "تم التراجع عن $count نقطة مرسلة"
+    )
+
+    // Pin card actions & dialogs
+    fun openInChooser(ctx: Context) = tr(ctx, "Open in", "کردنەوە لە", "ڤەکرن د", "فتح في")
+    fun noExternalMapApp(ctx: Context) = tr(
+        ctx,
+        "No external map app installed",
+        "هیچ ئەپێکی دەرەکی نەخشە دانەمەزراوە",
+        "چو ئەپێن دەرڤەیی یێن نەخشەی نەهاتینە دامەزراندن",
+        "لا يوجد تطبيق خرائط خارجي مثبّت"
+    )
+    fun markedSentLocalOnly(ctx: Context) = tr(
+        ctx,
+        "Marked sent (local only)",
+        "وەک نێردراو نیشانەکرا (تەنها ناوخۆیی)",
+        "وەک هنارتی هاتە نیشانکرن (بتنێ ناڤخۆیی)",
+        "تم التعليم كمُرسل (محليًا فقط)"
+    )
+    fun removedSentMark(ctx: Context) = tr(
+        ctx,
+        "Removed sent mark",
+        "نیشانەی نێردراو لابرا",
+        "نیشانا هنارتی هاتە لادان",
+        "تمت إزالة علامة الإرسال"
+    )
+    fun resetPinToPendingMsg(ctx: Context, name: String) = tr(
+        ctx,
+        "Clears the current status and note while keeping \"$name\" on the map.",
+        "دۆخ و تێبینیی ئێستا دەسڕێتەوە و \"$name\" لەسەر نەخشەکە دەهێڵێتەوە.",
+        "بارودۆخ و تێبینییا نوکە ژێدبەت و \"$name\" لسەر نەخشەی دهێلیت.",
+        "يمسح الحالة والملاحظة الحالية مع إبقاء \"$name\" على الخريطة."
+    )
+    fun statusResetToPending(ctx: Context) = tr(
+        ctx,
+        "Status reset to Pending",
+        "دۆخ گەڕێندرایەوە بۆ چاوەڕوان",
+        "بارودۆخ هاتە زڤڕاندن بو چاڤەڕێ",
+        "تمت إعادة الحالة إلى قيد الانتظار"
+    )
+    fun deletePinLocalMsg(ctx: Context) = tr(
+        ctx,
+        "This removes the pin from this phone.",
+        "ئەمە نیشانەکە لەم مۆبایلە دەسڕێتەوە.",
+        "ئەڤە نیشانێ ژ ڤێ موبایلێ ژێدبەت.",
+        "سيؤدي هذا إلى حذف النقطة من هذا الهاتف."
+    )
+    fun deletePinCloudMsg(ctx: Context) = tr(
+        ctx,
+        "This removes the pin for everyone in this folder.",
+        "ئەمە نیشانەکە بۆ هەموو کەس لەم فۆڵدەرە دەسڕێتەوە.",
+        "ئەڤە نیشانێ بو هەمی کەسان د ڤی فۆلدەری دا ژێدبەت.",
+        "سيؤدي هذا إلى حذف النقطة للجميع في هذا المجلد."
+    )
+    fun deleteNamedItemTitle(ctx: Context, name: String) = tr(
+        ctx,
+        "Delete \"$name\"?",
+        "سڕینەوەی \"$name\"؟",
+        "ژێبرنا \"$name\"؟",
+        "حذف \"$name\"؟"
+    )
+    fun unstarredToast(ctx: Context) = tr(ctx, "Unstarred", "ئەستێرە لابرا", "ستێرک هاتە لادان", "تمت إزالة التمييز")
+
+    // MainActivity backup & general toasts
+    fun invalidBackupFile(ctx: Context) = tr(
+        ctx,
+        "Invalid backup file",
+        "فایلی پاشەکەوت نادروستە",
+        "فایلێ پاشکەفتێ نەدروستە",
+        "ملف النسخة الاحتياطية غير صالح"
+    )
+    fun unknownDate(ctx: Context) = tr(ctx, "Unknown date", "بەرواری نەناسراو", "مێژوویا نەدیار", "تاريخ غير معروف")
+    fun backupCountsSummary(ctx: Context, layers: Int, pins: Int) = tr(
+        ctx,
+        "$layers local folders • $pins pins",
+        "$layers فۆڵدەری ناوخۆیی • $pins نیشانە",
+        "$layers فۆلدەرێن ناڤخۆیی • $pins نیشان",
+        "$layers مجلد محلي • $pins نقطة"
+    )
+    fun localFoldersAndSettings(ctx: Context) = tr(
+        ctx,
+        "Local folders & settings",
+        "فۆڵدەرە ناوخۆییەکان و ڕێکخستنەکان",
+        "فۆلدەرێن ناڤخۆیی و ڕێکخستن",
+        "المجلدات المحلية والإعدادات"
+    )
+    fun restoreBackupTitle(ctx: Context) = tr(
+        ctx,
+        "Restore TerraSync Backup?",
+        "گەڕاندنەوەی پاشەکەوتی TerraSync؟",
+        "زڤڕاندنا پاشکەفتێ TerraSync؟",
+        "استعادة نسخة TerraSync الاحتياطية؟"
+    )
+    fun restoreBackupMsg(ctx: Context, dateStr: String, appVersion: String, counts: String) = tr(
+        ctx,
+        "Backup from $dateStr (v$appVersion)\n$counts\n\nThis will replace current local folders and settings.",
+        "پاشەکەوت لە $dateStr (v$appVersion)\n$counts\n\nئەمە فۆڵدەرە ناوخۆییەکان و ڕێکخستنەکانی ئێستا دەگۆڕێتەوە.",
+        "پاشکەفت ژ $dateStr (v$appVersion)\n$counts\n\nئەڤە فۆلدەرێن ناڤخۆیی و ڕێکخستنێن نوکە دگوهۆڕیت.",
+        "نسخة احتياطية بتاريخ $dateStr (v$appVersion)\n$counts\n\nسيؤدي هذا إلى استبدال المجلدات المحلية والإعدادات الحالية."
+    )
+    fun restoreBtn(ctx: Context) = tr(ctx, "Restore", "گەڕاندنەوە", "زڤڕاندن", "استعادة")
+    fun restoringBackup(ctx: Context) = tr(
+        ctx,
+        "Restoring backup...",
+        "گەڕاندنەوەی پاشەکەوت...",
+        "زڤڕاندنا پاشکەفتێ...",
+        "جارٍ استعادة النسخة الاحتياطية..."
+    )
+    fun localSaveFailed(ctx: Context, err: String) = tr(
+        ctx,
+        "Local save failed: $err",
+        "پاشەکەوتی ناوخۆیی سەرکەوتوو نەبوو: $err",
+        "پاشکەفتکرنا ناڤخۆیی سەرنەکەفت: $err",
+        "فشل الحفظ المحلي: $err"
+    )
+    fun labelCopied(ctx: Context, label: String) = tr(
+        ctx,
+        "$label copied",
+        "$label کۆپیکرا",
+        "$label هاتە کۆپیکرن",
+        "تم نسخ $label"
+    )
+
+    // Navigation foreground service
+    fun navServiceTitle(ctx: Context) = tr(
+        ctx,
+        "TerraSync Navigation",
+        "ڕێنمایی TerraSync",
+        "ڕێنیشاندانا TerraSync",
+        "ملاحة TerraSync"
+    )
+    fun navServiceBody(ctx: Context) = tr(
+        ctx,
+        "Turn-by-turn guidance active",
+        "ڕێنمایی هەنگاو بە هەنگاو چالاکە",
+        "ڕێنیشاندانا پێنگاڤ ب پێنگاڤ چالاکە",
+        "التوجيه خطوة بخطوة نشط"
+    )
+    fun stopBtn(ctx: Context) = tr(ctx, "Stop", "وەستاندن", "ڕاوەستاندن", "إيقاف")
 }
