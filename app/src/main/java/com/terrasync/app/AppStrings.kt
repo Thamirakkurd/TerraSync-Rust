@@ -1278,20 +1278,12 @@ object AppStrings {
         "فلتەر: $col",
         "تصفية: $col"
     )
-    fun keywordBtn(ctx: Context) = tr(ctx, "Keyword", "وشەی کلیل", "پەیڤا کلیل", "كلمة مفتاحية")
     fun keywordFilterHint(ctx: Context) = tr(
         ctx,
         "Type text to match (e.g. AKRE)",
         "دەق بنووسە بۆ گونجاندن (نموونە: AKRE)",
         "دەقی بنڤیسە بو گونجاندنێ (نموونە: AKRE)",
         "اكتب نصًا للمطابقة (مثل AKRE)"
-    )
-    fun keywordFilterTitle(ctx: Context, col: String) = tr(
-        ctx,
-        "Keyword Filter • $col",
-        "پاڵاوتنی وشەی کلیل • $col",
-        "فلتەرێ پەیڤا کلیل • $col",
-        "تصفية بالكلمة المفتاحية • $col"
     )
 
     // GPS Location service prompt
