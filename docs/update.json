@@ -1,1 +1,7 @@
-{"versionCode":0,"versionName":"","apkUrl":"","notes":""}
+{
+  "versionCode": 4150699,
+  "versionName": "4.15.6",
+  "apkUrl": "https://github.com/Thamirakkurd/TerraSync-Rust/releases/download/v4.15.6/TerraSync-Rust-v4.15.6.apk",
+  "sha256": "ad5f0a32578e69eacea5460951f783251e600362886a4bee502a0bc50f487faf",
+  "notes": "Stability & cloud sync fixes, automatic shift-end live location shutoff with after-hours timer, faster folder list & battery optimizations, full 4-language/RTL polish, Sync Queue sheet, Next Nearest pending pin jump, and Daily Progress summary."
+}
