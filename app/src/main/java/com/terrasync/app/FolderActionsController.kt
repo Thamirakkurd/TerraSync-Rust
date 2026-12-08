@@ -32,7 +32,7 @@ import java.util.UUID
  */
 /** Above this many pins, uploading a folder to the cloud warns that the paid Firebase plan is needed. */
 private const val LARGE_CLOUD_FOLDER_PINS = 3_000
-private const val CLOUD_UPLOAD_PASSWORD_SHA256 = "0f5a7b989159e79e3333344d3ef5037c725bafc95050644bc476af9a033c1b6b"
+private const val CLOUD_UPLOAD_PASSWORD_SHA256 = "38e4560a01d034d65a8f88de2b1ce9c62bb9101fbab71061f3745af1db98ea27"
 
 class FolderActionsController(
     private val activity: AppCompatActivity,
