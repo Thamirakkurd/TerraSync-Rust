@@ -103,6 +103,7 @@ object DevicePrefs {
     private const val KEY_LOCAL_SENT_PINS = "local_sent_pin_ids"
     private const val KEY_HIDE_SENT_PINS = "hide_sent_pins"
     private const val KEY_SELECTED_TEAM_FILTER = "selected_team_filter"
+    private const val KEY_FOLDER_COLUMN_FILTER = "folder_column_filter"
     private const val KEY_PINNED_LAYERS = "pinned_layer_ids"
     private const val KEY_CACHED_LAYER_NAMES = "cached_layer_names"
     private const val KEY_THEME_MODE = "ui_theme_mode"
@@ -457,6 +458,32 @@ object DevicePrefs {
     fun getSelectedTeamFilter(ctx: Context): String = prefs(ctx).getString(KEY_SELECTED_TEAM_FILTER, "") ?: ""
     fun setSelectedTeamFilter(ctx: Context, team: String) =
         prefs(ctx).edit().putString(KEY_SELECTED_TEAM_FILTER, team.trim()).apply()
+
+    fun getFolderColumnFilter(ctx: Context): FolderColumnFilter? {
+        val raw = prefs(ctx).getString(KEY_FOLDER_COLUMN_FILTER, null) ?: return null
+        return runCatching {
+            val o = org.json.JSONObject(raw)
+            val arr = o.getJSONArray("values")
+            val values = LinkedHashSet<String>()
+            for (i in 0 until arr.length()) values.add(arr.getString(i))
+            val layerId = o.getString("layerId")
+            val column = o.getString("column")
+            if (layerId.isBlank() || column.isBlank() || values.isEmpty()) null
+            else FolderColumnFilter(layerId, column, values)
+        }.getOrNull()
+    }
+
+    fun setFolderColumnFilter(ctx: Context, filter: FolderColumnFilter?) {
+        if (filter == null) {
+            prefs(ctx).edit().remove(KEY_FOLDER_COLUMN_FILTER).apply()
+            return
+        }
+        val o = org.json.JSONObject()
+            .put("layerId", filter.layerId)
+            .put("column", filter.column)
+            .put("values", org.json.JSONArray(filter.values.toList()))
+        prefs(ctx).edit().putString(KEY_FOLDER_COLUMN_FILTER, o.toString()).apply()
+    }
 
     fun getPinnedLayerIds(ctx: Context): Set<String> {
         return prefs(ctx).getStringSet(KEY_PINNED_LAYERS, emptySet())?.toSet() ?: emptySet()

@@ -60,7 +60,7 @@ class PlaceAndPinDialogController(
 ) {
 
     companion object {
-        private val ISSUE_PRESETS = listOf(
+        internal val ISSUE_PRESETS = listOf(
             "Customer Refused / No Access",
             "Need Electricity",
             "Wrong Location / Coordinates",

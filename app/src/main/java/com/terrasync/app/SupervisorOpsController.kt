@@ -232,68 +232,9 @@ class SupervisorOpsController(
 
         data class ColumnFilterRule(val column: String, val value: String, val isKeyword: Boolean = false)
         val activeRules = mutableListOf<ColumnFilterRule>()
-        var useOrLogic = false
+        var useOrLogic = true // OR (any rule) by default; the switch still offers AND
 
-        val htmlRowRegex = Regex("""<tr\b[^>]*>\s*<t[dh]\b[^>]*>(.*?)</t[dh]>\s*<t[dh]\b[^>]*>(.*?)</t[dh]>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-        val htmlTagRegex = Regex("""<[^>]+>""")
-        val htmlBrRegex = Regex("""<(?:br\s*/?|/p|/div|/li|/tr)>""", RegexOption.IGNORE_CASE)
-        val zoneTokenRegex = Regex("""\bZone[\s:_\-]*([A-Za-z0-9]+(?:\s+\d+)?)(?=\s*[-,|/]|$)""", RegexOption.IGNORE_CASE)
-
-        fun cleanHtmlCell(raw: String): String =
-            raw.replace(htmlTagRegex, " ")
-                .replace("&amp;", "&")
-                .replace("&lt;", "<")
-                .replace("&gt;", ">")
-                .replace("&nbsp;", " ")
-                .replace(Regex("""\s+"""), " ")
-                .trim()
-
-        fun extractPinColumns(pin: PinItem): Map<String, String> {
-            val map = LinkedHashMap<String, String>()
-            map["Folder"] = pin.folderPath.trim().ifBlank { "(Empty)" }
-            map["Status"] = PinStatus.fromRaw(pin.status).label
-            map["Assigned Team"] = pin.assignedTeam.trim().ifBlank { "(Empty)" }
-
-            if (pin.description.isNotBlank()) {
-                val desc = pin.description
-                if (desc.contains("<td", ignoreCase = true) || desc.contains("<th", ignoreCase = true)) {
-                    for (m in htmlRowRegex.findAll(desc)) {
-                        val k = cleanHtmlCell(m.groupValues[1]).trimEnd(':', '=').trim()
-                        val v = cleanHtmlCell(m.groupValues[2])
-                        if (k.isNotEmpty() && k.length <= 40 && !k.startsWith("http", ignoreCase = true)) {
-                            map[k] = v.ifBlank { "(Empty)" }
-                        }
-                    }
-                }
-                val plain = desc
-                    .replace(htmlBrRegex, "\n")
-                    .replace(htmlTagRegex, " ")
-                    .replace("&amp;", "&")
-                    .replace("&lt;", "<")
-                    .replace("&gt;", ">")
-                    .replace("&nbsp;", " ")
-                for (rawLine in plain.lines()) {
-                    val line = rawLine.trim()
-                    val sepIdx = line.indexOf(':').takeIf { it in 1..40 }
-                        ?: line.indexOf('=').takeIf { it in 1..40 }
-                        ?: continue
-                    val k = line.substring(0, sepIdx).trim()
-                    val v = line.substring(sepIdx + 1).trim()
-                    if (k.isNotEmpty() && !k.startsWith("http", ignoreCase = true) && !map.containsKey(k)) {
-                        map[k] = v.ifBlank { "(Empty)" }
-                    }
-                }
-            }
-
-            if (!map.keys.any { it.equals("Zone", ignoreCase = true) }) {
-                val zMatch = zoneTokenRegex.find(pin.name) ?: zoneTokenRegex.find(pin.folderPath)
-                if (zMatch != null) {
-                    val zv = zMatch.groupValues[1].trim()
-                    if (zv.isNotEmpty()) map["Zone"] = zv
-                }
-            }
-            return map
-        }
+        fun extractPinColumns(pin: PinItem): Map<String, String> = PinColumns.extract(pin)
 
         val pinColumnCache = HashMap<String, Map<String, String>>(validPins.size)
         val discoveredColumns = LinkedHashSet<String>()

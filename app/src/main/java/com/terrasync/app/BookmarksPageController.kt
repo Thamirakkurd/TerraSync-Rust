@@ -93,6 +93,7 @@ class BookmarksPageController(
     private val popSubPage: (() -> View) -> Unit,
     private val closeFullPage: () -> Unit,
     private val setLiveBookmarksRefresh: ((() -> Unit)?) -> Unit,
+    private val setPageBackHandler: ((() -> Boolean)?) -> Unit,
     private val setActivePageCleanup: ((() -> Unit)?) -> Unit,
     private val launchKmlPicker: () -> Unit,
     private val openPinsListPage: (String, List<PinItem>, LayerItem?) -> View,
@@ -126,6 +127,16 @@ class BookmarksPageController(
         var syncSelectionChrome: () -> Unit = {}
         var renderFoldersRef: (String) -> Unit = {}
         var currentSearchQuery: () -> String = { "" }
+        /** Leaves select mode (back arrow or back gesture); false when not selecting. */
+        fun exitSelectionMode(): Boolean {
+            if (!isSelectionMode) return false
+            isSelectionMode = false
+            selectedFolderIds.clear()
+            syncSelectionChrome()
+            renderFoldersRef(currentSearchQuery())
+            return true
+        }
+        setPageBackHandler { exitSelectionMode() }
 
         val appBar = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -140,14 +151,7 @@ class BookmarksPageController(
             UiAnimations.applyRowRipple(activity, this, night)
             UiAnimations.attachSnappyPress(this)
             setOnClickListener {
-                if (isSelectionMode) {
-                    isSelectionMode = false
-                    selectedFolderIds.clear()
-                    syncSelectionChrome()
-                    renderFoldersRef(currentSearchQuery())
-                } else {
-                    closeFullPage()
-                }
+                if (!exitSelectionMode()) closeFullPage()
             }
         })
         appBar.addView(TextView(activity).apply {
@@ -696,6 +700,20 @@ class BookmarksPageController(
                         zoomToKmlBounds(collectLayerLatLngs(freshPins, freshTracks), layer.id)
                     })
                     listCol.addView(row1)
+                    val mapFilterNow = viewModel.folderColumnFilter?.takeIf { it.layerId == layer.id }
+                    listCol.addView(LinearLayout(activity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = dp(8) }
+                        val label = if (mapFilterNow != null) {
+                            AppStrings.filterOnMapActive(activity, mapFilterNow.column, mapFilterNow.values.size)
+                        } else AppStrings.filterOnMap(activity)
+                        addView(buildExportPill(label, R.drawable.ic_filter, addEndGap = false) {
+                            onOpenFolderMapFilter?.invoke(layer)
+                        })
+                    })
 
                     // 3. Supervisor Tools section (distinct icons, compact 50dp tiles)
                     addSectionLabel(AppStrings.supervisorToolsLabel(activity), topDp = 12)
@@ -1690,6 +1708,7 @@ class BookmarksPageController(
 
     var onOptimizeFolderRoute: ((LayerItem, List<PinItem>) -> Unit)? = null
     var onSplitFolderTeams: ((LayerItem, List<PinItem>) -> Unit)? = null
+    var onOpenFolderMapFilter: ((LayerItem) -> Unit)? = null
     /** Live team positions (crew sharing switch and the owner's team page). */
     var teamLive: TeamLiveController? = null
 }

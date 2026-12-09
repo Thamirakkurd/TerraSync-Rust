@@ -41,6 +41,34 @@ class MapViewModel : ViewModel() {
     var hideSentPins: Boolean = false
     var selectedTeamFilter: String = ""
 
+    /** One folder's column filter (Filter on map); null when off. */
+    var folderColumnFilter: FolderColumnFilter? = null
+        set(value) {
+            field = value
+            folderFilterCacheVersion = -1L
+        }
+    private val folderFilterValues = PinColumns.ValueCache()
+    private var folderFilterCacheVersion = -1L
+    private var folderFilterCacheFor: FolderColumnFilter? = null
+    private var folderFilterExcluded: Set<String> = emptySet()
+
+    /** Pins of the filtered folder that match none of the chosen values (hidden on the map). */
+    fun folderFilterExcludedIds(): Set<String> {
+        val f = folderColumnFilter ?: return emptySet()
+        val snap = folderSnapshot
+        if (folderFilterCacheVersion == snap.dataVersion && folderFilterCacheFor == f) return folderFilterExcluded
+        val wanted = f.values.mapTo(HashSet()) { it.trim().lowercase() }
+        val out = HashSet<String>()
+        for (pin in snap.pinsByLayerId[f.layerId].orEmpty()) {
+            val v = folderFilterValues.valueOf(pin, f.column).trim().ifBlank { PinColumns.EMPTY }.lowercase()
+            if (v !in wanted) out.add(pin.id)
+        }
+        folderFilterExcluded = out
+        folderFilterCacheFor = f
+        folderFilterCacheVersion = snap.dataVersion
+        return out
+    }
+
     var selectedPinId: String? = null
     var selectedStackedPinIds: List<String> = emptyList()
     var selectedStackedIndex: Int = 0
@@ -130,6 +158,7 @@ class MapViewModel : ViewModel() {
         visibleStatuses.addAll(ALL_STATUSES)
         hideSentPins = false
         selectedTeamFilter = ""
+        folderColumnFilter = null
     }
 
     fun setRouteOrigin(lat: Double, lng: Double, label: String) {

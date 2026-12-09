@@ -58,6 +58,7 @@ class PinsListController(
     private val getCurrentLocation: () -> Location?,
     private val isActivityAlive: () -> Boolean,
     private val getPageBackStack: () -> MutableList<() -> Unit>,
+    private val setPageBackHandler: ((() -> Boolean)?) -> Unit,
     private val makePageFrame: (String, () -> Unit, View?, Boolean) -> Pair<LinearLayout, LinearLayout>,
     private val pushSubPage: (() -> Unit, () -> View) -> Unit,
     private val popSubPage: (() -> View) -> Unit,
@@ -144,15 +145,28 @@ class PinsListController(
             }
         })
 
+        var selectionMode = false
+        val selectedPinIds = linkedSetOf<String>()
+        var renderRowsRef: () -> Unit = {}
+        /** Leaves select mode (back arrow or back gesture); false when not selecting. */
+        fun exitSelectionMode(): Boolean {
+            if (!selectionMode) return false
+            selectionMode = false
+            selectedPinIds.clear()
+            renderRowsRef()
+            return true
+        }
+        setPageBackHandler { exitSelectionMode() }
+
         val (outer, body) = makePageFrame(title, {
-            val stack = getPageBackStack()
-            if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex).invoke() else closeFullPage()
+            if (!exitSelectionMode()) {
+                val stack = getPageBackStack()
+                if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex).invoke() else closeFullPage()
+            }
         }, topActions, false)
 
         var sortNearest = getCurrentLocation() != null
         var filterKey = "all"
-        var selectionMode = false
-        val selectedPinIds = linkedSetOf<String>()
         val canDeletePins = layer == null || repository.isLayerOwner(layer)
 
         fun findDuplicateExtraIds(list: List<PinItem>): Set<String> =
@@ -720,6 +734,7 @@ class PinsListController(
             }
         }
 
+        renderRowsRef = { renderPinRows() }
         btnSelectMode.setOnClickListener {
             selectionMode = !selectionMode
             if (!selectionMode) selectedPinIds.clear()

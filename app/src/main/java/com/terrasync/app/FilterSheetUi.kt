@@ -164,7 +164,8 @@ internal fun MainActivity.showMultiStatusFilterDialog() {
             chipTv.setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
         }
         btnResetFilter.visibility =
-            if (!visibleStatuses.containsAll(MainActivity.ALL_STATUSES) || hideSentPins || selectedTeamFilter.isNotBlank()) View.VISIBLE else View.GONE
+            if (!visibleStatuses.containsAll(MainActivity.ALL_STATUSES) || hideSentPins || selectedTeamFilter.isNotBlank() ||
+                folderColumnFilter != null) View.VISIBLE else View.GONE
         updatingUi = false
     }
 
@@ -357,6 +358,8 @@ internal fun MainActivity.showMultiStatusFilterDialog() {
         visibleStatuses.addAll(MainActivity.ALL_STATUSES)
         hideSentPins = false
         selectedTeamFilter = ""
+        folderColumnFilter = null
+        DevicePrefs.setFolderColumnFilter(this, null)
         applyFilterChanges()
     }
 

@@ -768,4 +768,31 @@ class TerraSyncCoreStressTest {
             assertTrue("Rust core did not load in the tests", RustCoreBridge.isAvailable())
         }
     }
+
+    @Test
+    fun testFolderColumnFilterUsesOrAcrossValues() {
+        fun row(k: String, v: String) = "<tr><td>$k</td><td>$v</td></tr>"
+        val pins = listOf(
+            PinItem(id = "a", layerId = "L1", name = "A", description = "<table>${row("Zone", "ZONEDUHOK 3")}</table>"),
+            PinItem(id = "b", layerId = "L1", name = "B", description = "<table>${row("Zone", "ZONEDUHOK 11")}</table>"),
+            PinItem(id = "c", layerId = "L1", name = "C", description = "<table>${row("Zone", "ZONEDUHOK 7")}</table>"),
+            PinItem(id = "d", layerId = "L1", name = "D", description = ""),
+            PinItem(id = "e", layerId = "L2", name = "E", description = "<table>${row("Zone", "ZONEDUHOK 7")}</table>")
+        )
+        assertEquals("ZONEDUHOK 3", PinColumns.extract(pins[0])["Zone"])
+        assertTrue(PinColumns.matchesAny("zoneduhok 11", setOf("ZONEDUHOK 11")))
+        assertTrue(PinColumns.matchesAny("", setOf(PinColumns.EMPTY)))
+
+        val vm = MapViewModel()
+        vm.updateFolderSnapshot(
+            buildFolderIndexSnapshot(listOf(LayerItem(id = "L1", name = "One"), LayerItem(id = "L2", name = "Two")), pins, emptyList(), 1L, false)
+        )
+        assertTrue(vm.folderFilterExcludedIds().isEmpty())
+        vm.folderColumnFilter = FolderColumnFilter("L1", "Zone", setOf("ZONEDUHOK 3", "zoneduhok 11"))
+        // OR: a and b stay; c (other value) and d (no zone) hide; folder L2 is not touched.
+        assertEquals(setOf("c", "d"), vm.folderFilterExcludedIds())
+        vm.resetFilters()
+        assertNull(vm.folderColumnFilter)
+        assertTrue(vm.folderFilterExcludedIds().isEmpty())
+    }
 }

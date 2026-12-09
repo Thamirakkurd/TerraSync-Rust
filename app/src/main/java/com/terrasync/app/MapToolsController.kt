@@ -34,6 +34,7 @@ class MapToolsController(
     private val btnLassoModeToggle: TextView,
     private val btnLassoMarkSent: TextView,
     private val btnLassoDispatch: TextView? = null,
+    private val btnLassoStatus: TextView? = null,
     private val btnLassoRedraw: TextView,
     private val btnLassoUndo: TextView,
     private val btnLassoReset: TextView,
@@ -103,6 +104,7 @@ class MapToolsController(
         val hiddenLayerIds = DevicePrefs.getHiddenLayerIds(activity)
         val sentIds = if (viewModel.hideSentPins) DevicePrefs.getLocalSentPinIds(activity) else emptySet()
         val teamFilter = viewModel.selectedTeamFilter.trim()
+        val folderExcluded = viewModel.folderFilterExcludedIds()
 
         val anchor: Pair<Double, Double> = gpsController.currentLocation?.let { it.latitude to it.longitude }
             ?: getBackend()?.getCenterLatLng()
@@ -118,6 +120,7 @@ class MapToolsController(
             if (pin.layerId in hiddenLayerIds) continue
             if (PinStatus.fromRaw(pin.status) != PinStatus.PENDING) continue
             if (pin.id in sentIds) continue
+            if (pin.id in folderExcluded) continue
             if (teamFilter.isNotEmpty() && !pin.assignedTeam.equals(teamFilter, ignoreCase = true)) continue
             if (!pin.lat.isFinite() || !pin.lng.isFinite()) continue
             val d = RoutingEngine.haversineMeters(anchor.first, anchor.second, pin.lat, pin.lng)
@@ -161,7 +164,8 @@ class MapToolsController(
     fun updateSentToggleUi() {
         val p = currentPalette()
         val hasStatusFilter = !viewModel.visibleStatuses.containsAll(MapViewModel.ALL_STATUSES)
-        val hasTeamFilter = viewModel.selectedTeamFilter.isNotBlank()
+        val folderFilter = viewModel.folderColumnFilter
+        val hasTeamFilter = viewModel.selectedTeamFilter.isNotBlank() || folderFilter != null
         val hasAnyFilter = hasStatusFilter || viewModel.hideSentPins || hasTeamFilter
         if (!hasAnyFilter) {
             lastSentTogglePillText = ""
@@ -180,8 +184,13 @@ class MapToolsController(
             }
         }
         if (viewModel.hideSentPins) parts.add("Unsent")
-        if (hasTeamFilter) {
+        if (viewModel.selectedTeamFilter.isNotBlank()) {
             parts.add(if (viewModel.selectedTeamFilter == TEAM_FILTER_UNASSIGNED) "Unassigned" else viewModel.selectedTeamFilter)
+        }
+        if (folderFilter != null) {
+            val first = folderFilter.values.firstOrNull().orEmpty().take(18)
+            val more = folderFilter.values.size - 1
+            parts.add(if (more > 0) "$first +$more" else first)
         }
         val pillColor = when {
             viewModel.visibleStatuses == setOf("pending") && !viewModel.hideSentPins && !hasTeamFilter -> Color.parseColor(PinStatus.PENDING.colorHex)
@@ -260,11 +269,13 @@ class MapToolsController(
         val hiddenLayerIds = DevicePrefs.getHiddenLayerIds(activity)
         val sentIds = if (viewModel.hideSentPins) DevicePrefs.getLocalSentPinIds(activity) else emptySet()
         val teamFilter = viewModel.selectedTeamFilter
-        val excludedIds = if (teamFilter.isBlank()) {
+        val folderExcluded = viewModel.folderFilterExcludedIds()
+        val excludedIds = if (teamFilter.isBlank() && folderExcluded.isEmpty()) {
             sentIds
         } else {
             val ex = HashSet<String>(sentIds.size + snap.pins.size / 2)
             ex.addAll(sentIds)
+            ex.addAll(folderExcluded)
             for (p in snap.pins) {
                 if (!p.matchesTeamFilter(teamFilter)) ex.add(p.id)
             }
@@ -392,6 +403,7 @@ class MapToolsController(
         btnLassoUndo.text = AppStrings.lassoUndo(activity)
         btnLassoReset.text = AppStrings.lassoReset(activity)
         btnLassoDispatch?.text = AppStrings.lassoTeams(activity)
+        btnLassoStatus?.text = AppStrings.statusBtn(activity)
         if (viewModel.lassoMoveMapMode) {
             btnLassoModeToggle.text = AppStrings.lassoDraw(activity)
             btnLassoModeToggle.setTextColor(Color.WHITE)
@@ -401,6 +413,7 @@ class MapToolsController(
             btnLassoMarkSent.text = AppStrings.lassoMarkSent(activity)
             btnLassoMarkSent.alpha = 0.45f
             btnLassoDispatch?.alpha = 0.45f
+            btnLassoStatus?.alpha = 0.45f
             btnLassoRedraw.alpha = 0.45f
         } else {
             btnLassoModeToggle.text = AppStrings.lassoMoveMap(activity)
@@ -413,6 +426,7 @@ class MapToolsController(
                 btnLassoMarkSent.text = AppStrings.lassoSentCount(activity, sel)
                 btnLassoMarkSent.alpha = 1f
                 btnLassoDispatch?.alpha = 1f
+                btnLassoStatus?.alpha = 1f
                 btnLassoRedraw.alpha = 1f
             } else {
                 tvLassoTitle.text = AppStrings.lassoDrawTitle(activity)
@@ -420,6 +434,7 @@ class MapToolsController(
                 btnLassoMarkSent.text = AppStrings.lassoMarkSent(activity)
                 btnLassoMarkSent.alpha = 0.45f
                 btnLassoDispatch?.alpha = if (hasAnyInside) 1f else 0.45f
+                btnLassoStatus?.alpha = if (hasAnyInside) 1f else 0.45f
                 btnLassoRedraw.alpha = 0.45f
             }
         }
@@ -589,11 +604,13 @@ class MapToolsController(
         val hiddenLayerIds = DevicePrefs.getHiddenLayerIds(activity)
         val sentIds = if (viewModel.hideSentPins) DevicePrefs.getLocalSentPinIds(activity) else emptySet()
         val teamFilter = viewModel.selectedTeamFilter
-        val excludedIds = if (teamFilter.isBlank()) {
+        val folderExcluded = viewModel.folderFilterExcludedIds()
+        val excludedIds = if (teamFilter.isBlank() && folderExcluded.isEmpty()) {
             sentIds
         } else {
             val ex = HashSet<String>(sentIds.size + 64)
             ex.addAll(sentIds)
+            ex.addAll(folderExcluded)
             for (p in viewModel.folderSnapshot.pins) {
                 if (!p.matchesTeamFilter(teamFilter)) ex.add(p.id)
             }
@@ -759,6 +776,14 @@ class MapToolsController(
             updateSentToggleUi()
             changed = true
             AppToast.show(activity, "Showing all pins to display sent pin")
+        }
+        if (pin.id in viewModel.folderFilterExcludedIds()) {
+            viewModel.folderColumnFilter = null
+            DevicePrefs.setFolderColumnFilter(activity, null)
+            updateSentToggleUi()
+            updateFilterIconTint()
+            changed = true
+            AppToast.show(activity, AppStrings.folderFilterClearedToShowPin(activity))
         }
         if (viewModel.selectedTeamFilter.isNotBlank() && !pin.matchesTeamFilter(viewModel.selectedTeamFilter)) {
             viewModel.selectedTeamFilter = ""
@@ -965,6 +990,106 @@ class MapToolsController(
     var onOptimizeLassoRoute: ((List<PinItem>) -> Unit)? = null
     var onDispatchLassoTeams: ((List<PinItem>) -> Unit)? = null
     var onClearLassoTeams: ((List<PinItem>) -> Unit)? = null
+    var onLassoSetStatus: ((List<PinItem>, String, String) -> Unit)? = null
+    var onRestorePinSnapshots: ((List<PinItem>) -> Unit)? = null
+
+    /** Status for every circled pin (sent ones included): Done, Issue (reason asked once) or Pending. */
+    fun showLassoStatusActions() {
+        val ids = lastLassoAllInsideIds.ifEmpty { viewModel.lassoPendingPinIds }
+        if (ids.isEmpty()) {
+            AppToast.show(activity, AppStrings.lassoDrawFirst(activity))
+            return
+        }
+        val byId = viewModel.folderSnapshot.pinById
+        val selected = ids.mapNotNull { byId[it] }
+        if (selected.isEmpty()) return
+        val p = currentPalette()
+        DesignSystem.showActionBottomSheet(
+            ctx = activity,
+            palette = p,
+            title = AppStrings.updateSelected(activity, selected.size),
+            subtitle = AppStrings.setStatusSelected(activity),
+            actions = listOf(
+                SheetActionItem(AppStrings.markDone(activity), R.drawable.ic_check, tintOverride = p.green) {
+                    applyLassoStatus(selected, "done", "")
+                },
+                SheetActionItem(AppStrings.markIssue(activity), R.drawable.ic_info, tintOverride = DesignSystem.statusColor(p, PinStatus.ISSUE)) {
+                    pickLassoIssueReason { reason -> applyLassoStatus(selected, "issue", reason) }
+                },
+                SheetActionItem(AppStrings.markPending(activity), R.drawable.ic_location_pin_glyph, tintOverride = DesignSystem.statusColor(p, PinStatus.PENDING)) {
+                    applyLassoStatus(selected, "pending", "")
+                }
+            )
+        )
+    }
+
+    private fun pickLassoIssueReason(onPicked: (String) -> Unit) {
+        val presets = PlaceAndPinDialogController.ISSUE_PRESETS
+        val labels = (presets.map { AppStrings.presetLabel(activity, it) } + AppStrings.otherNoteOption(activity)).toTypedArray()
+        showThemedDialog(
+            themedDialogBuilder(AppStrings.reportFieldIssue(activity))
+                .setItems(labels) { _, which ->
+                    if (which < presets.size) {
+                        onPicked(presets[which])
+                    } else {
+                        askLassoCustomIssue(onPicked)
+                    }
+                }
+                .setNegativeButton(AppStrings.cancel(activity), null)
+                .create(),
+            false
+        )
+    }
+
+    private fun askLassoCustomIssue(onPicked: (String) -> Unit) {
+        val p = currentPalette()
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(8), dp(22), dp(4))
+        }
+        val et = DesignSystem.createThemedEditText(activity, p, AppStrings.customIssueHint(activity))
+        box.addView(et)
+        val dlg = showThemedDialog(
+            themedDialogBuilder(AppStrings.reportFieldIssue(activity))
+                .setView(box)
+                .setPositiveButton(AppStrings.saveIssue(activity), null)
+                .setNegativeButton(AppStrings.cancel(activity), null)
+                .create(),
+            false
+        )
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+            val text = et.text?.toString()?.trim().orEmpty()
+            if (text.isBlank()) {
+                AppToast.show(activity, AppStrings.enterIssuePrompt(activity))
+                return@setOnClickListener
+            }
+            dlg.dismiss()
+            onPicked(text)
+        }
+    }
+
+    private fun applyLassoStatus(pins: List<PinItem>, status: String, reason: String) {
+        val save = onLassoSetStatus ?: return
+        // Fresh copies from the snapshot: these are what Undo puts back.
+        val byId = viewModel.folderSnapshot.pinById
+        val previous = pins.mapNotNull { byId[it.id] }
+        if (previous.isEmpty()) return
+        UiAnimations.hapticConfirm(lassoCard)
+        save(previous, status, reason)
+        getBackend()?.renderMapData()
+        updateLassoUi()
+        val msg = when (status) {
+            "done" -> "${AppStrings.markedDone(activity)} • ${AppStrings.updatedPins(activity, previous.size)}"
+            "issue" -> "${AppStrings.markedIssue(activity)} • ${AppStrings.updatedPins(activity, previous.size)}"
+            else -> AppStrings.updatedPins(activity, previous.size)
+        }
+        undoController.show(activity, previous.first(), msg) { _ ->
+            onRestorePinSnapshots?.invoke(previous)
+            getBackend()?.renderMapData()
+            updateLassoUi()
+            AppToast.show(activity, AppStrings.undone(activity))
+        }
+    }
 
     fun showLassoLongPressActions() {
         val ids = if (viewModel.lassoPendingPinIds.isNotEmpty()) viewModel.lassoPendingPinIds else lastLassoAllInsideIds

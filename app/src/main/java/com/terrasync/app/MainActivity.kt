@@ -93,6 +93,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvLassoSubtitle: TextView
     private lateinit var btnLassoMarkSent: TextView
     private lateinit var btnLassoDispatch: TextView
+    private lateinit var btnLassoStatus: TextView
     private lateinit var btnLassoRedraw: TextView
     private lateinit var btnLassoUndo: TextView
     private lateinit var btnLassoReset: TextView
@@ -221,6 +222,8 @@ class MainActivity : AppCompatActivity() {
     private var activeSheetPeekDp = 280
     internal var sheetQuickSelectPinId: String? = null
     internal var activePageCleanup: (() -> Unit)? = null
+    /** The open page's own back step (e.g. leave select mode); returns true when it used the back press. */
+    internal var activePageBackHandler: (() -> Boolean)? = null
     private var sheetOpenSeq: Int = 0
     private var isSheetPendingOpen: Boolean = false
 
@@ -230,6 +233,9 @@ class MainActivity : AppCompatActivity() {
     internal var selectedTeamFilter: String
         get() = viewModel.selectedTeamFilter
         set(value) { viewModel.selectedTeamFilter = value }
+    internal var folderColumnFilter: FolderColumnFilter?
+        get() = viewModel.folderColumnFilter
+        set(value) { viewModel.folderColumnFilter = value }
     private val isLassoMode: Boolean get() = viewModel.isLassoMode
     private val lassoPendingPinIds: List<String> get() = viewModel.lassoPendingPinIds
     internal var isRulerMode: Boolean
@@ -306,6 +312,7 @@ class MainActivity : AppCompatActivity() {
                                             visibleStatuses = DevicePrefs.getVisibleStatuses(this).toMutableSet()
                                             hideSentPins = DevicePrefs.isHideSentPins(this)
                                             selectedTeamFilter = DevicePrefs.getSelectedTeamFilter(this)
+                                            viewModel.folderColumnFilter = DevicePrefs.getFolderColumnFilter(this)
                                             mapStyleMode = DevicePrefs.getMapStyleMode(this)
                                             travelMode = DevicePrefs.getTravelMode(this)
                                             cachedScaleBarEnabled = DevicePrefs.isScaleBarEnabled(this)
@@ -471,6 +478,7 @@ class MainActivity : AppCompatActivity() {
         visibleStatuses = DevicePrefs.getVisibleStatuses(this).toMutableSet()
         hideSentPins = DevicePrefs.isHideSentPins(this)
         selectedTeamFilter = DevicePrefs.getSelectedTeamFilter(this)
+        viewModel.folderColumnFilter = DevicePrefs.getFolderColumnFilter(this)
         mapStyleMode = DevicePrefs.getMapStyleMode(this)
         travelMode = DevicePrefs.getTravelMode(this)
         cachedScaleBarEnabled = DevicePrefs.isScaleBarEnabled(this)
@@ -678,6 +686,7 @@ class MainActivity : AppCompatActivity() {
             btnLassoModeToggle = btnLassoModeToggle,
             btnLassoMarkSent = btnLassoMarkSent,
             btnLassoDispatch = btnLassoDispatch,
+            btnLassoStatus = btnLassoStatus,
             btnLassoRedraw = btnLassoRedraw,
             btnLassoUndo = btnLassoUndo,
             btnLassoReset = btnLassoReset,
@@ -863,6 +872,7 @@ class MainActivity : AppCompatActivity() {
             getCurrentLocation = { currentLocation },
             isActivityAlive = { !isFinishing && !isDestroyed },
             getPageBackStack = { pageBackStack },
+            setPageBackHandler = { fn -> activePageBackHandler = fn },
             makePageFrame = { title, onBack, rightAction, scrollable -> makePageFrame(title, onBack, rightAction, scrollable) },
             pushSubPage = ::pushSubPage,
             popSubPage = ::popSubPage,
@@ -897,6 +907,7 @@ class MainActivity : AppCompatActivity() {
             popSubPage = ::popSubPage,
             closeFullPage = ::closeFullPage,
             setLiveBookmarksRefresh = { fn -> liveBookmarksRefresh = fn },
+            setPageBackHandler = { fn -> activePageBackHandler = fn },
             setActivePageCleanup = { cleanup -> activePageCleanup = cleanup },
             launchKmlPicker = { kmlPicker.launch(arrayOf("*/*")) },
             openPinsListPage = { title, sourcePins, layer -> pinsListController.buildPinsListPage(title, sourcePins, layer) },
@@ -951,6 +962,27 @@ class MainActivity : AppCompatActivity() {
         bookmarksPageController.onSplitFolderTeams = { layer, lp ->
             supervisorOpsController.showSplitIntoTeamsDialog(layer, lp)
         }
+        val folderMapFilter = FolderMapFilterController(
+            activity = this,
+            viewModel = viewModel,
+            themedDialogBuilder = ::themedDialogBuilder,
+            showThemedDialog = { dlg, destructive -> showThemedDialog(dlg, destructive) },
+            isActivityAlive = { !isFinishing && !isDestroyed },
+            onFilterChanged = { layer, filter, matching ->
+                updateSentToggleUi()
+                updateFilterIconTint()
+                if (filter == null) {
+                    renderMapData()
+                    AppToast.show(this, AppStrings.folderFilterCleared(this))
+                } else {
+                    closeFullPage()
+                    renderMapData()
+                    zoomToKmlBounds(collectLayerLatLngs(matching, emptyList()), layer.id)
+                    AppToast.show(this, AppStrings.folderFilterShowing(this, matching.size))
+                }
+            }
+        )
+        bookmarksPageController.onOpenFolderMapFilter = { layer -> folderMapFilter.open(layer) }
         teamLiveController = TeamLiveController(
             activity = this,
             repository = repository,
@@ -1338,6 +1370,7 @@ class MainActivity : AppCompatActivity() {
         tvLassoSubtitle = findViewById(R.id.tvLassoSubtitle)
         btnLassoMarkSent = findViewById(R.id.btnLassoMarkSent)
         btnLassoDispatch = findViewById(R.id.btnLassoDispatch)
+        btnLassoStatus = findViewById(R.id.btnLassoStatus)
         btnLassoRedraw = findViewById(R.id.btnLassoRedraw)
         btnLassoUndo = findViewById(R.id.btnLassoUndo)
         btnLassoReset = findViewById(R.id.btnLassoReset)
@@ -1792,6 +1825,9 @@ class MainActivity : AppCompatActivity() {
         UiAnimations.applyRoundedRipple(this, btnLassoDispatch, p.surfaceTonal, 12f, isDark = p.isDark)
         btnLassoDispatch.setTextColor(p.textPrimary)
         UiAnimations.attachSnappyPress(btnLassoDispatch)
+        UiAnimations.applyRoundedRipple(this, btnLassoStatus, p.surfaceTonal, 12f, isDark = p.isDark)
+        btnLassoStatus.setTextColor(p.textPrimary)
+        UiAnimations.attachSnappyPress(btnLassoStatus)
         btnLassoRedraw.setTextColor(p.textPrimary)
         UiAnimations.applyRoundedRipple(this, btnLassoRedraw, p.surfaceTonal, 12f, night)
         UiAnimations.attachSnappyPress(btnLassoRedraw)
@@ -1875,6 +1911,8 @@ class MainActivity : AppCompatActivity() {
             DevicePrefs.setHideSentPins(this, false)
             selectedTeamFilter = ""
             DevicePrefs.setSelectedTeamFilter(this, "")
+            viewModel.folderColumnFilter = null
+            DevicePrefs.setFolderColumnFilter(this, null)
             updateSentToggleUi()
             updateFilterIconTint()
             renderMapData()
@@ -1884,11 +1922,18 @@ class MainActivity : AppCompatActivity() {
         btnLassoModeToggle.setOnClickListener { mapToolsController.toggleLassoMoveMapMode() }
         btnLassoMarkSent.setOnClickListener { mapToolsController.confirmLassoMarkSent() }
         btnLassoDispatch.setOnClickListener { mapToolsController.showLassoLongPressActions() }
+        btnLassoStatus.setOnClickListener { mapToolsController.showLassoStatusActions() }
         mapToolsController.onOptimizeLassoRoute = { selPins ->
             supervisorOpsController.optimizeAndStartMultiStop(selPins, "Lasso Smart Route")
         }
         mapToolsController.onDispatchLassoTeams = { selPins ->
             supervisorOpsController.showLassoTeamDispatchDialog(selPins)
+        }
+        mapToolsController.onLassoSetStatus = { pins, status, reason ->
+            repository.savePinsStatusBatch(pins, status, DevicePrefs.getDeviceStamp(this), reason, ::notifySyncError)
+        }
+        mapToolsController.onRestorePinSnapshots = { pins ->
+            for (pin in pins) repository.restorePinStatusSnapshot(pin, ::notifySyncError)
         }
         mapToolsController.onClearLassoTeams = { pins ->
             repository.savePinsAssignedTeamBatch(pins, pins.associate { it.id to "" }, ::notifySyncError)
@@ -2015,6 +2060,10 @@ class MainActivity : AppCompatActivity() {
             override fun handleOnBackPressed() {
                 predictiveBackActive = false
                 if (pageOverlayContainer.visibility == View.VISIBLE) {
+                    if (activePageBackHandler?.invoke() == true) {
+                        UiAnimations.resetPredictiveBack(pageOverlayContainer)
+                        return
+                    }
                     if (pageBackStack.isNotEmpty()) {
                         UiAnimations.resetPredictiveBack(pageOverlayContainer)
                         val back = pageBackStack.removeAt(pageBackStack.lastIndex)
@@ -2096,11 +2145,13 @@ class MainActivity : AppCompatActivity() {
         val hiddenLayerIds = DevicePrefs.getHiddenLayerIds(this)
         val sentIds = if (viewModel.hideSentPins) DevicePrefs.getLocalSentPinIds(this) else emptySet()
         val teamFilter = viewModel.selectedTeamFilter
+        val folderExcluded = viewModel.folderFilterExcludedIds()
         return viewModel.folderSnapshot.pins.filter { p ->
             val normStatus = PinStatus.fromRaw(p.status).key
             p.layerId !in hiddenLayerIds &&
                 normStatus in viewModel.visibleStatuses &&
                 p.id !in sentIds &&
+                p.id !in folderExcluded &&
                 p.matchesTeamFilter(teamFilter)
         }
     }
@@ -2171,7 +2222,7 @@ class MainActivity : AppCompatActivity() {
         val statuses = visibleStatuses.sorted().joinToString(",")
         val hidden = DevicePrefs.getHiddenLayerIds(this).sorted().joinToString(",")
         val sentCount = DevicePrefs.getLocalSentPinIds(this).size
-        return "${snap.dataVersion}|$statuses|$hideSentPins|$selectedTeamFilter|$hidden|$sentCount"
+        return "${snap.dataVersion}|$statuses|$hideSentPins|$selectedTeamFilter|$hidden|$sentCount|${viewModel.folderColumnFilter}"
     }
 
     internal fun renderMapData() {
@@ -2350,7 +2401,7 @@ class MainActivity : AppCompatActivity() {
 
     internal fun updateFilterIconTint() {
         val p = currentPalette()
-        val noTeam = selectedTeamFilter.isBlank()
+        val noTeam = selectedTeamFilter.isBlank() && viewModel.folderColumnFilter == null
         val color = when {
             visibleStatuses.containsAll(ALL_STATUSES) && !hideSentPins && noTeam -> p.iconTint
             visibleStatuses == setOf("pending") && !hideSentPins && noTeam -> DesignSystem.statusColor(p, PinStatus.PENDING)
@@ -2429,6 +2480,7 @@ class MainActivity : AppCompatActivity() {
         pageOverlayContainer.animate().cancel()
         activePageCleanup?.invoke()
         activePageCleanup = null
+        activePageBackHandler = null
         liveBookmarksRefresh = null
         livePinListRefresh = null
         liveEditHistoryRefresh = null
@@ -2446,6 +2498,7 @@ class MainActivity : AppCompatActivity() {
         pageOverlayContainer.animate().cancel()
         activePageCleanup?.invoke()
         activePageCleanup = null
+        activePageBackHandler = null
         liveBookmarksRefresh = null
         livePinListRefresh = null
         liveEditHistoryRefresh = null
@@ -2461,6 +2514,7 @@ class MainActivity : AppCompatActivity() {
         pageOverlayContainer.animate().cancel()
         activePageCleanup?.invoke()
         activePageCleanup = null
+        activePageBackHandler = null
         liveBookmarksRefresh = null
         livePinListRefresh = null
         liveEditHistoryRefresh = null
@@ -2481,6 +2535,7 @@ class MainActivity : AppCompatActivity() {
         pageOverlayContainer.animate().cancel()
         activePageCleanup?.invoke()
         activePageCleanup = null
+        activePageBackHandler = null
         liveBookmarksRefresh = null
         livePinListRefresh = null
         liveEditHistoryRefresh = null
