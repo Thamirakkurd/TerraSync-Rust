@@ -346,7 +346,30 @@ class BookmarksPageController(
                 }
             }
         }
+        val btnShareSelected = MaterialButton(activity).apply {
+            text = AppStrings.shareKmlCount(activity, 0)
+            textSize = 12.5f
+            setTypeface(null, Typeface.BOLD)
+            isAllCaps = false
+            setSingleLine(true)
+            ellipsize = TextUtils.TruncateAt.END
+            insetTop = 0
+            insetBottom = 0
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            setPadding(dp(10), 0, dp(10), 0)
+            setTextColor(p.accent)
+            backgroundTintList = ColorStateList.valueOf(p.accentSoft)
+            cornerRadius = dp(12)
+            layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(8) }
+            CardKit.fitButtonText(this, maxSp = 12.5f, minSp = 9.5f)
+            UiAnimations.attachSnappyPress(this)
+            setOnClickListener { shareSelectedFoldersKml(selectedFolderIds.toList()) }
+        }
         bulkActionRow.addView(btnCombineSelected)
+        bulkActionRow.addView(btnShareSelected)
         bulkActionRow.addView(btnDeleteSelected)
         selectionContainer.addView(bulkActionRow)
         outer.addView(selectionContainer)
@@ -362,6 +385,7 @@ class BookmarksPageController(
                 btnCombineSelected.text = AppStrings.combineCount(activity, count)
                 btnCombineSelected.alpha = if (count >= 2) 1f else 0.5f
                 btnDeleteSelected.text = AppStrings.deleteCount(activity, count)
+                btnShareSelected.text = AppStrings.shareKmlCount(activity, count)
             }
         }
 
@@ -1639,6 +1663,31 @@ class BookmarksPageController(
 
     var onOpenShiftDashboard: ((String, List<PinItem>, Int, () -> Unit) -> View)? = null
     var onOpenAuditAnomalies: ((String, List<PinItem>, () -> Unit) -> View)? = null
+    /** Shares one .kml per selected folder, all in one share (no ZIP). */
+    private fun shareSelectedFoldersKml(folderIds: List<String>) {
+        val snap = viewModel.folderSnapshot
+        val chosen = folderIds.mapNotNull { snap.layerById[it] }
+        if (chosen.isEmpty()) return
+        val entries = chosen.map { layer ->
+            KmlCsvExporter.KmlEntry(
+                layer.name,
+                snap.pinsByLayerId[layer.id].orEmpty(),
+                snap.tracksByLayerId[layer.id].orEmpty()
+            )
+        }
+        AppExecutors.batchIoExecutor.execute {
+            val files = runCatching { KmlCsvExporter.writeKmlFiles(activity, entries) }.getOrDefault(emptyList())
+            AppExecutors.postMain {
+                if (!isActivityAlive()) return@postMain
+                if (files.isEmpty()) {
+                    AppToast.show(activity, AppStrings.couldNotBuildKmlFiles(activity))
+                } else {
+                    KmlCsvExporter.shareKmlFiles(activity, files, AppStrings.shareFoldersKmlTitle(activity))
+                }
+            }
+        }
+    }
+
     var onOptimizeFolderRoute: ((LayerItem, List<PinItem>) -> Unit)? = null
     var onSplitFolderTeams: ((LayerItem, List<PinItem>) -> Unit)? = null
     /** Live team positions (crew sharing switch and the owner's team page). */

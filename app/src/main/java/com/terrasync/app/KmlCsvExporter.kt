@@ -158,6 +158,59 @@ object KmlCsvExporter {
         }
     }
 
+    /** One KML export: the file is named from [name]; empty entries are skipped. */
+    data class KmlEntry(val name: String, val pins: List<PinItem>, val tracks: List<TrackItem> = emptyList())
+
+    private val UNSAFE_UNICODE_NAME = Regex("""[^\w؀-ۿ-]+""")
+
+    /**
+     * Writes one .kml per entry into cache/exports (call off the main thread).
+     * Returns the written files in order; throws if any file could not be built.
+     */
+    fun writeKmlFiles(ctx: Context, entries: List<KmlEntry>): List<File> {
+        val dir = File(ctx.applicationContext.cacheDir, "exports").apply { mkdirs() }
+        cleanupOldExports(dir)
+        val used = HashSet<String>()
+        val out = ArrayList<File>(entries.size)
+        for (e in entries) {
+            if (e.pins.isEmpty() && e.tracks.isEmpty()) continue
+            val safe = e.name.replace(UNSAFE_UNICODE_NAME, "_").trim('_').take(60).ifBlank { "TerraSync" }
+            val count = if (e.pins.isNotEmpty()) "_${e.pins.size}pins" else ""
+            var fileName = "$safe$count.kml"
+            var n = 2
+            while (!used.add(fileName.lowercase(Locale.ROOT))) fileName = "$safe${count}_${n++}.kml"
+            val file = File(dir, fileName)
+            file.writeText(buildKmlXml(e.name, e.pins, e.tracks), Charsets.UTF_8)
+            out.add(file)
+        }
+        return out
+    }
+
+    /** Shares one file with ACTION_SEND, or several together with ACTION_SEND_MULTIPLE. */
+    fun shareKmlFiles(ctx: Context, files: List<File>, title: String, extraText: String? = null) {
+        if (files.isEmpty()) return
+        if (files.size == 1) {
+            shareFile(ctx, files[0], KML_MIME, title, extraText)
+            return
+        }
+        val uris = ArrayList<android.net.Uri>(files.size)
+        for (f in files) uris.add(FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", f))
+        val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = KML_MIME
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            if (!extraText.isNullOrBlank()) putExtra(Intent.EXTRA_TEXT, extraText)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(intent, title).apply {
+            if (ctx !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { ctx.startActivity(chooser) }.onFailure {
+            AppToast.show(ctx, "No app available to share file")
+        }
+    }
+
+    private const val KML_MIME = "application/vnd.google-earth.kml+xml"
+
     private fun shareFile(ctx: Context, file: File, mime: String, title: String, extraText: String? = null) {
         val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
         val intent = Intent(Intent.ACTION_SEND).apply {

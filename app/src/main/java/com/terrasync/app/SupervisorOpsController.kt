@@ -21,22 +21,15 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.FileProvider
 import com.google.android.material.button.MaterialButton
-import java.io.BufferedOutputStream
 import java.io.File
-import java.io.FileOutputStream
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 import kotlin.math.abs
 
 /**
  * Supervisor power tools for v3.17.0 (backed by rust-core ops):
  *  1. Multi-stop route optimizer (2-Opt order + auto-advance on Done/Issue)
- *  2. Balanced "Split Into N Teams" spatial dispatcher + multi-KML ZIP export
+ *  2. Balanced "Split Into N Teams" spatial dispatcher + per-team KML export
  *  3. Bulk-tap / impossible-speed anomaly detector + KoboToolbox CSV/KML GPS drift audit
  *  4. Live shift pace & team health dashboard with 1-tap WhatsApp summary copy
  */
@@ -589,14 +582,14 @@ class SupervisorOpsController(
         })
         box.addView(etTeamNames)
 
-        val cbExportZip = CheckBox(activity).apply {
-            text = AppStrings.dispatchExportZip(activity)
+        val cbExportKml = CheckBox(activity).apply {
+            text = AppStrings.dispatchExportKml(activity)
             isChecked = false
             textSize = 13f
             setTextColor(p.textPrimary)
             setPadding(dp(4), dp(8), 0, dp(2))
         }
-        box.addView(cbExportZip)
+        box.addView(cbExportKml)
 
         fun computeMatchingPins(): List<PinItem> {
             val rawQuery = etNameFilter.text.toString().trim()
@@ -671,7 +664,7 @@ class SupervisorOpsController(
                         scopeTitle = scopeTitle,
                         pins = matched,
                         teamNames = teamNames,
-                        alsoExportZip = cbExportZip.isChecked
+                        alsoExportKml = cbExportKml.isChecked
                     )
                 }
                 .setNeutralButton("Clear Teams") { _, _ ->
@@ -694,7 +687,7 @@ class SupervisorOpsController(
         scopeTitle: String,
         pins: List<PinItem>,
         teamNames: List<String>,
-        alsoExportZip: Boolean
+        alsoExportKml: Boolean
     ) {
         val teamCount = minOf(teamNames.size, pins.size)
         val activeTeams = teamNames.take(teamCount)
@@ -714,54 +707,36 @@ class SupervisorOpsController(
                 buckets[t].add(pins[i].copy(assignedTeam = teamLabel))
             }
 
-            var zipFile: File? = null
             val summaryLines = ArrayList<String>(teamCount)
             for (t in 0 until teamCount) {
                 if (buckets[t].isNotEmpty()) {
                     summaryLines.add("${activeTeams[t]}: ${buckets[t].size} pins")
                 }
             }
-            if (alsoExportZip) {
-                try {
-                    val outDir = File(activity.cacheDir, "exports").apply { mkdirs() }
-                    val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-                    val cleanBase = scopeTitle.replace(Regex("""[^\w\u0600-\u06FF-]+"""), "_").take(32).ifBlank { "TeamSplit" }
-                    val zf = File(outDir, "${cleanBase}_${teamCount}Teams_$stamp.zip")
-                    ZipOutputStream(BufferedOutputStream(FileOutputStream(zf), 32 * 1024)).use { zos ->
-                        for (t in 0 until teamCount) {
-                            val grp = buckets[t]
-                            if (grp.isEmpty()) continue
-                            val tName = activeTeams[t]
-                            val safeTeam = tName.replace(Regex("""[^\w\u0600-\u06FF-]+"""), "_").take(24).ifBlank { "Team${t + 1}" }
-                            val kmlXml = KmlCsvExporter.buildKmlXml("$scopeTitle - $tName", grp, emptyList())
-                            zos.putNextEntry(ZipEntry("${cleanBase}_${safeTeam}_${grp.size}pins.kml"))
-                            zos.write(kmlXml.toByteArray(Charsets.UTF_8))
-                            zos.closeEntry()
+            val kmlFiles: List<File> = if (alsoExportKml) {
+                runCatching {
+                    KmlCsvExporter.writeKmlFiles(
+                        activity,
+                        (0 until teamCount).map { t ->
+                            KmlCsvExporter.KmlEntry("$scopeTitle - ${activeTeams[t]}", buckets[t])
                         }
-                        zos.flush()
-                    }
-                    zipFile = zf
-                } catch (t: Exception) {
-                    zipFile = null
-                }
-            }
+                    )
+                }.getOrDefault(emptyList())
+            } else emptyList()
 
             AppExecutors.postMain {
                 if (activity.isFinishing || activity.isDestroyed) return@postMain
                 repository.savePinsAssignedTeamBatch(pins, teamByPinId, notifySyncError)
                 AppToast.show(activity, "Dispatched ${pins.size} pins → ${summaryLines.joinToString(" • ")}", long = true)
-                if (zipFile != null) {
-                    val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", zipFile)
-                    val share = Intent(Intent.ACTION_SEND).apply {
-                        type = "application/zip"
-                        putExtra(Intent.EXTRA_STREAM, uri)
-                        putExtra(
-                            Intent.EXTRA_TEXT,
-                            "$scopeTitle dispatch (${pins.size} pins):\n${summaryLines.joinToString("\n")}"
-                        )
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    safeStartActivity(Intent.createChooser(share, "Share Team KML Bundle"), "No app available to share ZIP")
+                if (kmlFiles.isNotEmpty()) {
+                    KmlCsvExporter.shareKmlFiles(
+                        activity,
+                        kmlFiles,
+                        AppStrings.shareTeamKml(activity),
+                        "$scopeTitle dispatch (${pins.size} pins):\n${summaryLines.joinToString("\n")}"
+                    )
+                } else if (alsoExportKml) {
+                    AppToast.show(activity, AppStrings.couldNotBuildKmlFiles(activity))
                 }
             }
         }

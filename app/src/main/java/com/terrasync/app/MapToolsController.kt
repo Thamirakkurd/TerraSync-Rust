@@ -214,6 +214,7 @@ class MapToolsController(
         if (enabled && isFullScreenMapMode()) setFullScreenMapMode(false, false)
         if (enabled && viewModel.isRulerMode) toggleRulerMode(false)
         viewModel.applyLassoMode(enabled)
+        lastLassoAllInsideIds = emptyList()
         if (enabled) {
             undoController.dismiss(animate = false)
             hideInScreenSheet()
@@ -245,7 +246,9 @@ class MapToolsController(
         updateLassoUi()
     }
 
-    fun clearLassoSelection() {
+    /** [forgetCircle] also drops the last circled pins (Redraw); a map move keeps them for Teams/Reset. */
+    fun clearLassoSelection(forgetCircle: Boolean = false) {
+        if (forgetCircle) lastLassoAllInsideIds = emptyList()
         viewModel.clearLassoSelection()
         lassoOverlay.clearLoop()
         updateLassoUi()
@@ -293,6 +296,7 @@ class MapToolsController(
         val localSentSet = if (viewModel.hideSentPins) sentIds else DevicePrefs.getLocalSentPinIds(activity)
         val unsentInside = inside.filter { it.id !in localSentSet }
         if (unsentInside.isEmpty()) {
+            // lastLassoAllInsideIds stays set, so Reset and Teams still act on these pins.
             viewModel.clearLassoSelection()
             lassoOverlay.clearLoop()
             updateLassoUi()
@@ -307,7 +311,7 @@ class MapToolsController(
     fun confirmLassoMarkSent() {
         val pendingIds = viewModel.lassoPendingPinIds
         if (pendingIds.isEmpty()) {
-            AppToast.show(activity, "Draw a circle around pins first")
+            AppToast.show(activity, AppStrings.lassoDrawFirst(activity))
             return
         }
         val batch = pendingIds.toList()
@@ -331,32 +335,48 @@ class MapToolsController(
         AppToast.show(activity, AppStrings.undidSentPins(activity, lastBatch.size))
     }
 
-    fun confirmResetAllSentPins() {
-        val active = activeLocalSentCount()
-        val stored = DevicePrefs.getLocalSentPinIds(activity).size
-        if (active == 0 && stored == 0) {
-            AppToast.show(activity, AppStrings.noSentPinsToReset(activity))
+    /** Pins inside the last circle that have a sent mark or a team (what Reset would clear). */
+    private fun circledResetTargets(): Triple<List<PinItem>, Set<String>, List<PinItem>> {
+        val byId = viewModel.folderSnapshot.pinById
+        val circled = lastLassoAllInsideIds.mapNotNull { byId[it] }
+        val sentIds = DevicePrefs.getLocalSentPinIds(activity)
+        val sentInside = circled.asSequence().map { it.id }.filter { it in sentIds }.toHashSet()
+        val teamedInside = circled.filter { it.assignedTeam.isNotBlank() }
+        return Triple(circled, sentInside, teamedInside)
+    }
+
+    /** Reset only the circled pins: clear their sent marks and their team, then clear the circle. */
+    fun confirmResetCircledPins() {
+        if (lastLassoAllInsideIds.isEmpty()) {
+            AppToast.show(activity, AppStrings.lassoDrawFirst(activity))
             return
         }
-        if (active == 0) {
-            DevicePrefs.clearLocalSentPins(activity)
-            viewModel.sentUndoStack.clear()
-            updateLassoUi()
-            AppToast.show(activity, AppStrings.clearedOldSentMarks(activity))
+        val (circled, sentInside, teamedInside) = circledResetTargets()
+        val affected = (sentInside + teamedInside.map { it.id }).size
+        if (affected == 0) {
+            AppToast.show(activity, AppStrings.lassoNothingToReset(activity))
             return
         }
         showThemedDialog(
-            themedDialogBuilder(AppStrings.resetSentMarksTitle(activity))
-                .setMessage(AppStrings.resetSentMarksMsg(activity, active))
+            themedDialogBuilder(AppStrings.lassoResetTitle(activity, circled.size))
+                .setMessage(AppStrings.lassoResetMsg(activity, sentInside.size, teamedInside.size))
                 .setPositiveButton(AppStrings.reset(activity)) { _, _ ->
-                    DevicePrefs.clearLocalSentPins(activity)
-                    viewModel.sentUndoStack.clear()
+                    if (sentInside.isNotEmpty()) {
+                        DevicePrefs.removeLocalSentPinIds(activity, sentInside.toList())
+                        val kept = viewModel.sentUndoStack
+                            .map { batch -> batch.filterNot { it in sentInside } }
+                            .filter { it.isNotEmpty() }
+                        viewModel.sentUndoStack.clear()
+                        viewModel.sentUndoStack.addAll(kept)
+                    }
+                    if (teamedInside.isNotEmpty()) onClearLassoTeams?.invoke(teamedInside)
+                    lastLassoAllInsideIds = emptyList()
                     viewModel.clearLassoSelection()
                     lassoOverlay.clearLoop()
                     updateSentToggleUi()
                     updateLassoUi()
                     getBackend()?.renderMapData()
-                    AppToast.show(activity, AppStrings.clearedAllLocalSentMarks(activity))
+                    AppToast.show(activity, AppStrings.lassoResetDone(activity, affected))
                 }
                 .setNegativeButton(AppStrings.cancel(activity), null)
                 .create(),
@@ -404,7 +424,10 @@ class MapToolsController(
             }
         }
         btnLassoUndo.alpha = if (viewModel.sentUndoStack.isNotEmpty()) 1f else 0.4f
-        btnLassoReset.alpha = if (totalSent > 0) 1f else 0.4f
+        val canReset = lastLassoAllInsideIds.isNotEmpty() && circledResetTargets().let { (_, sent, teamed) ->
+            sent.isNotEmpty() || teamed.isNotEmpty()
+        }
+        btnLassoReset.alpha = if (canReset) 1f else 0.4f
     }
 
     fun toggleRulerMode(enabled: Boolean) {
@@ -941,6 +964,7 @@ class MapToolsController(
     private var lastLassoAllInsideIds: List<String> = emptyList()
     var onOptimizeLassoRoute: ((List<PinItem>) -> Unit)? = null
     var onDispatchLassoTeams: ((List<PinItem>) -> Unit)? = null
+    var onClearLassoTeams: ((List<PinItem>) -> Unit)? = null
 
     fun showLassoLongPressActions() {
         val ids = if (viewModel.lassoPendingPinIds.isNotEmpty()) viewModel.lassoPendingPinIds else lastLassoAllInsideIds

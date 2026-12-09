@@ -348,7 +348,7 @@ object DevicePrefs {
 
 
     fun getAppLanguage(ctx: Context): AppLanguage =
-        AppLanguage.fromId(prefs(ctx).getString(KEY_APP_LANGUAGE, AppLanguage.KURDISH_BADINI.id)) // Badini until the user picks one
+        AppLanguage.fromId(prefs(ctx).getString(KEY_APP_LANGUAGE, AppLanguage.ENGLISH.id)) // English until the user picks one
     fun setAppLanguage(ctx: Context, lang: AppLanguage) =
         prefs(ctx).edit().putString(KEY_APP_LANGUAGE, lang.id).apply()
 

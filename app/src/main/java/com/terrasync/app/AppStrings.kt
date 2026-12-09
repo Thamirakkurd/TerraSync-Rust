@@ -449,6 +449,17 @@ object AppStrings {
     } else {
         tr(ctx, "Circle pins to mark sent or assign teams", "بازنە بکێشە بۆ ناردن یان دابەشکردن بەسەر تیمەکان", "بازنێ بکێشە بو ناردنێ یان دابەشکرنا تیمان", "حدد النقاط للإرسال أو التوزيع على الفرق")
     }
+    fun lassoDrawFirst(ctx: Context) = tr(ctx, "Draw a circle around pins first", "سەرەتا بازنە بکێشە بە دەوری نیشانەکاندا", "پێشی بازنەکێ ل دور نیشانان بکێشە", "ارسم دائرة حول النقاط أولاً")
+    fun lassoNothingToReset(ctx: Context) = tr(ctx, "Nothing to reset in this circle", "هیچ شتێک لەم بازنەیەدا نییە بۆ سڕینەوە", "چ تشت د ڤێ بازنێ دا نینە بو ژێبرنێ", "لا شيء لتصفيره في هذه الدائرة")
+    fun lassoResetTitle(ctx: Context, n: Int) = tr(ctx, "Reset $n circled pin${if (n == 1) "" else "s"}?", "$n نیشانەی ناو بازنە بسڕدرێتەوە؟", "$n نیشانێن د ناڤ بازنێ دا بهێنە ژێبرن؟", "تصفير $n نقطة داخل الدائرة؟")
+    fun lassoResetMsg(ctx: Context, sent: Int, teamed: Int) = tr(
+        ctx,
+        "Removes $sent sent mark${if (sent == 1) "" else "s"} and $teamed team assignment${if (teamed == 1) "" else "s"}. The pins stay in their folders.",
+        "$sent نیشانەی ناردراو و $teamed دیاریکردنی تیم لادەبرێن. نیشانەکان لە فۆڵدەرەکانیاندا دەمێننەوە.",
+        "$sent نیشانێن هنارتی و $teamed دیارکرنێن تیمی دێ هێنە لابرن. نیشان د فۆلدەرێن خو دا دمینن.",
+        "ستتم إزالة $sent علامة إرسال و$teamed تعيين فريق. تبقى النقاط في مجلداتها."
+    )
+    fun lassoResetDone(ctx: Context, n: Int) = tr(ctx, "Reset $n circled pin${if (n == 1) "" else "s"}", "$n نیشانەی ناو بازنە سڕدرانەوە", "$n نیشانێن د ناڤ بازنێ دا هاتنە ژێبرن", "تم تصفير $n نقطة")
     fun lassoZoneTitle(ctx: Context, n: Int) = tr(ctx, "Selected Zone ($n pins)", "ناوچەی هەڵبژێردراو ($n نیشانە)", "دەڤەرا هەلبژارتی ($n نیشان)", "المنطقة المحددة ($n نقطة)")
     fun lassoZoneSub(ctx: Context) = tr(ctx, "Choose action for circled pins", "کردار هەڵبژێرە بۆ نیشانەکان", "کریارەکێ بو نیشانان هەلبژێرە", "اختر إجراءً للنقاط المحددة")
     fun lassoAssignTeams(ctx: Context, n: Int) = tr(ctx, "Assign / Split Into Teams ($n pins)", "دابەشکردن بەسەر تیمەکان ($n نیشانە)", "دابەشکرن لسەر تیمان ($n نیشان)", "توزيع / تقسيم على الفرق ($n نقطة)")
@@ -690,7 +701,7 @@ object AppStrings {
     fun dispatchQuickCount(ctx: Context) = tr(ctx, "Quick team count (auto-fills editable names below)", "ژمارەی تیمەکان (ناوەکان لە خوارەوە پڕدەکاتەوە)", "هەژمارا تیمان (ناڤان ل خوارێ پڕدکەت)", "عدد الفرق السريع (يملأ الأسماء أدناه)")
     fun dispatchTeamChip(ctx: Context, n: Int) = tr(ctx, if (n == 1) "1 Team" else "$n Teams", "$n تیم", "$n تیم", if (n == 1) "فريق واحد" else "$n فرق")
     fun dispatchTeamNamesLabel(ctx: Context) = tr(ctx, "Team names (comma-separated — 1 name assigns all directly)", "ناوی تیمەکان (بە کۆما جیاکراوە)", "ناڤێن تیمان (ب کۆما ژێکجودا)", "أسماء الفرق (مفصولة بفاصلة)")
-    fun dispatchExportZip(ctx: Context) = tr(ctx, "Also export KML ZIP bundle", "هەناردەی فایلی ZIP ی KML لەگەڵیدا", "هنارتنا فایلێ ZIP یێ KML دگەل دا", "تصدير حزمة KML ZIP أيضاً")
+    fun dispatchExportKml(ctx: Context) = tr(ctx, "Also export KML", "هەناردەی KML ـیش بکە", "KML ژی هنارتە بکە", "تصدير KML أيضاً")
     fun dispatchMatchedSummary(ctx: Context, matched: Int, total: Int, assigned: Int) = tr(
         ctx,
         "Matched: $matched / $total pins ($assigned already assigned)",
@@ -848,6 +859,8 @@ object AppStrings {
     fun combineSelected(ctx: Context) = tr(ctx, "Combine Selected", "تێکەڵکردنی هەڵبژێردراوەکان", "تێکەلکرنا هەلبژارتییان", "دمج المحدد")
     fun deleteSelected(ctx: Context) = tr(ctx, "Delete Selected", "سڕینەوەی هەڵبژێردراوەکان", "ژێبرنا هەلبژارتییان", "حذف المحدد")
     fun combineCount(ctx: Context, n: Int) = tr(ctx, "Combine ($n)", "تێکەڵکردن ($n)", "تێکەلکرن ($n)", "دمج ($n)")
+    fun shareKmlCount(ctx: Context, n: Int) = tr(ctx, "Share KML ($n)", "هاوبەشکردنی KML ($n)", "هەڤپشککرنا KML ($n)", "مشاركة KML ($n)")
+    fun shareFoldersKmlTitle(ctx: Context) = tr(ctx, "Share folder KML", "هاوبەشکردنی KMLی فۆڵدەرەکان", "هەڤپشککرنا KML یێن فۆلدەران", "مشاركة KML للمجلدات")
     fun deleteCount(ctx: Context, n: Int) = tr(ctx, "Delete ($n)", "سڕینەوە ($n)", "ژێبرن ($n)", "حذف ($n)")
     fun selectTwoFolders(ctx: Context) = tr(ctx, "Select at least 2 folders to combine", "لانیکەم ٢ فۆڵدەر هەڵبژێرە بۆ تێکەڵکردن", "کێمترین ٢ فۆڵدەران هەلبژێرە بو تێکەلکرنێ", "حدد مجلدين على الأقل للدمج")
     fun supervisorToolsLabel(ctx: Context) = tr(ctx, "SUPERVISOR TOOLS", "ئامرازەکانی سەرپەرشتیار", "ئامیرێن سەرپەرشتیاری", "أدوات المشرف")
@@ -1001,7 +1014,7 @@ object AppStrings {
     fun dispatchedPins(ctx: Context, total: Int, summary: String) = tr(ctx, "Dispatched $total pins: $summary", "$total نیشانە نێردران: $summary", "$total نیشان هاتنە هنارتن: $summary", "تم توزيع $total نقطة: $summary")
     fun dispatchShareText(ctx: Context, scope: String, pins: Int, lines: String) = tr(ctx,
         "$scope dispatch ($pins pins):\n$lines", "ناردنی $scope ($pins نیشانە):\n$lines", "هنارتنا $scope ($pins نیشان):\n$lines", "توزيع $scope ($pins نقطة):\n$lines")
-    fun shareTeamKml(ctx: Context) = tr(ctx, "Share Team KML Bundle", "هاوبەشکردنی KMLی تیمەکان", "پشکدارکرنا KML یێن تیمان", "مشاركة ملفات KML للفرق")
+    fun shareTeamKml(ctx: Context) = tr(ctx, "Share Team KML", "هاوبەشکردنی KMLی تیمەکان", "پشکدارکرنا KML یێن تیمان", "مشاركة ملفات KML للفرق")
     fun shareConvertedKml(ctx: Context) = tr(ctx, "Share Converted KML", "هاوبەشکردنی KMLی گۆڕدراو", "پشکدارکرنا KML یا گوهۆڕی", "مشاركة KML المحوّل")
     fun noAppToShare(ctx: Context) = tr(ctx, "No app available to share", "هیچ ئەپێک نییە بۆ هاوبەشکردن", "چ ئەپ نینن بو پشکدارکرنێ", "لا يوجد تطبيق للمشاركة")
     fun buildingKmlFor(ctx: Context, n: Int) = tr(ctx, "Building KML for $n pins...", "دروستکردنی KML بۆ $n نیشانە...", "دروستکرنا KML بو $n نیشانان...", "جارٍ إنشاء KML لـ $n نقطة...")

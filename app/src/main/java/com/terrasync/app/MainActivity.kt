@@ -1890,13 +1890,16 @@ class MainActivity : AppCompatActivity() {
         mapToolsController.onDispatchLassoTeams = { selPins ->
             supervisorOpsController.showLassoTeamDispatchDialog(selPins)
         }
+        mapToolsController.onClearLassoTeams = { pins ->
+            repository.savePinsAssignedTeamBatch(pins, pins.associate { it.id to "" }, ::notifySyncError)
+        }
         btnLassoMarkSent.setOnLongClickListener { UiAnimations.hapticLongPress(it);
             mapToolsController.showLassoLongPressActions()
             true
         }
-        btnLassoRedraw.setOnClickListener { mapToolsController.clearLassoSelection() }
+        btnLassoRedraw.setOnClickListener { mapToolsController.clearLassoSelection(forgetCircle = true) }
         btnLassoUndo.setOnClickListener { mapToolsController.undoLastLassoMark() }
-        btnLassoReset.setOnClickListener { mapToolsController.confirmResetAllSentPins() }
+        btnLassoReset.setOnClickListener { mapToolsController.confirmResetCircledPins() }
         btnLassoClose.setOnClickListener { toggleLassoMode(false) }
         lassoOverlay.onLoopStarted = {
             viewModel.clearLassoSelection()
